@@ -146,7 +146,7 @@ export function Home({ workspaces, missing }: { workspaces: Workspace[] | null; 
             {activity?.length === 0 && <li className="text-ink-3">Nothing yet.</li>}
             {groupActivity(activity ?? []).map((a, i) => (
               <li key={i} className="flex items-start gap-2">
-                <span className="mt-[5px]"><StateGlyph state={a.action === 'answer.approved' ? 'approved' : a.action.startsWith('document') ? 'supported' : 'draft'} size={8} /></span>
+                <span className="mt-[5px]">{a.action === 'answer.approved' ? <StateGlyph state="approved" size={8} /> : <span aria-hidden="true" className="inline-block h-[6px] w-[6px] rounded-full bg-ink-3" />}</span>
                 <span className="min-w-0"><span className="text-ink">{ACTION_LABEL[a.action] ?? a.action}{a.n > 1 ? ` ×${a.n}` : ''}</span> <span className="text-ink-3">in {a.workspace} · <time className="tnum">{relTime(a.at)}</time></span></span>
               </li>
             ))}

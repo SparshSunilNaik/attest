@@ -25,14 +25,20 @@ export function Thread({ container, from, to, tone, unsupported, version }: {
         if (!root || !a) { setGeom(null); return; }
         const r = root.getBoundingClientRect();
         const ar = a.getBoundingClientRect();
-        // Start at the end of the claim's last line.
         const rects = a.getClientRects();
-        // Prefer the last substantial fragment (not a lone citation marker that wrapped onto the next line).
-        const all = [...rects];
-        const last = [...all].reverse().find((x) => x.width > 24) ?? all[all.length - 1] ?? ar;
-        const x1 = last.right - r.left + 2;
-        // Run in the leading just below the line, so the lead never strikes through the following words.
-        const y1 = last.bottom - r.top + 3;
+        // Anchor where the claim reaches the END of a line with nothing after it, so the lead crosses only empty
+        // space. A wrapped claim always has such a point (every fragment but the last ends at a wrap); its last
+        // fragment qualifies when the next statement starts on a later line. Otherwise drop below the answer.
+        const all = [...rects].filter((x) => x.width > 2);
+        const lastRect = all[all.length - 1] ?? ar;
+        const nextEl = a.nextElementSibling?.id?.startsWith('claim-') ? a.nextElementSibling : a.nextElementSibling?.nextElementSibling;
+        const nextTop = nextEl?.getClientRects()[0]?.top;
+        const lastEndsLine = nextTop === undefined || Math.abs(nextTop - lastRect.top) > 4;
+        const anchor = lastEndsLine ? lastRect : all.length > 1 ? all[all.length - 2]! : null;
+        const para = a.parentElement?.getBoundingClientRect();
+        const x1 = (anchor ?? lastRect).right - r.left + 3;
+        const y1 = anchor ? anchor.top - r.top + anchor.height * 0.62 : lastRect.bottom - r.top + 2;
+        const below = anchor ? y1 : (para ? para.bottom - r.top + 10 : y1 + 10);
         if (unsupported || !to) {
           const paneRight = (a.closest('.pane')?.getBoundingClientRect().right ?? r.right) - r.left - 8;
           const room = paneRight - x1 - 66; // 66 px for the end circle and the "no source" label
@@ -52,8 +58,8 @@ export function Thread({ container, from, to, tone, unsupported, version }: {
         const bench = b.closest('aside')?.getBoundingClientRect();
         const gx = bench ? bench.left - r.left - 7 : (x1 + x2) / 2;
         const lead = Math.max(x1, gx - 36);
-        const d = `M${x1} ${y1} L ${lead} ${y1} C ${gx + 4} ${y1}, ${gx - 4} ${y2}, ${x2} ${y2}`;
-        setGeom({ d, len: (lead - x1) + Math.hypot(x2 - lead, y2 - y1) * 1.2, x1, y1, x2, y2, offscreen: !visible });
+        const d = `M${x1} ${y1} L ${x1} ${below} L ${lead} ${below} C ${gx + 4} ${below}, ${gx - 4} ${y2}, ${x2} ${y2}`;
+        setGeom({ d, len: (below - y1) + (lead - x1) + Math.hypot(x2 - lead, y2 - below) * 1.2, x1, y1, x2, y2, offscreen: !visible });
       });
     };
     measure();

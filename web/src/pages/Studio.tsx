@@ -372,7 +372,7 @@ function CaseDesk({ ws, project, q, index, total, onStep, desk, onOpenRail }: { 
         {/* The human decision */}
         <footer className="flex items-center gap-4 border-t border-line bg-desk-3/40 px-6 py-3">
           <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
-            <div className="mr-1 min-w-[140px]"><ReviewBadge state={reviewState} />{cur && <div className="mt-0.5"><SupportBadge state={cur.supportState} short /></div>}</div>
+            <div className="mr-1 flex flex-wrap items-center gap-x-2 gap-y-0.5"><ReviewBadge state={reviewState} />{cur && <SupportBadge state={cur.supportState} short />}</div>
             {cur && !editing && (reviewState === 'draft' || reviewState === 'revision_requested') && <button className="btn btn-sm" onClick={() => void run('submit', () => api.post(`/workspaces/${ws.id}/questions/${q.id}/submit`), 'Marked ready for review.')}>Mark ready for review</button>}
             {cur && !editing && !v?.approved && <button className="btn btn-sm" onClick={() => setDialog('request')}>Request changes</button>}
             {cur && !editing && !v?.approved && <button className="btn btn-primary btn-sm" onClick={() => setDialog('approve')}>Approve revision {cur.revno}…</button>}
@@ -380,7 +380,7 @@ function CaseDesk({ ws, project, q, index, total, onStep, desk, onOpenRail }: { 
             {cur && v?.approved && <button className="btn btn-sm" onClick={() => onStep(1)}>Next question ›</button>}
             {!desk && <button className="btn btn-sm" onClick={() => setBenchOpen(true)}>Evidence</button>}
           </div>
-          <Seal key={approval?.id ?? 'none'} size={72} approved={!!v?.approved} revno={cur?.revno} reviewer={approval?.reviewer} at={approval?.at} hash={cur?.textHash} revoked={approval?.revokedAt ? approval.revokedReason : null} />
+          <Seal key={approval?.id ?? 'none'} size={desk ? 72 : 60} approved={!!v?.approved} revno={cur?.revno} reviewer={approval?.reviewer} at={approval?.at} hash={cur?.textHash} revoked={approval?.revokedAt ? approval.revokedReason : null} />
         </footer>
       </section>
 
@@ -470,7 +470,7 @@ function Warnings({ rev }: { rev: Revision }) {
       <ul className="space-y-1.5 text-[13px]">
         {warnings.map((w, i) => (
           <li key={i} className="flex gap-2">
-            <span className="mt-[4px] shrink-0"><StateGlyph state={w.severity === 'blocker' ? 'conflicting' : w.severity === 'caution' ? 'partial' : 'draft'} /></span>
+            <span className="mt-[4px] shrink-0">{w.severity === 'info' ? <span aria-hidden="true" className="inline-block w-[10px] text-center font-sans text-[11px] font-bold leading-[10px] text-ink-3">i</span> : <StateGlyph state={w.severity === 'blocker' ? 'conflicting' : 'partial'} />}</span>
             <span><b className="font-semibold">{w.severity === 'blocker' ? 'Must be confirmed to approve: ' : w.severity === 'caution' ? 'Check: ' : ''}</b>{w.message}</span>
           </li>
         ))}
@@ -552,7 +552,8 @@ function ClaimInspector({ ws, rev, claim, claims, onSelect, onOpenSource }: { ws
   const target = claimTarget(claim);
   const ords = [...new Set([...(target != null ? [target] : []), ...claim.citations, ...claim.checks.map((k) => k.ord)])];
   const evidence = ords.map((o) => rev.evidence.find((e) => e.ord === o)).filter((e): e is Evidence => !!e);
-  const check = claim.checks.find((k) => k.ord === target) ?? claim.checks[0] ?? null;
+  // A cited passage can hold several statements; show the one that decided the verdict (the passing check, if any).
+  const check = claim.checks.find((k) => k.ord === target && k.passes) ?? claim.checks.find((k) => k.ord === target) ?? claim.checks[0] ?? null;
   const link = (ord: number) => rev.claimLinks.filter((l) => l.claim === claim.index && l.evidenceOrd === ord).at(-1);
   const prop = claim.props[0];
   return (

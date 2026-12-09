@@ -53,7 +53,7 @@ export function App() {
       <div className="app-shell desk-bg">
         <header className="flex flex-wrap items-center gap-x-3 border-b border-line bg-[#0c161a]/90 px-4 lg:flex-nowrap xl:gap-x-5" style={{ minHeight: 52 }}>
           <a href="#/" className="flex items-center gap-2 py-3 text-[17px] font-bold tracking-[.01em] text-ink" aria-label="Attest — workspaces"><Mark /> Attest</a>
-          <nav className="no-scrollbar order-last -mx-4 flex w-[calc(100%+2rem)] gap-x-4 overflow-x-auto px-4 lg:order-none lg:mx-0 lg:w-auto lg:min-w-0 lg:px-0 xl:gap-x-5" aria-label="Primary">
+          <nav className="no-scrollbar order-last -mx-4 flex w-[calc(100%+2rem)] gap-x-4 overflow-x-auto px-4 [mask-image:linear-gradient(to_right,black_88%,transparent)] md:[mask-image:none] lg:order-none lg:mx-0 lg:w-auto lg:min-w-0 lg:px-0 xl:gap-x-5" aria-label="Primary">
             <button onClick={() => go({ area: 'home', ws: route.ws })} aria-current={route.area === 'home' ? 'page' : undefined}
               className={`shrink-0 whitespace-nowrap py-[15px] text-[14px] font-medium transition-colors ${route.area === 'home' ? 'text-ink shadow-[inset_0_-2px_var(--color-signal)]' : 'text-ink-2 hover:text-ink'}`}>Workspaces</button>
             {route.ws && AREAS.map((a) => (
