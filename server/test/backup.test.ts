@@ -12,7 +12,7 @@ import { SCHEMA_VERSION } from '../src/db/migrations.ts';
 describe('persistence, migrations, backup and restore', () => {
   it('migrations are idempotent and refuse newer schemas', () => {
     const db = new Db(':memory:');
-    expect(migrate(db)).toEqual([SCHEMA_VERSION]);
+    expect(migrate(db)).toEqual(Array.from({ length: SCHEMA_VERSION }, (_, i) => i + 1));
     expect(migrate(db)).toEqual([]);
     expect(currentVersion(db)).toBe(SCHEMA_VERSION);
     db.run('INSERT INTO schema_migrations (version, name, applied_at) VALUES (?, ?, ?)', 999, 'future', 'x');

@@ -101,10 +101,21 @@ export function migrate(db: Db): number[] {
   const applied: number[] = [];
   for (const m of MIGRATIONS) {
     if (m.version <= from) continue;
-    db.tx(() => {
-      db.raw.exec(m.sql);
-      db.run('INSERT INTO schema_migrations (version, name, applied_at) VALUES (?, ?, ?)', m.version, m.name, new Date().toISOString());
-    });
+    // PRAGMA foreign_keys cannot change inside a transaction, so rebuild migrations switch it off around the
+    // transaction and verify referential integrity before switching it back on (SQLite's documented procedure).
+    if (m.rebuild) db.raw.exec('PRAGMA foreign_keys = OFF');
+    try {
+      db.tx(() => {
+        db.raw.exec(m.sql);
+        if (m.rebuild) {
+          const bad = db.raw.prepare('PRAGMA foreign_key_check').all();
+          if (bad.length) throw new Error(`Migration ${m.version} would break ${bad.length} foreign key reference(s); rolled back.`);
+        }
+        db.run('INSERT INTO schema_migrations (version, name, applied_at) VALUES (?, ?, ?)', m.version, m.name, new Date().toISOString());
+      });
+    } finally {
+      if (m.rebuild) db.raw.exec('PRAGMA foreign_keys = ON');
+    }
     applied.push(m.version);
   }
   return applied;

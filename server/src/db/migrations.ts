@@ -7,6 +7,8 @@ export interface Migration {
   version: number;
   name: string;
   sql: string;
+  /** Table rebuilds need foreign-key enforcement off for the duration (SQLite's 12-step ALTER procedure). */
+  rebuild?: boolean;
 }
 
 export const MIGRATIONS: Migration[] = [
@@ -274,6 +276,64 @@ CREATE TABLE exports (
 CREATE TABLE settings (
   key TEXT PRIMARY KEY,
   value TEXT NOT NULL
+);
+`,
+  },
+  {
+    version: 2,
+    name: 'scope vocabulary, question answer types and claim corrections',
+    rebuild: true,
+    sql: `
+ALTER TABLE workspaces ADD COLUMN tiers TEXT NOT NULL DEFAULT '[]';
+ALTER TABLE workspaces ADD COLUMN regions TEXT NOT NULL DEFAULT '[]';
+ALTER TABLE projects ADD COLUMN tier_scope TEXT;
+ALTER TABLE projects ADD COLUMN region_scope TEXT;
+
+CREATE TABLE questions_v2 (
+  id TEXT PRIMARY KEY,
+  project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+  workspace_id TEXT NOT NULL,
+  ord REAL NOT NULL,
+  ref TEXT,
+  section TEXT,
+  text TEXT NOT NULL,
+  original_text TEXT,
+  type TEXT NOT NULL DEFAULT 'long_text'
+    CHECK (type IN ('yes_no','short_text','long_text','multiple_choice','numeric','date','attachment')),
+  options TEXT NOT NULL DEFAULT '[]',
+  required INTEGER,
+  explanation_required INTEGER NOT NULL DEFAULT 0,
+  conditional_on TEXT,
+  scope TEXT NOT NULL DEFAULT '{}',
+  answer_loc TEXT,
+  source_loc TEXT,
+  notes TEXT NOT NULL DEFAULT '',
+  origin TEXT NOT NULL DEFAULT 'extracted' CHECK (origin IN ('extracted','manual','split','merged')),
+  extraction TEXT NOT NULL DEFAULT '{}',
+  status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active','removed')),
+  current_answer_id TEXT,
+  review_state TEXT NOT NULL DEFAULT 'unanswered'
+    CHECK (review_state IN ('unanswered','draft','needs_evidence','needs_review','approved','revision_requested')),
+  stale_reason TEXT,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+INSERT INTO questions_v2 (id, project_id, workspace_id, ord, ref, section, text, original_text, type, options, required, answer_loc, source_loc, notes, origin, extraction, status, current_answer_id, review_state, stale_reason, created_at, updated_at)
+  SELECT id, project_id, workspace_id, ord, ref, section, text, original_text, type, options, required, answer_loc, source_loc, notes, origin, extraction, status, current_answer_id, review_state, stale_reason, created_at, updated_at FROM questions;
+DROP TABLE questions;
+ALTER TABLE questions_v2 RENAME TO questions;
+CREATE INDEX questions_project ON questions(project_id, status, ord);
+
+CREATE TABLE claim_links (
+  id INTEGER PRIMARY KEY,
+  answer_revision_id TEXT NOT NULL REFERENCES answer_revisions(id) ON DELETE CASCADE,
+  claim_index INTEGER NOT NULL,
+  evidence_ord INTEGER NOT NULL,
+  decision TEXT NOT NULL CHECK (decision IN ('confirmed','rejected')),
+  note TEXT NOT NULL DEFAULT '',
+  reviewer TEXT NOT NULL,
+  at TEXT NOT NULL,
+  UNIQUE (answer_revision_id, claim_index, evidence_ord)
 );
 `,
   },
