@@ -1,10 +1,12 @@
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { api, ApiError } from '../lib/api.ts';
 import { go, useResource } from '../lib/hooks.ts';
+import { useMedia } from '../lib/media.ts';
 import { ORIGIN, QTYPE, REVIEW, SUPPORT, YESNO, age, fmtDateTime, fmtLoc } from '../lib/format.ts';
-import type { AnswerView, Assessment, Candidate, Evidence, LibraryEntry, ModelStatus, Project, Question, ReviewState, Revision, Workspace, YesNo } from '../lib/types.ts';
-import { AuthorityTag, Dialog, Empty, ErrorNote, Pager, ReviewBadge, Seal, Spinner, StateGlyph, SupportBadge, useAction } from '../components/ui.tsx';
-import { SourcePreview } from '../components/SourcePreview.tsx';
+import type { AiStatus, AnswerView, Assessment, Candidate, Claim, Evidence, EvidenceCheck, LibraryEntry, ModelStatus, OutboundPreview, Project, Question, ReviewState, Revision, Workspace, YesNo } from '../lib/types.ts';
+import { AuthorityTag, Dialog, Empty, ErrorNote, KBD, Pager, ReviewBadge, Seal, Sheet, Spinner, StateGlyph, SupportBadge, useAction } from '../components/ui.tsx';
+import { PaperReader } from '../components/PaperReader.tsx';
+import { Thread } from '../components/Thread.tsx';
 
 const PER = 14;
 type Filter = 'all' | 'todo' | 'needs_evidence' | 'needs_review' | 'approved';
@@ -15,17 +17,21 @@ const FILTERS: { id: Filter; label: string; test: (s: ReviewState) => boolean }[
   { id: 'needs_review', label: 'Ready for review', test: (s) => s === 'needs_review' },
   { id: 'approved', label: 'Approved', test: (s) => s === 'approved' },
 ];
+const TICK: Record<ReviewState, string> = { approved: 'var(--color-signal)', needs_review: 'var(--color-review)', draft: '#6f8e9a', revision_requested: 'var(--color-bad)', needs_evidence: 'var(--color-bad)', unanswered: 'var(--color-desk-4)' };
 
 const typing = (e: KeyboardEvent) => { const t = e.target as HTMLElement; return t.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(t.tagName); };
 
 export function Studio({ ws, projects, projectId, questionId }: { ws: Workspace; projects: Project[] | null; projectId: string | null; questionId: string | null }) {
-  const project = projects?.find((p) => p.id === projectId) ?? null;
+  const project = projects?.find((p) => p.id === projectId) ?? projects?.[0] ?? null;
   const { data: questions } = useResource<Question[]>(project ? `/workspaces/${ws.id}/projects/${project.id}/questions` : null);
   const [filter, setFilter] = useState<Filter>('all');
+  const [railOpen, setRailOpen] = useState(false);
+  const desk = useMedia('(min-width: 1024px) and (min-height: 600px)');
+  const tablet = useMedia('(min-width: 768px) and (min-height: 600px)');
   const list = useMemo(() => (questions ?? []).filter((q) => FILTERS.find((f) => f.id === filter)!.test(q.reviewState)), [questions, filter]);
   const current = questions?.find((q) => q.id === questionId) ?? list[0] ?? null;
   const idx = current ? list.findIndex((q) => q.id === current.id) : -1;
-  const open = useCallback((q: Question | undefined) => { if (q && project) go({ area: 'studio', ws: ws.id, project: project.id, question: q.id }); }, [project, ws.id]);
+  const open = useCallback((q: Question | undefined) => { if (q && project) { go({ area: 'studio', ws: ws.id, project: project.id, question: q.id }); setRailOpen(false); } }, [project, ws.id]);
   const step = useCallback((d: number) => open(list[Math.max(0, Math.min(list.length - 1, (idx < 0 ? 0 : idx) + d))]), [list, idx, open]);
 
   useEffect(() => {
@@ -38,17 +44,19 @@ export function Studio({ ws, projects, projectId, questionId }: { ws: Workspace;
   }, [step]);
 
   if (!projects) return <div className="p-6"><Spinner /></div>;
-  if (!project) return <div className="p-3"><section className="sheet h-full"><Empty title="No questionnaire yet">Create a project and import a questionnaire in Intake first.<br /><button className="btn mt-3" onClick={() => go({ area: 'intake', ws: ws.id })}>Go to Intake</button></Empty></section></div>;
+  if (!project) return <Empty title="No questionnaire yet" action={<button className="btn btn-primary" onClick={() => go({ area: 'intake', ws: ws.id })}>Go to Intake</button>}>Import a client questionnaire in Intake, then answer it here with evidence.</Empty>;
 
+  const rail = <QuestionRail ws={ws} project={project} projects={projects} questions={questions} list={list} current={current} filter={filter} setFilter={setFilter} open={open} />;
   return (
-    <div className="stack-on-narrow grid h-full grid-cols-[268px_minmax(0,1fr)_minmax(360px,410px)] gap-3 p-3">
-      <QuestionRail ws={ws} project={project} projects={projects} questions={questions} list={list} current={current} filter={filter} setFilter={setFilter} open={open} />
-      {current ? <CaseFile key={current.id} ws={ws} project={project} q={current} index={(questions ?? []).indexOf(current)} total={questions?.length ?? 0} onStep={step} /> : (
-        <section className="sheet col-span-2"><Empty title={questions?.length ? 'Nothing matches this filter' : 'No questions in this project'}>{questions?.length ? 'Choose another filter on the left.' : 'Import a questionnaire in Intake, or add questions by hand.'}</Empty></section>
-      )}
+    <div className={`stack-on-narrow grid h-full gap-3 p-3 ${desk ? 'grid-cols-[248px_minmax(0,1fr)]' : 'grid-cols-[minmax(0,1fr)]'}`}>
+      {desk || !tablet ? rail : <Sheet open={railOpen} onClose={() => setRailOpen(false)} side="left" title="Questions">{rail}</Sheet>}
+      {current ? <CaseDesk key={current.id} ws={ws} project={project} q={current} index={(questions ?? []).indexOf(current)} total={questions?.length ?? 0} onStep={step} desk={desk} onOpenRail={!desk && tablet ? () => setRailOpen(true) : undefined} />
+        : <section className="desk-panel"><Empty title={questions?.length ? 'Nothing matches this filter' : 'No questions in this questionnaire'}>{questions?.length ? 'Choose another filter.' : 'Import a questionnaire in Intake, or add questions by hand.'}</Empty></section>}
     </div>
   );
 }
+
+/* ----------------------------------------------------------------- question rail */
 
 function QuestionRail({ ws, project, projects, questions, list, current, filter, setFilter, open }: { ws: Workspace; project: Project; projects: Project[]; questions: Question[] | null; list: Question[]; current: Question | null; filter: Filter; setFilter: (f: Filter) => void; open: (q: Question) => void }) {
   const [page, setPage] = useState(0);
@@ -56,33 +64,29 @@ function QuestionRail({ ws, project, projects, questions, list, current, filter,
   useEffect(() => { if (pos >= 0) setPage(Math.floor(pos / PER)); }, [pos]);
   const counts = useMemo(() => { const c: Record<string, number> = {}; for (const q of questions ?? []) c[q.reviewState] = (c[q.reviewState] ?? 0) + 1; return c; }, [questions]);
   return (
-    <aside className="sheet flex min-h-0 flex-col" aria-label="Questions">
-      <div className="border-b border-rule px-3 py-3">
+    <aside className="desk-panel flex h-full min-h-0 flex-col" aria-label="Questions">
+      <div className="border-b border-line px-3 pb-3 pt-3">
         <label className="sr-only" htmlFor="proj">Questionnaire</label>
-        <select id="proj" className="field doc text-[15px]" value={project.id} onChange={(e) => go({ area: 'studio', ws: ws.id, project: e.target.value, question: null })}>
+        <select id="proj" className="field doc py-1.5 text-[15px]" value={project.id} onChange={(e) => go({ area: 'studio', ws: ws.id, project: e.target.value, question: null })}>
           {projects.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
         </select>
-        {/* Progress ledger: one tick per question, in questionnaire order. Shape and colour show review state. */}
+        {/* Progress ledger: one tick per question in questionnaire order; colour and the label show review state. */}
         <div className="mt-3 flex flex-wrap gap-[3px]" role="list" aria-label="All questions by review state">
           {(questions ?? []).map((q) => (
             <button key={q.id} role="listitem" onClick={() => open(q)} title={`${q.ref ?? ''} ${REVIEW[q.reviewState].label}`} aria-label={`${q.ref ?? 'Question'}: ${REVIEW[q.reviewState].label}`}
-              className={`h-[14px] w-[9px] rounded-[1px] ${current?.id === q.id ? 'outline outline-2 outline-offset-1 outline-ink' : ''}`}
-              style={{ background: q.reviewState === 'approved' ? 'var(--color-stamp)' : q.reviewState === 'needs_evidence' || q.reviewState === 'revision_requested' ? 'var(--color-conf)' : q.reviewState === 'needs_review' ? 'var(--color-part)' : q.reviewState === 'draft' ? '#b9c4bd' : '#e1e6e2' }} />
+              className={`h-[14px] w-[8px] rounded-[2px] transition-transform hover:scale-y-125 ${current?.id === q.id ? 'outline outline-2 outline-offset-1 outline-ink' : ''}`} style={{ background: TICK[q.reviewState] }} />
           ))}
         </div>
-        <p className="mt-2 text-[12px] text-ink-2">{counts.approved ?? 0} of {questions?.length ?? 0} approved · {(counts.needs_evidence ?? 0) + (counts.revision_requested ?? 0)} blocked · {counts.unanswered ?? 0} unanswered</p>
+        <p className="tnum mt-2 text-[12px] text-ink-2">{counts.approved ?? 0} of {questions?.length ?? 0} approved · {(counts.needs_evidence ?? 0) + (counts.revision_requested ?? 0)} blocked · {counts.unanswered ?? 0} unanswered</p>
         <div className="mt-2 flex flex-wrap gap-1" role="group" aria-label="Filter questions">
-          {FILTERS.map((f) => (
-            <button key={f.id} aria-pressed={filter === f.id} onClick={() => { setFilter(f.id); setPage(0); }}
-              className={`tag border ${filter === f.id ? 'border-stamp bg-stamp-2 text-stamp' : 'border-rule text-ink-2'}`}>{f.label}</button>
-          ))}
+          {FILTERS.map((f) => <button key={f.id} aria-pressed={filter === f.id} onClick={() => { setFilter(f.id); setPage(0); }} className={`tag border ${filter === f.id ? 'border-signal bg-desk-4 text-ink' : 'border-line-2 text-ink-3'}`}>{f.label}</button>)}
         </div>
       </div>
-      <ol className="pane flex-1">
+      <ol className="pane flex-1" aria-label="Question list">
         {list.slice(page * PER, page * PER + PER).map((q) => (
           <li key={q.id}>
             <button onClick={() => open(q)} aria-current={current?.id === q.id ? 'true' : undefined}
-              className={`grid w-full grid-cols-[44px_1fr_12px] gap-1.5 border-b border-rule-2 px-3 py-2 text-left text-[12.5px] leading-snug ${current?.id === q.id ? 'bg-stamp-2 shadow-[inset_3px_0_var(--color-stamp)]' : 'hover:bg-sheet-2'}`}>
+              className={`grid w-full grid-cols-[42px_minmax(0,1fr)_12px] gap-1.5 border-b border-line px-3 py-2 text-left text-[12.5px] leading-snug transition-colors ${current?.id === q.id ? 'bg-desk-3 shadow-[inset_3px_0_var(--color-signal)]' : 'text-ink-2 hover:bg-desk-3'}`}>
               <span className="loc pt-px">{q.ref ?? '—'}</span>
               <span className="line-clamp-2">{q.text}</span>
               <span className="pt-1" title={REVIEW[q.reviewState].label}><StateGlyph state={q.reviewState} /></span>
@@ -90,200 +94,258 @@ function QuestionRail({ ws, project, projects, questions, list, current, filter,
           </li>
         ))}
       </ol>
-      <div className="border-t border-rule px-3 py-1.5">
+      <div className="border-t border-line px-3 py-1.5">
         <Pager page={page} pages={Math.ceil(list.length / PER)} onPage={setPage} label="Question list pages" />
-        <p className="text-center text-[11px] text-ink-3">J / K or Alt+↑↓ to move between questions</p>
+        <p className="text-center text-[11px] text-ink-3"><KBD>J</KBD> <KBD>K</KBD> move between questions</p>
       </div>
     </aside>
   );
 }
 
-/* ------------------------------------------------------------------------------------------ */
+/* ----------------------------------------------------------------- the case desk */
 
-function CaseFile({ ws, project, q, index, total, onStep }: { ws: Workspace; project: Project; q: Question; index: number; total: number; onStep: (d: number) => void }) {
+type Bench = 'claim' | 'evidence' | 'library' | 'history';
+type Source = { revisionId: string; start: number; end: number; title: string };
+
+const CLAIM_CLASS: Record<Claim['label'], string> = { supported: 'claim-supported', weak: 'claim-weak', unsupported: 'claim-unsupported', invalid_citation: 'claim-unsupported', abstention: 'claim-abstention' };
+const CLAIM_LABEL: Record<Claim['label'], string> = { supported: 'Supported by the cited evidence', weak: 'Weak support: check it', unsupported: 'Not supported by the evidence', invalid_citation: 'Citation does not resolve', abstention: 'Asks for confirmation' };
+const claimTarget = (c: Claim) => c.supportedBy[0] ?? c.checks.find((k) => k.passes)?.ord ?? c.citations[0] ?? null;
+
+function CaseDesk({ ws, project, q, index, total, onStep, desk, onOpenRail }: { ws: Workspace; project: Project; q: Question; index: number; total: number; onStep: (d: number) => void; desk: boolean; onOpenRail?: () => void }) {
   const view = useResource<AnswerView>(`/workspaces/${ws.id}/questions/${q.id}/answer`);
   const assess = useResource<Assessment>(`/workspaces/${ws.id}/questions/${q.id}/evidence`);
-  const { data: model } = useResource<ModelStatus>('/model/status');
   const { busy, run } = useAction();
   const v = view.data;
   const cur = v?.current ?? null;
+  const claims = cur?.verification.claims ?? [];
+  const [sel, setSel] = useState<number | null>(null);
+  const [bench, setBench] = useState<Bench>('evidence');
+  const [source, setSource] = useState<Source | null>(null);
+  const [benchOpen, setBenchOpen] = useState(false);
   const [editing, setEditing] = useState(false);
   const [text, setText] = useState('');
   const [yesNo, setYesNo] = useState<YesNo>(null);
   const [pinned, setPinned] = useState<number[]>([]);
   const [removed, setRemoved] = useState<number[]>([]);
-  const [approveOpen, setApproveOpen] = useState(false);
-  const [requestOpen, setRequestOpen] = useState(false);
-  const [sourceFocus, setSourceFocus] = useState<{ revisionId: string; start: number; end: number; title: string } | null>(null);
-  const [tab, setTab] = useState<'evidence' | 'library' | 'history'>('evidence');
+  const [dialog, setDialog] = useState<'approve' | 'request' | 'scope' | 'ai' | null>(null);
   const textRef = useRef<HTMLTextAreaElement>(null);
+  const root = useRef<HTMLDivElement>(null);
+  const claim = sel !== null ? claims.find((c) => c.index === sel) ?? null : null;
 
-  const modelReady = !!model?.reachable && model.chatModelAvailable;
-  const modelWhy = !model ? 'Checking the local model…' : !model.reachable ? 'Ollama is not running on this Mac.' : !model.chatModel ? 'No local model selected in Settings.' : !model.chatModelAvailable ? `Model “${model.chatModel}” is not installed.` : '';
+  // Open on the first claim that needs attention so the thread is visible immediately.
+  useEffect(() => {
+    if (!cur || sel !== null) return;
+    const first = claims.find((c) => c.label !== 'supported' && c.label !== 'abstention') ?? claims.find((c) => c.label === 'supported');
+    if (first) { setSel(first.index); setBench('claim'); }
+  }, [cur?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  const selectClaim = (i: number) => { setSel(i); setBench('claim'); setSource(null); if (!desk) setBenchOpen(true); };
   const startEdit = useCallback(() => {
     setText(cur?.text ?? '');
     setYesNo(cur?.yesNo ?? (q.type === 'yes_no' ? 'needs_confirmation' : null));
     setPinned([]); setRemoved([]);
-    setEditing(true);
+    setEditing(true); setBench('evidence'); setSel(null);
     setTimeout(() => textRef.current?.focus(), 0);
   }, [cur, q.type]);
-
   const save = useCallback(() => run('save', async () => {
     await api.post(`/workspaces/${ws.id}/questions/${q.id}/revisions`, { text, yesNo: q.type === 'yes_no' ? yesNo : yesNo ?? null, evidencePassageIds: pinned, removeEvidenceOrds: removed, keepEvidence: true, parentRevisionId: cur?.id ?? null });
-    setEditing(false);
+    setEditing(false); setSel(null);
   }, 'Saved as a new revision. It needs review before it counts as approved.'), [run, ws.id, q.id, q.type, text, yesNo, pinned, removed, cur]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (editing && (e.metaKey || e.ctrlKey) && e.key === 's') { e.preventDefault(); void save(); }
-      if (!editing && !typing(e) && e.key === 'e' && !e.metaKey && !e.ctrlKey) { e.preventDefault(); startEdit(); }
       if (editing && e.key === 'Escape') setEditing(false);
+      if (editing || typing(e) || e.metaKey || e.ctrlKey || e.altKey) return;
+      if (e.key === 'e') { e.preventDefault(); startEdit(); }
+      if ((e.key === ']' || e.key === '[') && claims.length) {
+        e.preventDefault();
+        const at = claims.findIndex((c) => c.index === sel);
+        const n = claims[(at + (e.key === ']' ? 1 : -1) + claims.length) % claims.length]!;
+        selectClaim(n.index);
+        document.getElementById(`claim-${n.index}`)?.focus();
+      }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [editing, save, startEdit]);
+  }); // re-bound each render: cheap, and always sees current state
 
-  const draft = (mode: 'extractive' | 'model') => run(mode, () => api.post(`/workspaces/${ws.id}/questions/${q.id}/draft`, { mode }), mode === 'model' ? 'Draft saved from the local model. Check every citation before approving.' : 'Draft saved from quoted evidence.');
-  const openEvidence = async (passageId: number | null, title: string) => {
+  const draftExtractive = () => run('extractive', async () => { await api.post(`/workspaces/${ws.id}/questions/${q.id}/draft`, { mode: 'extractive' }); setSel(null); }, 'Draft saved from quoted evidence.');
+  const openSource = async (passageId: number | null, title: string) => {
     if (!passageId) return;
     try {
       const p = await api.get<{ revisionId: string; segStart: number; segEnd: number }>(`/workspaces/${ws.id}/passages/${passageId}`);
-      setSourceFocus({ revisionId: p.revisionId, start: p.segStart, end: p.segEnd, title });
-      setTab('evidence');
-    } catch { /* passage removed: the stored quote is still shown in the evidence list */ }
+      setSource({ revisionId: p.revisionId, start: p.segStart, end: p.segEnd, title });
+      if (!desk) setBenchOpen(true);
+    } catch { /* the passage was removed; its stored quote is still shown */ }
   };
-  const openCitation = (ord: number) => { const e = cur?.evidence.find((x) => x.ord === ord); if (e) void openEvidence(e.passageId, `[${ord}] ${e.documentName}`); };
   const approval = cur?.decisions.filter((d) => d.decision === 'approved').at(-1);
   const blockers = cur?.verification.warnings.filter((w) => w.severity === 'blocker') ?? [];
+  const reviewState = v?.question.reviewState ?? q.reviewState;
+  const targetOrd = claim ? claimTarget(claim) : null;
+  const threadOn = desk && !!claim && bench === 'claim' && !source && !editing && claim.label !== 'abstention';
+  const supportedCount = claims.filter((c) => c.label === 'supported').length;
+
+  const benchEl = (
+    <EvidenceBench ws={ws} q={q} bench={bench} setBench={(b) => { setBench(b); setSource(null); }} source={source} onCloseSource={() => setSource(null)}
+      claim={claim} claims={claims} cur={cur} assess={assess} editing={editing} pinned={pinned} onPin={(id) => setPinned((p) => (p.includes(id) ? p : [...p, id]))}
+      onSelectClaim={selectClaim} onOpenSource={openSource} view={v} />
+  );
 
   return (
-    <>
-      <section className="sheet flex min-h-0 flex-col shadow-[0_18px_40px_-30px_rgb(27_40_35/.35)]" aria-label="Case file">
+    <div ref={root} className={`stack-on-narrow relative grid min-h-0 gap-3 ${desk ? 'grid-cols-[minmax(0,1fr)_minmax(360px,42%)]' : 'grid-cols-[minmax(0,1fr)]'}`}>
+      <section className="desk-panel flex min-h-0 flex-col" aria-label="Question and answer">
         {/* The client's request */}
-        <div className="border-b border-rule px-7 pb-4 pt-5">
-          <div className="flex items-center justify-between gap-3 text-[12px] text-ink-2">
-            <span>The client asks · <span className="loc text-[12px]">{q.ref ?? 'no ID'}</span>{q.section ? ` · ${q.section}` : ''} · {QTYPE[q.type]}{q.required ? ' · required' : ''}</span>
-            <span className="flex items-center gap-1">
-              <span>{index + 1} of {total}</span>
-              <button className="btn btn-quiet px-1.5 py-0.5" onClick={() => onStep(-1)} aria-label="Previous question">‹</button>
-              <button className="btn btn-quiet px-1.5 py-0.5" onClick={() => onStep(1)} aria-label="Next question">›</button>
+        <header className="border-b border-line px-6 pb-4 pt-4">
+          <div className="flex flex-wrap items-center justify-between gap-2 text-[12px] text-ink-3">
+            <span className="flex flex-wrap items-center gap-x-2">
+              {onOpenRail && <button className="btn btn-sm" onClick={onOpenRail}>Questions</button>}
+              <span className="loc">{q.ref ?? 'no ID'}</span>
+              {q.section && <span>{q.section}</span>}
+              <span title={q.extraction.typeConfidence === 'ambiguous' ? `Could also be: ${(q.extraction.typeAlternatives ?? []).map((t) => QTYPE[t]).join(', ')}` : undefined}>
+                {QTYPE[q.type]}{q.extraction.typeConfidence === 'ambiguous' ? ' (type unclear)' : ''}
+              </span>
+              {q.required && <span>required</span>}
+            </span>
+            <span className="tnum flex items-center gap-1">
+              {index + 1} of {total}
+              <button className="btn btn-quiet btn-sm px-1.5" onClick={() => onStep(-1)} aria-label="Previous question">‹</button>
+              <button className="btn btn-quiet btn-sm px-1.5" onClick={() => onStep(1)} aria-label="Next question">›</button>
             </span>
           </div>
-          <h2 className="doc mt-1.5 max-w-[64ch] text-[22px] font-medium leading-[1.35]">{q.text}</h2>
-          {q.options.length > 0 && <p className="mt-1 text-[12.5px] text-ink-2">Options: {q.options.join(' / ')}</p>}
-          {q.staleReason && <p className="mt-2 rounded-[3px] bg-conf-bg px-3 py-1.5 text-[12.5px] text-conf" role="alert">Needs review again: {q.staleReason}</p>}
-        </div>
+          <h2 className="doc mt-1.5 max-w-[66ch] text-[21px] font-medium leading-[1.38] text-ink">{q.text}</h2>
+          <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
+            <ScopeChips ws={ws} project={project} q={q} onEdit={() => setDialog('scope')} />
+            {q.explanationRequired && <span className="chip border-review/50 text-review">Explanation required</span>}
+            {q.conditionalOn && <span className="chip">Only if {q.conditionalOn} applies</span>}
+            {q.options.length > 0 && <span className="chip">Options: {q.options.join(' / ')}</span>}
+          </div>
+          {q.staleReason && <p className="mt-2 rounded-[8px] bg-bad-bg px-3 py-1.5 text-[12.5px] text-bad" role="alert">Needs review again: {q.staleReason}</p>}
+        </header>
 
         {/* The proposed answer */}
-        <div className="pane flex-1 px-7 py-4" tabIndex={-1}>
+        <div className="pane flex-1 px-6 py-4">
           <ErrorNote error={view.error} />
-          {!v && <Spinner label="Loading answer" />}
+          {!v && <Spinner label="Loading answer…" />}
           {v && !cur && !editing && (
-            <div className="rounded-[4px] border border-dashed border-rule p-5">
-              <p className="doc text-[17px]">No answer yet.</p>
-              <p className="mt-1 text-[13px] text-ink-2">Start from the evidence, or write it yourself. Nothing is approved until a person approves an exact revision.</p>
-              <div className="mt-3 flex flex-wrap gap-2">
-                <button className="btn btn-primary" disabled={busy === 'extractive'} onClick={() => void draft('extractive')}>{busy === 'extractive' ? 'Drafting…' : 'Draft from evidence (no AI)'}</button>
-                <button className="btn" disabled={!modelReady || busy === 'model'} onClick={() => void draft('model')} title={modelWhy}>{busy === 'model' ? `Drafting with ${model?.chatModel}…` : 'Draft with local model'}</button>
-                <button className="btn" onClick={startEdit}>Write manually</button>
-              </div>
-              {!modelReady && <p className="mt-2 text-[12px] text-ink-2">Local AI drafting is unavailable: {modelWhy} Everything else works without it.</p>}
+            <div className="rise rounded-[12px] border border-dashed border-line-2 p-5">
+              <p className="doc text-[18px] text-ink">No answer yet.</p>
+              <p className="mt-1 max-w-[60ch] text-[13px] text-ink-2">Start from the evidence, or write it yourself. Nothing is approved until a person approves an exact revision.</p>
+              <DraftActions busy={busy} onExtractive={() => void draftExtractive()} onAi={() => setDialog('ai')} onManual={startEdit} first />
             </div>
           )}
           {editing && (
-            <div className="flex flex-col gap-2">
-              <label htmlFor="answer-text" className="text-[12px] text-ink-2">Your answer — saving creates a new revision{cur ? ` (after revision ${cur.revno})` : ''}. Cite sources as [1], [2]… using the evidence list.</label>
-              {q.type === 'yes_no' && (
-                <fieldset className="flex flex-wrap gap-1.5" aria-label="Yes or no">
-                  {(['yes', 'no', 'partial', 'needs_confirmation'] as const).map((k) => (
-                    <label key={k} className={`tag cursor-pointer border px-3 py-1 text-[12.5px] ${yesNo === k ? 'border-stamp bg-stamp-2 text-stamp' : 'border-rule'}`}>
-                      <input type="radio" className="sr-only" name="yn" checked={yesNo === k} onChange={() => setYesNo(k)} />{YESNO[k]}
-                    </label>
-                  ))}
-                </fieldset>
-              )}
-              <textarea id="answer-text" ref={textRef} className="field doc min-h-[180px] text-[16px] leading-relaxed" value={text} onChange={(e) => setText(e.target.value)} />
+            <div className="flex flex-col gap-2.5">
+              <label htmlFor="answer-text" className="text-[12.5px] text-ink-2">Your answer. Saving creates a new revision{cur ? ` after revision ${cur.revno}` : ''}. Cite sources as [1], [2]… from the evidence bench.</label>
+              {q.type === 'yes_no' && <YesNoPicker value={yesNo} onChange={setYesNo} />}
+              <textarea id="answer-text" ref={textRef} className="field doc min-h-[200px] text-[16px] leading-relaxed" value={text} onChange={(e) => setText(e.target.value)} />
               <EvidencePins cur={cur} pinned={pinned} removed={removed} setRemoved={setRemoved} setPinned={setPinned} candidates={assess.data?.candidates ?? []} />
-              <div className="flex gap-2">
-                <button className="btn btn-primary" disabled={!text.trim() || busy === 'save'} onClick={() => void save()}>Save revision</button>
+              <div className="flex flex-wrap items-center gap-2">
+                <button className="btn btn-primary" disabled={!text.trim() || busy === 'save'} aria-busy={busy === 'save'} onClick={() => void save()}>Save revision</button>
                 <button className="btn" onClick={() => setEditing(false)}>Cancel</button>
-                <span className="self-center text-[11.5px] text-ink-3">⌘S to save · Esc to cancel</span>
+                <span className="text-[11.5px] text-ink-3"><KBD>⌘S</KBD> save · <KBD>Esc</KBD> cancel</span>
               </div>
             </div>
           )}
           {cur && !editing && (
             <article aria-label={`Answer revision ${cur.revno}`}>
-              <p className="text-[12px] text-ink-2">Your answer · revision {cur.revno} · {ORIGIN[cur.origin]}{cur.model ? ` (${cur.model}${cur.modelMs ? `, ${(cur.modelMs / 1000).toFixed(1)} s` : ''})` : ''} · {fmtDateTime(cur.createdAt)}</p>
-              {q.type === 'yes_no' && <p className="mt-2"><span className="tag border border-rule bg-white px-2.5 py-0.5 text-[13px] font-semibold">{cur.yesNo ? YESNO[cur.yesNo] : 'No yes/no selected'}</span></p>}
-              <MarkedAnswer rev={cur} onCite={openCitation} />
-              <div className="mt-3 flex flex-wrap gap-2">
-                <button className="btn" onClick={startEdit}>Edit answer</button>
-                <button className="btn btn-quiet" disabled={busy === 'extractive'} onClick={() => void draft('extractive')}>Redraft from evidence</button>
-                <button className="btn btn-quiet" disabled={!modelReady || busy === 'model'} title={modelWhy || 'Draft with the local model'} onClick={() => void draft('model')}>{busy === 'model' ? 'Drafting…' : 'Redraft with local model'}</button>
+              <p className="text-[12px] text-ink-3">Revision {cur.revno} · {ORIGIN[cur.origin]}{cur.model ? ` (${cur.model}${cur.modelMs ? `, ${(cur.modelMs / 1000).toFixed(1)} s` : ''})` : ''} · {fmtDateTime(cur.createdAt)}</p>
+              {q.type === 'yes_no' && <p className="mt-2"><span className="chip border-ink-3 text-[13px] font-semibold text-ink">{cur.yesNo ? YESNO[cur.yesNo] : 'No yes/no selected'}</span></p>}
+              <ClaimText rev={cur} selected={sel} onSelect={selectClaim} />
+              <p className="mt-3 text-[12.5px] text-ink-2">
+                {claims.length ? <><b className="font-semibold text-ink">{supportedCount} of {claims.length}</b> statement{claims.length === 1 ? '' : 's'} supported by cited evidence. Select a statement to see its proof. <KBD>[</KBD> <KBD>]</KBD></> : 'This answer has no checkable statements.'}
+              </p>
+              <Warnings rev={cur} />
+              <div className="mt-4 flex flex-wrap gap-2">
+                <button className="btn btn-sm" onClick={startEdit}>Edit answer</button>
+                <DraftActions busy={busy} onExtractive={() => void draftExtractive()} onAi={() => setDialog('ai')} />
               </div>
-              <Checks rev={cur} />
             </article>
           )}
         </div>
 
         {/* The human decision */}
-        <footer className="flex items-center gap-4 border-t border-rule bg-sheet-2 px-7 py-3">
+        <footer className="flex items-center gap-4 border-t border-line bg-desk-3/40 px-6 py-3">
           <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
-            <div className="mr-2 min-w-[150px]"><ReviewBadge state={v?.question.reviewState ?? q.reviewState} />{cur && <div className="mt-0.5"><SupportBadge state={cur.supportState} short /></div>}</div>
-            {cur && !editing && (v?.question.reviewState === 'draft' || v?.question.reviewState === 'revision_requested') && <button className="btn" onClick={() => void run('submit', () => api.post(`/workspaces/${ws.id}/questions/${q.id}/submit`), 'Marked for review.')}>Mark ready for review</button>}
-            {cur && !editing && !v?.approved && <button className="btn" onClick={() => setRequestOpen(true)}>Request changes</button>}
-            {cur && !editing && !v?.approved && <button className="btn btn-primary" onClick={() => setApproveOpen(true)}>Approve revision {cur.revno}</button>}
+            <div className="mr-1 min-w-[140px]"><ReviewBadge state={reviewState} />{cur && <div className="mt-0.5"><SupportBadge state={cur.supportState} short /></div>}</div>
+            {cur && !editing && (reviewState === 'draft' || reviewState === 'revision_requested') && <button className="btn btn-sm" onClick={() => void run('submit', () => api.post(`/workspaces/${ws.id}/questions/${q.id}/submit`), 'Marked ready for review.')}>Mark ready for review</button>}
+            {cur && !editing && !v?.approved && <button className="btn btn-sm" onClick={() => setDialog('request')}>Request changes</button>}
+            {cur && !editing && !v?.approved && <button className="btn btn-primary btn-sm" onClick={() => setDialog('approve')}>Approve revision {cur.revno}…</button>}
             {cur && v?.approved && <SaveToLibrary ws={ws} q={q} />}
-            {cur && v?.approved && <button className="btn" onClick={() => onStep(1)}>Next question ›</button>}
+            {cur && v?.approved && <button className="btn btn-sm" onClick={() => onStep(1)}>Next question ›</button>}
+            {!desk && <button className="btn btn-sm" onClick={() => setBenchOpen(true)}>Evidence</button>}
           </div>
-          <Seal approved={!!v?.approved} revno={cur?.revno} reviewer={approval?.reviewer} at={approval?.at} hash={cur?.textHash} revoked={approval?.revokedAt ? approval.revokedReason : null} />
+          <Seal key={approval?.id ?? 'none'} size={72} approved={!!v?.approved} revno={cur?.revno} reviewer={approval?.reviewer} at={approval?.at} hash={cur?.textHash} revoked={approval?.revokedAt ? approval.revokedReason : null} />
         </footer>
       </section>
 
-      {/* The company's evidence */}
-      <aside className="sheet flex min-h-0 flex-col" aria-label="Evidence">
-        <div className="flex gap-4 border-b border-rule px-4 pt-3 text-[13px]" role="tablist">
-          {(['evidence', 'library', 'history'] as const).map((t) => (
-            <button key={t} role="tab" aria-selected={tab === t} onClick={() => { setTab(t); setSourceFocus(null); }} className={`pb-2 ${tab === t ? 'font-semibold text-stamp shadow-[inset_0_-2px_var(--color-stamp)]' : 'text-ink-2'}`}>
-              {t === 'evidence' ? 'Evidence' : t === 'library' ? 'Answer library' : `History${v ? ` (${v.history.length})` : ''}`}
-            </button>
-          ))}
-        </div>
-        {sourceFocus ? (
-          <div className="flex min-h-0 flex-1 flex-col">
-            <div className="flex items-center justify-between border-b border-rule-2 px-4 py-2 text-[12.5px]"><span className="font-medium">{sourceFocus.title}</span><button className="btn btn-quiet px-2 py-0.5" onClick={() => setSourceFocus(null)}>Back to evidence</button></div>
-            <div className="min-h-0 flex-1"><SourcePreview wsId={ws.id} revisionId={sourceFocus.revisionId} focus={sourceFocus} /></div>
-          </div>
-        ) : tab === 'evidence' ? (
-          <EvidencePane assess={assess.data} loading={assess.loading} error={assess.error} cur={cur} editing={editing} onOpen={openEvidence} onPin={(id) => setPinned((p) => (p.includes(id) ? p : [...p, id]))} pinned={pinned} />
-        ) : tab === 'library' ? (
-          <LibraryPane ws={ws} q={q} />
-        ) : (
-          <HistoryPane ws={ws} view={v} />
-        )}
-      </aside>
+      {desk ? benchEl : <Sheet open={benchOpen} onClose={() => setBenchOpen(false)} title="Evidence bench">{benchEl}</Sheet>}
 
-      <ApproveDialog open={approveOpen} onClose={() => setApproveOpen(false)} ws={ws} q={q} rev={cur} blockers={blockers} reviewer={ws.reviewerName} />
-      <RequestDialog open={requestOpen} onClose={() => setRequestOpen(false)} ws={ws} q={q} rev={cur} />
-    </>
+      {threadOn && <Thread container={root} from={`claim-${claim!.index}`} to={targetOrd != null ? `[data-ev="${targetOrd}"]` : null} tone={claim!.label === 'supported' ? 'var(--color-signal)' : 'var(--color-review)'} unsupported={targetOrd == null || claim!.label === 'unsupported' || claim!.label === 'invalid_citation'} version={`${cur?.id}-${sel}`} />}
+
+      <ApproveDialog open={dialog === 'approve'} onClose={() => setDialog(null)} ws={ws} q={q} rev={cur} blockers={blockers} reviewer={ws.reviewerName} />
+      <RequestDialog open={dialog === 'request'} onClose={() => setDialog(null)} ws={ws} q={q} rev={cur} />
+      <ScopeDialog open={dialog === 'scope'} onClose={() => setDialog(null)} ws={ws} project={project} q={q} />
+      <AiDraftDialog open={dialog === 'ai'} onClose={() => setDialog(null)} ws={ws} q={q} onDone={() => setSel(null)} />
+    </div>
   );
 }
 
-/** Answer text with each statement marked by how well the linked evidence supports it. */
-function MarkedAnswer({ rev, onCite }: { rev: Revision; onCite: (ord: number) => void }) {
-  const claims = rev.verification.claims;
-  const cls = { supported: 'mark-supported', weak: 'mark-weak', unsupported: 'mark-unsupported', invalid_citation: 'mark-unsupported', abstention: 'mark-abstention' } as const;
-  const label = { supported: 'Supported by the cited evidence', weak: 'Weakly supported — check', unsupported: 'Not supported by the evidence', invalid_citation: 'Citation does not resolve', abstention: 'Asks for confirmation' } as const;
-  const parts = claims.length ? claims : [{ index: 0, sentence: rev.text, citations: [], label: 'weak' as const, reasons: [], categories: [] }];
+function YesNoPicker({ value, onChange }: { value: YesNo; onChange: (v: YesNo) => void }) {
   return (
-    <div className="doc mt-3 max-w-[68ch] text-[16.5px] leading-[1.7]">
-      {parts.map((c) => (
+    <fieldset className="flex flex-wrap gap-1.5" aria-label="Yes or no">
+      {(['yes', 'no', 'partial', 'needs_confirmation'] as const).map((k) => (
+        <label key={k} className={`chip cursor-pointer ${value === k ? 'border-signal bg-desk-4 text-ink' : ''}`}>
+          <input type="radio" className="sr-only" name="yn" checked={value === k} onChange={() => onChange(k)} />{YESNO[k]}
+        </label>
+      ))}
+    </fieldset>
+  );
+}
+
+function DraftActions({ busy, onExtractive, onAi, onManual, first }: { busy: string | null; onExtractive: () => void; onAi: () => void; onManual?: () => void; first?: boolean }) {
+  return (
+    <div className={`flex flex-wrap gap-2 ${first ? 'mt-3' : ''}`}>
+      <button className={`btn ${first ? 'btn-primary' : 'btn-quiet btn-sm'}`} disabled={busy === 'extractive'} aria-busy={busy === 'extractive'} onClick={onExtractive}>{busy === 'extractive' ? 'Drafting…' : first ? 'Draft from evidence (no AI)' : 'Redraft from evidence'}</button>
+      <button className={`btn ${first ? '' : 'btn-quiet btn-sm'}`} onClick={onAi}>Draft with AI…</button>
+      {onManual && <button className="btn" onClick={onManual}>Write it myself</button>}
+    </div>
+  );
+}
+
+/** The client's scope for this question: inherited from the questionnaire unless the question overrides it. */
+function ScopeChips({ ws, project, q, onEdit }: { ws: Workspace; project: Project; q: Question; onEdit: () => void }) {
+  const items: [string, string | null | undefined, string | null][] = [
+    ['Product', q.scope.product, project.productScope],
+    ['Tier', q.scope.tier, project.tierScope],
+    ['Region', q.scope.region, project.regionScope],
+  ];
+  const any = items.some(([, own, inh]) => own || inh) || ws.products.length > 0;
+  if (!any) return null;
+  return (
+    <button className="flex flex-wrap items-center gap-1.5 rounded-[999px] text-left" onClick={onEdit} aria-label="Edit the scope of this question">
+      {items.map(([k, own, inh]) => (own || inh) ? <span key={k} className={`chip ${own ? 'border-signal/60' : ''}`} title={own ? 'Set for this question' : 'Inherited from the questionnaire'}>{k}: <b>{own ?? inh}</b></span> : null)}
+      {items.every(([, own, inh]) => !own && !inh) && <span className="chip border-dashed">Scope: whole company</span>}
+      <span className="text-[11.5px] text-ink-3 underline">edit scope</span>
+    </button>
+  );
+}
+
+/** Answer text with every statement marked by its support. Each statement is selectable and draws the thread. */
+function ClaimText({ rev, selected, onSelect }: { rev: Revision; selected: number | null; onSelect: (i: number) => void }) {
+  const claims = rev.verification.claims;
+  if (!claims.length) return <p className="doc mt-3 max-w-[66ch] whitespace-pre-wrap text-[16.5px] leading-[1.75] text-ink">{rev.text}</p>;
+  return (
+    <div className="doc mt-3 max-w-[66ch] text-[16.5px] leading-[1.8] text-ink">
+      {claims.map((c) => (
         <Fragment key={c.index}>
-          <span className={cls[c.label]} title={`${label[c.label]}${c.reasons.length ? ' — ' + c.reasons.join('; ') : ''}`}>
+          <span id={`claim-${c.index}`} role="button" tabIndex={0} aria-pressed={selected === c.index}
+            aria-label={`Statement ${c.index + 1}: ${CLAIM_LABEL[c.label]}. ${c.sentence}`}
+            className={`claim ${CLAIM_CLASS[c.label]}`} onClick={() => onSelect(c.index)}
+            onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onSelect(c.index); } }}>
             {c.sentence.split(/(\[\d{1,2}\])/).map((piece, i) => {
               const m = /^\[(\d{1,2})\]$/.exec(piece);
-              return m ? <button key={i} className="mx-px align-super font-sans text-[11px] font-semibold text-stamp hover:underline" onClick={() => onCite(Number(m[1]))} aria-label={`Open source ${m[1]}`}>{m[1]}</button> : <Fragment key={i}>{piece}</Fragment>;
+              return m ? <sup key={i} className="mx-px font-sans text-[10.5px] font-semibold text-signal">{m[1]}</sup> : <Fragment key={i}>{piece}</Fragment>;
             })}
           </span>{' '}
         </Fragment>
@@ -292,37 +354,27 @@ function MarkedAnswer({ rev, onCite }: { rev: Revision; onCite: (ord: number) =>
   );
 }
 
-function Checks({ rev }: { rev: Revision }) {
-  const ver = rev.verification;
+function Warnings({ rev }: { rev: Revision }) {
   const order = { blocker: 0, caution: 1, info: 2 } as const;
-  const warnings = [...ver.warnings].sort((a, b) => order[a.severity] - order[b.severity]);
+  const warnings = [...rev.verification.warnings].filter((w) => w.claim === undefined || w.severity !== 'info').sort((a, b) => order[a.severity] - order[b.severity]);
+  if (!warnings.length && !rev.needsConfirmation.length) return null;
   return (
-    <section className="mt-5 rounded-[3px] border border-rule bg-sheet-2 p-4" aria-label="Checks">
-      <div className="flex flex-wrap items-center gap-2">
-        <SupportBadge state={rev.supportState} />
-        <span className="text-[12.5px] text-ink-2">{ver.summary}</span>
-      </div>
-      {warnings.length > 0 && (
-        <ul className="mt-2 space-y-1.5 text-[13px]">
-          {warnings.map((w, i) => (
-            <li key={i} className="flex gap-2">
-              <span className="mt-[3px] shrink-0">{w.severity === 'blocker' ? <StateGlyph state="conflicting" /> : w.severity === 'caution' ? <StateGlyph state="partial" /> : <StateGlyph state="draft" />}</span>
-              <span><b className="font-medium">{w.severity === 'blocker' ? 'Blocks approval: ' : w.severity === 'caution' ? 'Check: ' : ''}</b>{w.message}</span>
-            </li>
-          ))}
-        </ul>
-      )}
+    <section className="mt-4 rounded-[12px] border border-line bg-desk p-3.5" aria-label="Checks">
+      <ul className="space-y-1.5 text-[13px]">
+        {warnings.map((w, i) => (
+          <li key={i} className="flex gap-2">
+            <span className="mt-[4px] shrink-0"><StateGlyph state={w.severity === 'blocker' ? 'conflicting' : w.severity === 'caution' ? 'partial' : 'draft'} /></span>
+            <span><b className="font-semibold">{w.severity === 'blocker' ? 'Blocks approval: ' : w.severity === 'caution' ? 'Check: ' : ''}</b>{w.message}</span>
+          </li>
+        ))}
+      </ul>
       {rev.needsConfirmation.length > 0 && (
-        <div className="mt-3 text-[13px]">
-          <p className="font-medium">Needs human confirmation</p>
+        <div className="mt-2.5 text-[13px]">
+          <p className="font-semibold">Needs human confirmation</p>
           <ul className="mt-1 list-disc pl-5 text-ink-2">{rev.needsConfirmation.map((n, i) => <li key={i}>{n}</li>)}</ul>
         </div>
       )}
-      <details className="mt-3 text-[12px] text-ink-2">
-        <summary className="cursor-pointer">How this was checked</summary>
-        <p className="mt-1">{ver.method}. These checks flag risk for you; they do not prove an answer is true. A model’s fluency is never treated as evidence.</p>
-        <ul className="mt-1 space-y-1">{ver.claims.map((c) => <li key={c.index}><span className="font-medium">{c.label.replace('_', ' ')}</span>: “{c.sentence.slice(0, 90)}{c.sentence.length > 90 ? '…' : ''}” — {c.reasons.join('; ')}</li>)}</ul>
-      </details>
+      <p className="mt-2 text-[11.5px] text-ink-3">{rev.verification.method.replace(/\.+$/, "")}. These checks flag risk; they do not prove an answer is true.</p>
     </section>
   );
 }
@@ -331,98 +383,205 @@ function EvidencePins({ cur, pinned, removed, setRemoved, setPinned, candidates 
   const kept = (cur?.evidence ?? []).filter((e) => !removed.includes(e.ord));
   const n0 = cur?.evidence.length ?? 0;
   return (
-    <div className="rounded-[3px] border border-rule-2 bg-sheet-2 p-2.5 text-[12.5px]">
-      <p className="font-medium">Evidence linked to this revision</p>
-      {kept.length === 0 && pinned.length === 0 && <p className="text-ink-2">None yet. Use “Attach” in the evidence pane. Answers without evidence are marked unsupported.</p>}
+    <div className="rounded-[12px] border border-line bg-desk p-3 text-[12.5px]">
+      <p className="font-semibold">Evidence linked to this revision</p>
+      {kept.length === 0 && pinned.length === 0 && <p className="text-ink-2">None yet. Use “Attach” on the evidence bench. Answers without evidence are marked unsupported.</p>}
       <ul className="mt-1 space-y-1">
-        {kept.map((e) => <li key={e.ord} className="flex justify-between gap-2"><span>[{e.ord}] {e.documentName} <span className="loc">{fmtLoc(e.loc)}</span></span><button className="text-conf underline" onClick={() => setRemoved([...removed, e.ord])}>Unlink</button></li>)}
-        {pinned.map((id, i) => { const c = candidates.find((x) => x.passageId === id); return <li key={id} className="flex justify-between gap-2"><span>[{n0 + i + 1}] {c?.documentName ?? `Passage ${id}`} <span className="loc">{c ? fmtLoc(c.loc) : ''}</span> <span className="text-sup">new</span></span><button className="text-conf underline" onClick={() => setPinned(pinned.filter((p) => p !== id))}>Unlink</button></li>; })}
+        {kept.map((e) => <li key={e.ord} className="flex justify-between gap-2"><span>[{e.ord}] {e.documentName} <span className="loc">{fmtLoc(e.loc)}</span></span><button className="text-bad underline" onClick={() => setRemoved([...removed, e.ord])}>Unlink</button></li>)}
+        {pinned.map((id, i) => { const c = candidates.find((x) => x.passageId === id); return <li key={id} className="flex justify-between gap-2"><span>[{n0 + i + 1}] {c?.documentName ?? `Passage ${id}`} <span className="loc">{c ? fmtLoc(c.loc) : ''}</span> <span className="text-ok">new</span></span><button className="text-bad underline" onClick={() => setPinned(pinned.filter((p) => p !== id))}>Unlink</button></li>; })}
       </ul>
     </div>
   );
 }
 
-const FLAG_TEXT: Record<string, string> = { expired: 'past its review date', historical_answer: 'a past answer, not proof', unreviewed: 'unreviewed source', superseded: 'superseded', product_specific: 'applies to one product only', low_coverage: 'only partly on topic', qualified: 'contains a qualifier (e.g. “planned”, “only for”)' };
+/* ----------------------------------------------------------------- evidence bench */
 
-function EvidencePane({ assess, loading, error, cur, editing, onOpen, onPin, pinned }: { assess: Assessment | null; loading: boolean; error: unknown; cur: Revision | null; editing: boolean; onOpen: (pid: number | null, title: string) => void; onPin: (pid: number) => void; pinned: number[] }) {
-  const [page, setPage] = useState(0);
-  const cited = cur?.evidence ?? [];
-  const cands = assess?.candidates ?? [];
+function EvidenceBench(props: {
+  ws: Workspace; q: Question; bench: Bench; setBench: (b: Bench) => void; source: Source | null; onCloseSource: () => void;
+  claim: Claim | null; claims: Claim[]; cur: Revision | null; assess: { data: Assessment | null; loading: boolean; error: unknown }; editing: boolean; pinned: number[]; onPin: (id: number) => void;
+  onSelectClaim: (i: number) => void; onOpenSource: (pid: number | null, title: string) => void; view: AnswerView | null;
+}) {
+  const { ws, q, bench, setBench, source, claim, cur } = props;
+  const tabs: [Bench, string][] = [['claim', 'Claim'], ['evidence', 'Evidence'], ['library', 'Library'], ['history', `History${props.view ? ` (${props.view.history.length})` : ''}`]];
   return (
-    <div className="pane flex-1 p-3">
-      <ErrorNote error={error} />
-      {cited.length > 0 && (
-        <section className="mb-4">
-          <h3 className="mb-1.5 px-1 text-[12.5px] font-semibold">Cited in this revision</h3>
-          <ol className="space-y-2">{cited.map((e) => <CitedCard key={e.ord} e={e} onOpen={onOpen} />)}</ol>
-        </section>
-      )}
-      <section>
-        <div className="mb-1.5 flex items-center justify-between px-1">
-          <h3 className="text-[12.5px] font-semibold">What the knowledge vault says</h3>
-          {assess && <SupportBadge state={assess.state} short />}
+    <aside className="desk-panel flex h-full min-h-0 flex-col" aria-label="Evidence bench">
+      <div className="flex gap-1 border-b border-line px-3 pt-2" role="tablist" aria-label="Bench">
+        {tabs.map(([t, label]) => (
+          <button key={t} role="tab" aria-selected={bench === t && !source} disabled={t === 'claim' && !cur} onClick={() => setBench(t)}
+            className={`px-2.5 pb-2 text-[13px] ${bench === t && !source ? 'font-semibold text-ink shadow-[inset_0_-2px_var(--color-signal)]' : 'text-ink-3 hover:text-ink-2'}`}>{label}</button>
+        ))}
+      </div>
+      {source ? (
+        <div className="flex min-h-0 flex-1 flex-col">
+          <div className="flex items-center justify-between gap-2 border-b border-line px-3 py-1.5 text-[12.5px]"><span className="truncate font-semibold">{source.title}</span><button className="btn btn-quiet btn-sm" onClick={props.onCloseSource}>‹ Back</button></div>
+          <div className="min-h-0 flex-1"><PaperReader wsId={ws.id} revisionId={source.revisionId} focus={source} compact /></div>
         </div>
-        {loading && !assess && <Spinner label="Retrieving evidence" />}
-        {assess && (
-          <>
-            <ul className="mb-2 space-y-1 px-1 text-[12.5px] text-ink-2">{assess.reasons.map((r, i) => <li key={i}>{r}</li>)}</ul>
-            {assess.categories.length > 0 && <p className="mb-2 px-1 text-[12px] text-part">High-risk topic: {assess.categories.map((c) => c.label).join(', ')}. Never state this without approved evidence.</p>}
-            {assess.conflicts.map((c, i) => (
-              <div key={i} className="mb-2 rounded-[3px] border p-2.5 text-[12.5px]" style={{ borderColor: c.severity === 'conflict' ? '#e0b4b0' : '#e8d3a5', background: c.severity === 'conflict' ? 'var(--color-conf-bg)' : 'var(--color-part-bg)' }}>
-                <p className="font-semibold" style={{ color: c.severity === 'conflict' ? 'var(--color-conf)' : 'var(--color-part)' }}>{c.severity === 'conflict' ? 'Sources conflict' : 'Possible inconsistency (weaker source)'}</p>
-                {c.sides.map((s, k) => (
-                  <button key={k} className="mt-1.5 block w-full rounded-[2px] bg-white/70 p-2 text-left hover:bg-white" onClick={() => onOpen(s.passageId, s.documentName)}>
-                    <span className="font-medium">{s.documentName}</span> says <b>{s.value}</b><span className="doc mt-0.5 block text-[13px] text-ink-2">“{s.sentence}”</span>
-                  </button>
-                ))}
-              </div>
-            ))}
-            {cands.length === 0 && <Empty title="No passages found">Nothing in the vault matches. If the company has this information, import the document that states it.</Empty>}
-            <ol className="space-y-2">
-              {cands.slice(page * 5, page * 5 + 5).map((c) => (
-                <li key={c.passageId} className="rounded-[3px] border border-rule-2 bg-white p-3">
-                  <div className="flex items-start justify-between gap-2 text-[12px]">
-                    <span className="font-medium">{c.documentName}</span>
-                    <span className="shrink-0 text-ink-2">{c.strength === 'strong' ? 'Can support an answer' : c.strength === 'weak' ? 'Related — not proof on its own' : 'Context only'}</span>
-                  </div>
-                  <p className="doc mt-1.5 line-clamp-6 text-[14px] leading-snug">{c.text}</p>
-                  <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-[11.5px] text-ink-2">
-                    <AuthorityTag authority={c.authority} expired={c.expired} />
-                    <span className="loc">{fmtLoc(c.loc)}</span>
-                    {c.ageDays != null && <span>· {age(c.ageDays)}</span>}
-                    {c.scope && <span>· {c.scope} only</span>}
-                  </div>
-                  {c.flags.filter((f) => f !== 'expired' && f !== 'unreviewed').length > 0 && <p className="mt-1 text-[11.5px] text-part">{c.flags.filter((f) => f !== 'expired' && f !== 'unreviewed').map((f) => FLAG_TEXT[f] ?? f).join(' · ')}</p>}
-                  <div className="mt-2 flex gap-2">
-                    <button className="btn px-2 py-0.5 text-[12px]" onClick={() => onOpen(c.passageId, c.documentName)}>View in source</button>
-                    {editing && <button className="btn px-2 py-0.5 text-[12px]" disabled={pinned.includes(c.passageId) || cited.some((e) => e.passageId === c.passageId)} onClick={() => onPin(c.passageId)}>{pinned.includes(c.passageId) ? 'Attached' : 'Attach to answer'}</button>}
-                  </div>
-                </li>
-              ))}
-            </ol>
-            <div className="mt-2"><Pager page={page} pages={Math.ceil(cands.length / 5)} onPage={setPage} label="Evidence pages" /></div>
-            <p className="mt-2 px-1 text-[11px] text-ink-3">{assess.diagnostics.fusion}. Relevance is not sufficiency: a matching passage may still not answer the question.</p>
-          </>
-        )}
-      </section>
+      ) : bench === 'claim' ? (
+        claim && cur ? <ClaimInspector ws={ws} rev={cur} claim={claim} claims={props.claims} onSelect={props.onSelectClaim} onOpenSource={props.onOpenSource} />
+          : <Empty title="Select a statement">Select any statement in the answer to see the evidence that supports it, field by field.</Empty>
+      ) : bench === 'evidence' ? (
+        <EvidencePane assess={props.assess} cur={cur} editing={props.editing} onOpen={props.onOpenSource} onPin={props.onPin} pinned={props.pinned} />
+      ) : bench === 'library' ? <LibraryPane ws={ws} q={q} /> : <HistoryPane ws={ws} view={props.view} />}
+    </aside>
+  );
+}
+
+const FIT_TEXT: Record<EvidenceCheck['fit'], string> = { applies: 'Applies to the asked scope', universal: 'Applies to everyone', other_scope: 'About a different product, tier or region', unstated: 'Scope not stated in the source' };
+
+/** One verdict tile in the ladder. */
+function Rung({ ok, label, detail }: { ok: boolean | null; label: string; detail: string }) {
+  const tone = ok === null ? 'border-line text-ink-3' : ok ? 'border-ok/45 bg-ok-bg text-ok' : 'border-bad/45 bg-bad-bg text-bad';
+  return (
+    <div className={`rounded-[10px] border px-2.5 py-2 ${tone}`}>
+      <div className="flex items-center gap-1.5 text-[11.5px] font-semibold"><span aria-hidden="true">{ok === null ? '–' : ok ? '✓' : '✕'}</span>{label}<span className="sr-only">{ok === null ? ': not applicable' : ok ? ': passes' : ': fails'}</span></div>
+      <div className="mt-0.5 text-[11.5px] leading-snug text-ink-2">{detail}</div>
     </div>
   );
 }
 
-function CitedCard({ e, onOpen }: { e: Evidence; onOpen: (pid: number | null, title: string) => void }) {
+function ClaimInspector({ ws, rev, claim, claims, onSelect, onOpenSource }: { ws: Workspace; rev: Revision; claim: Claim; claims: Claim[]; onSelect: (i: number) => void; onOpenSource: (pid: number | null, title: string) => void }) {
+  const { busy, run } = useAction();
+  const pos = claims.findIndex((c) => c.index === claim.index);
+  const target = claimTarget(claim);
+  const ords = [...new Set([...(target != null ? [target] : []), ...claim.citations, ...claim.checks.map((k) => k.ord)])];
+  const evidence = ords.map((o) => rev.evidence.find((e) => e.ord === o)).filter((e): e is Evidence => !!e);
+  const check = claim.checks.find((k) => k.ord === target) ?? claim.checks[0] ?? null;
+  const link = (ord: number) => rev.claimLinks.filter((l) => l.claim === claim.index && l.evidenceOrd === ord).at(-1);
+  const prop = claim.props[0];
   return (
-    <li className="rounded-[3px] border border-[#c9d3ef] bg-[#f6f8fe] p-3">
-      <div className="flex items-start justify-between gap-2 text-[12px]">
-        <span className="font-medium"><span className="text-stamp">[{e.ord}]</span> {e.documentName}</span>
-        {e.role === 'conflict' && <span className="text-conf">conflicting source</span>}
+    <div className="pane flex-1 p-4" aria-live="polite">
+      <div className="flex items-center justify-between text-[12px] text-ink-3">
+        <span className="tnum">Statement {pos + 1} of {claims.length}</span>
+        <span className="flex gap-1">
+          <button className="btn btn-quiet btn-sm px-1.5" onClick={() => onSelect(claims[(pos - 1 + claims.length) % claims.length]!.index)} aria-label="Previous statement">‹</button>
+          <button className="btn btn-quiet btn-sm px-1.5" onClick={() => onSelect(claims[(pos + 1) % claims.length]!.index)} aria-label="Next statement">›</button>
+        </span>
       </div>
-      <p className="doc mt-1 line-clamp-5 text-[14px] leading-snug">{e.quote}</p>
-      <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-[11.5px] text-ink-2">
-        <AuthorityTag authority={e.authority} expired={e.expired} /><span className="loc">{fmtLoc(e.loc)}</span>
-        {e.removed && <span className="text-conf">Source since replaced or deleted — quote kept for audit</span>}
-      </div>
-      {!e.removed && <button className="btn mt-2 px-2 py-0.5 text-[12px]" onClick={() => onOpen(e.passageId, `[${e.ord}] ${e.documentName}`)}>Jump to source</button>}
-    </li>
+      <p className={`mt-1 text-[13px] font-semibold ${claim.label === 'supported' ? 'text-ok' : claim.label === 'weak' ? 'text-review' : claim.label === 'abstention' ? 'text-ink-2' : 'text-bad'}`}>{CLAIM_LABEL[claim.label]}</p>
+      <blockquote className="doc mt-1.5 border-l-2 border-signal pl-3 text-[15px] leading-relaxed text-ink">{claim.sentence}</blockquote>
+
+      {prop && (
+        <dl className="mt-3 grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5 text-[12px]">
+          <dt className="text-ink-3">States</dt><dd className="text-ink-2">{prop.predicate.replace(/_/g, ' ')}{prop.value ? `: ${prop.comparator === 'eq' ? '' : prop.comparator + ' '}${prop.value}` : ''}{prop.polarity === 'negative' ? ' (negated)' : ''}</dd>
+          <dt className="text-ink-3">Scope</dt><dd className="text-ink-2">{prop.scopeExplicit || /not stated/i.test(prop.scope) ? prop.scope : `${prop.scope} (not stated)`}</dd>
+          {prop.modality !== 'unconditional' && <><dt className="text-ink-3">Condition</dt><dd className="text-ink-2">{prop.modality}{prop.condition ? `: ${prop.condition}` : ''}</dd></>}
+        </dl>
+      )}
+
+      {check && (
+        <section className="mt-3" aria-label="Verdict ladder">
+          <h3 className="mb-1.5 text-[12px] font-semibold text-ink-2">Checked against source [{check.ord}]</h3>
+          <div className="grid grid-cols-2 gap-1.5">
+            <Rung ok={check.fit === 'applies' || check.fit === 'universal'} label="Scope" detail={FIT_TEXT[check.fit]} />
+            <Rung ok={check.value} label="Value" detail={check.value === null ? 'No value to compare' : check.value ? (check.inexact ? 'Matches, but the source is approximate' : 'Same value and unit') : 'The source states a different value'} />
+            <Rung ok={check.polarity} label="Affirmation" detail={check.polarity ? 'Source says the same, not the opposite' : 'The source negates this'} />
+            <Rung ok={check.modality} label="Commitment" detail={check.modality ? 'Same commitment level' : 'Source is conditional, planned or optional'} />
+            {check.cert !== null && <Rung ok={check.cert} label="Certification" detail={check.cert ? 'Status matches' : 'Certification status differs'} />}
+          </div>
+          <p className="mt-1.5 font-mono text-[10.5px] text-ink-3">{claim.method} check · {claim.reasonCode}</p>
+        </section>
+      )}
+
+      {claim.reasons.length > 0 && <ul className="mt-3 space-y-1 text-[12.5px] text-ink-2">{claim.reasons.map((r, i) => <li key={i}>• {r}</li>)}</ul>}
+      {claim.limitations.length > 0 && <p className="mt-2 text-[11.5px] text-ink-3">Limits: {claim.limitations.join(' ')}</p>}
+
+      <h3 className="mb-2 mt-4 text-[12px] font-semibold text-ink-2">{evidence.length ? 'Cited evidence' : 'No evidence is linked to this statement'}</h3>
+      {!evidence.length && <p className="text-[12.5px] text-bad">Without a source this statement cannot be approved as fact. Edit the answer to cite a source, or reword it as needing confirmation.</p>}
+      <ol className="space-y-2.5">
+        {evidence.map((e) => {
+          const l = link(e.ord);
+          return (
+            <li key={e.ord} data-ev={e.ord} className={`paper p-3.5 ${e.ord === target ? 'ring-2 ring-[#3fa6c4]/70' : ''}`}>
+              <div className="flex items-start justify-between gap-2 text-[12px] text-paper-ink-2">
+                <span className="font-semibold text-paper-ink">[{e.ord}] {e.documentName}</span>
+                <AuthorityTag authority={e.authority} expired={e.expired} onPaper />
+              </div>
+              <p className="doc mt-1.5 text-[14px] leading-snug text-paper-ink"><mark className="bg-mark/60 text-paper-ink">{e.quote}</mark></p>
+              <p className="mt-1.5 font-mono text-[10.5px] text-paper-ink-2">{fmtLoc(e.loc)}{e.scope ? ` · ${e.scope} only` : ''}{e.removed ? ' · source since replaced: quote kept for audit' : ''}</p>
+              <div className="mt-2 flex flex-wrap items-center gap-1.5 text-[12px]">
+                {!e.removed && <button className="rounded-[7px] border border-paper-line px-2 py-0.5 text-paper-ink hover:bg-paper-2" onClick={() => onOpenSource(e.passageId, `[${e.ord}] ${e.documentName}`)}>Open in source</button>}
+                <button className="rounded-[7px] border border-paper-line px-2 py-0.5 text-paper-ink hover:bg-paper-2 disabled:opacity-50" aria-pressed={l?.decision === 'confirmed'} disabled={!!busy}
+                  onClick={() => void run('c' + e.ord, () => api.post(`/workspaces/${ws.id}/answers/${rev.id}/claims/${claim.index}/links`, { evidenceOrd: e.ord, decision: 'confirmed' }), 'Link confirmed and recorded.')}>This proves it</button>
+                <button className="rounded-[7px] border border-paper-line px-2 py-0.5 text-paper-ink hover:bg-paper-2 disabled:opacity-50" aria-pressed={l?.decision === 'rejected'} disabled={!!busy}
+                  onClick={() => void run('r' + e.ord, () => api.post(`/workspaces/${ws.id}/answers/${rev.id}/claims/${claim.index}/links`, { evidenceOrd: e.ord, decision: 'rejected' }), 'Link rejected and recorded.')}>Doesn’t prove it</button>
+                {l && <span className={l.decision === 'confirmed' ? 'text-[#14603f]' : 'text-[#9b2f21]'}>{l.decision === 'confirmed' ? 'Confirmed' : 'Rejected'} by {l.reviewer}</span>}
+              </div>
+            </li>
+          );
+        })}
+      </ol>
+    </div>
+  );
+}
+
+const FLAG_TEXT: Record<string, string> = { expired: 'past its review date', historical_answer: 'a past answer, not proof', unreviewed: 'unreviewed source', superseded: 'superseded', product_specific: 'applies to one product only', low_coverage: 'only partly on topic', qualified: 'contains a qualifier (e.g. “planned”, “only for”)' };
+const APPLY_TEXT: Record<string, string> = { applies: 'applies to this scope', universal: 'applies to everyone', other_scope: 'different scope', unstated: 'scope not stated', not_assessed: '' };
+
+function EvidencePane({ assess, cur, editing, onOpen, onPin, pinned }: { assess: { data: Assessment | null; loading: boolean; error: unknown }; cur: Revision | null; editing: boolean; onOpen: (pid: number | null, title: string) => void; onPin: (pid: number) => void; pinned: number[] }) {
+  const [page, setPage] = useState(0);
+  const a = assess.data;
+  const cands = a?.candidates ?? [];
+  const cited = cur?.evidence ?? [];
+  return (
+    <div className="pane flex-1 p-3">
+      <ErrorNote error={assess.error} />
+      {assess.loading && !a && <Spinner label="Weighing the evidence…" />}
+      {a && (
+        <>
+          <div className="mb-2 flex items-center justify-between px-1"><h3 className="text-[12.5px] font-semibold text-ink-2">What the knowledge vault says</h3><SupportBadge state={a.state} short /></div>
+          <ul className="mb-2 space-y-1 px-1 text-[12.5px] text-ink-2">{a.reasons.map((r, i) => <li key={i}>{r}</li>)}</ul>
+          {(a.scope.products.length > 0 || a.scope.tiers.length > 0 || a.scope.regions.length > 0) && <p className="mb-2 px-1 text-[12px] text-ink-3">Judged for: {a.scope.asked}</p>}
+          {a.categories.length > 0 && <p className="mb-2 px-1 text-[12px] text-review">High-risk topic: {a.categories.map((c) => c.label).join(', ')}. Never state this without approved evidence.</p>}
+          {a.conflicts.map((c, i) => (
+            <div key={i} className={`mb-2 rounded-[12px] border p-3 text-[12.5px] ${c.severity === 'conflict' ? 'border-bad/45 bg-bad-bg' : 'border-review/45 bg-review-bg'}`}>
+              <p className={`font-semibold ${c.severity === 'conflict' ? 'text-bad' : 'text-review'}`}>{c.severity === 'conflict' ? 'Sources conflict' : 'Possible inconsistency (weaker source)'}</p>
+              {c.sides.map((s, k) => (
+                <button key={k} className="paper mt-1.5 block w-full p-2.5 text-left" onClick={() => onOpen(s.passageId, s.documentName)}>
+                  <span className="text-[12px] font-semibold text-paper-ink">{s.documentName}</span> <span className="text-[12px] text-paper-ink-2">says <b>{s.value}</b>{s.scope ? ` (${s.scope})` : ''}</span>
+                  <span className="doc mt-0.5 block text-[13px] text-paper-ink">“{s.sentence}”</span>
+                </button>
+              ))}
+            </div>
+          ))}
+          {a.scopeDifferences.map((d, i) => (
+            <div key={i} className="mb-2 rounded-[12px] border border-line-2 p-3 text-[12.5px]">
+              <p className="font-semibold text-ink">Differs by scope, not a conflict</p>
+              <p className="mt-0.5 text-ink-2">{d.summary}</p>
+              <ul className="mt-1 space-y-0.5 text-ink-2">{d.sides.map((s, k) => <li key={k}><button className="underline" onClick={() => onOpen(s.passageId, s.documentName)}>{s.scope}</button>: {s.value}</li>)}</ul>
+            </div>
+          ))}
+          {cands.length === 0 && <Empty title="No passages found">Nothing in the vault matches. If the company has this information, import the document that states it.</Empty>}
+          <ol className="space-y-2.5">
+            {cands.slice(page * 5, page * 5 + 5).map((c) => {
+              const flags = c.flags.filter((f) => f !== 'expired' && f !== 'unreviewed');
+              const isCited = cited.some((e) => e.passageId === c.passageId);
+              return (
+                <li key={c.passageId} className="paper p-3.5">
+                  <div className="flex items-start justify-between gap-2 text-[12px] text-paper-ink-2">
+                    <span className="font-semibold text-paper-ink">{c.documentName}</span>
+                    <span className="shrink-0">{c.strength === 'strong' ? 'Can support an answer' : c.strength === 'weak' ? 'Related, not proof alone' : 'Context only'}</span>
+                  </div>
+                  <p className="doc mt-1.5 line-clamp-6 text-[14px] leading-snug text-paper-ink">{c.text}</p>
+                  <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-[11.5px] text-paper-ink-2">
+                    <AuthorityTag authority={c.authority} expired={c.expired} onPaper />
+                    <span className="font-mono text-[10.5px]">{fmtLoc(c.loc)}</span>
+                    {c.ageDays != null && <span>· {age(c.ageDays)}</span>}
+                    {APPLY_TEXT[c.qualification?.applicability ?? 'not_assessed'] && <span>· {APPLY_TEXT[c.qualification.applicability]}</span>}
+                  </div>
+                  {flags.length > 0 && <p className="mt-1 text-[11.5px] text-[#7a5512]">{flags.map((f) => FLAG_TEXT[f] ?? f).join(' · ')}</p>}
+                  <div className="mt-2 flex gap-1.5 text-[12px]">
+                    <button className="rounded-[7px] border border-paper-line px-2 py-0.5 text-paper-ink hover:bg-paper-2" onClick={() => onOpen(c.passageId, c.documentName)}>Open in source</button>
+                    {editing && <button className="rounded-[7px] border border-paper-line px-2 py-0.5 text-paper-ink hover:bg-paper-2 disabled:opacity-50" disabled={pinned.includes(c.passageId) || isCited} onClick={() => onPin(c.passageId)}>{pinned.includes(c.passageId) || isCited ? 'Attached' : 'Attach to answer'}</button>}
+                  </div>
+                </li>
+              );
+            })}
+          </ol>
+          <div className="mt-2"><Pager page={page} pages={Math.ceil(cands.length / 5)} onPage={setPage} label="Evidence pages" /></div>
+          <p className="mt-2 px-1 text-[11px] text-ink-3">Relevance is not sufficiency: a matching passage may still not answer the question.</p>
+        </>
+      )}
+    </div>
   );
 }
 
@@ -432,15 +591,15 @@ function LibraryPane({ ws, q }: { ws: Workspace; q: Question }) {
   return (
     <div className="pane flex-1 p-3 text-[13px]">
       <p className="mb-2 px-1 text-[12.5px] text-ink-2">Previously approved answers to similar questions. Reusing one creates a new, unapproved revision that is checked against current evidence.</p>
-      {data?.length === 0 && <Empty title="No similar approved answers">Approve answers and save them to the library to reuse them in later questionnaires.</Empty>}
-      <ol className="space-y-2">
+      {data?.length === 0 && <Empty title="No similar approved answers">Approve answers and save them to the library to reuse them later.</Empty>}
+      <ol className="space-y-2.5">
         {data?.map((l) => (
-          <li key={l.id} className="rounded-[3px] border border-rule-2 bg-white p-3">
-            <p className="text-[12px] text-ink-2">Asked before: <span className="doc italic">“{l.questionText}”</span></p>
-            <p className="doc mt-1.5 text-[14px] leading-snug">{l.answerText}</p>
-            <p className="mt-1.5 text-[11.5px] text-ink-2">Approved by {l.approvedBy} on {new Date(l.approvedAt).toLocaleDateString()}{l.scope ? ` · ${l.scope}` : ''}</p>
-            {l.status === 'needs_review' && <p className="mt-1 text-[12px] text-conf">Needs review: {l.staleReason}</p>}
-            <button className="btn mt-2 px-2 py-0.5 text-[12px]" disabled={busy === l.id} onClick={() => void run(l.id, () => api.post(`/workspaces/${ws.id}/library/${l.id}/use`, { questionId: q.id }), 'Library answer added as a new draft revision.')}>Use as a new draft</button>
+          <li key={l.id} className="paper p-3.5">
+            <p className="text-[12px] text-paper-ink-2">Asked before: <span className="doc italic">“{l.questionText}”</span></p>
+            <p className="doc mt-1.5 text-[14px] leading-snug text-paper-ink">{l.answerText}</p>
+            <p className="mt-1.5 text-[11.5px] text-paper-ink-2">Approved by {l.approvedBy} on {new Date(l.approvedAt).toLocaleDateString()}{l.scope ? ` · ${l.scope}` : ''}</p>
+            {l.status === 'needs_review' && <p className="mt-1 text-[12px] text-[#9b2f21]">Needs review: {l.staleReason}</p>}
+            <button className="mt-2 rounded-[7px] border border-paper-line px-2 py-0.5 text-[12px] text-paper-ink hover:bg-paper-2" disabled={busy === l.id} onClick={() => void run(l.id, () => api.post(`/workspaces/${ws.id}/library/${l.id}/use`, { questionId: q.id }), 'Library answer added as a new draft revision.')}>Use as a new draft</button>
           </li>
         ))}
       </ol>
@@ -478,10 +637,10 @@ function HistoryPane({ ws, view }: { ws: Workspace; view: AnswerView | null }) {
       <ol className="space-y-1.5">
         {view.history.map((h) => (
           <li key={h.id}>
-            <label className={`flex cursor-pointer gap-2 rounded-[3px] border p-2 ${pair.includes(h.id) ? 'border-stamp bg-stamp-2' : 'border-rule-2 bg-white'}`}>
+            <label className={`flex cursor-pointer gap-2 rounded-[10px] border p-2.5 ${pair.includes(h.id) ? 'border-signal bg-desk-3' : 'border-line'}`}>
               <input type="checkbox" checked={pair.includes(h.id)} onChange={() => pick(h.id)} aria-label={`Compare revision ${h.revno}`} />
               <span>
-                <span className="font-medium">Revision {h.revno}</span> <span className="text-ink-2">· {ORIGIN[h.origin]} · {fmtDateTime(h.createdAt)} · {SUPPORT[h.supportState].short}</span>
+                <span className="font-semibold">Revision {h.revno}</span> <span className="text-ink-3">· {ORIGIN[h.origin]} · {fmtDateTime(h.createdAt)} · {SUPPORT[h.supportState].short}</span>
                 <span className="doc mt-0.5 block text-[13px] text-ink-2">{h.textPreview}{h.textPreview.length >= 160 ? '…' : ''}</span>
               </span>
             </label>
@@ -489,18 +648,20 @@ function HistoryPane({ ws, view }: { ws: Workspace; view: AnswerView | null }) {
         ))}
       </ol>
       {a.data && b.data && (
-        <section className="mt-3 rounded-[3px] border border-rule bg-white p-3">
-          <h4 className="text-[12.5px] font-semibold">Revision {Math.min(a.data.revno, b.data.revno)} → {Math.max(a.data.revno, b.data.revno)}</h4>
-          <p className="doc mt-1.5 text-[14px] leading-relaxed">
+        <section className="paper mt-3 p-3.5">
+          <h4 className="text-[12.5px] font-semibold text-paper-ink">Revision {Math.min(a.data.revno, b.data.revno)} → {Math.max(a.data.revno, b.data.revno)}</h4>
+          <p className="doc mt-1.5 text-[14px] leading-relaxed text-paper-ink">
             {(a.data.revno < b.data.revno ? diffWords(a.data.text, b.data.text) : diffWords(b.data.text, a.data.text)).map((p, i) =>
-              p.k === 'same' ? <span key={i}>{p.t}</span> : p.k === 'add' ? <ins key={i} className="bg-sup-bg no-underline">{p.t}</ins> : <del key={i} className="bg-conf-bg text-conf">{p.t}</del>)}
+              p.k === 'same' ? <span key={i}>{p.t}</span> : p.k === 'add' ? <ins key={i} className="bg-[#d8f0e3] text-[#14482f] no-underline">{p.t}</ins> : <del key={i} className="bg-[#f8dcd7] text-[#7a2418]">{p.t}</del>)}
           </p>
-          <p className="mt-2 text-[12px] text-ink-2">Decisions: {[a.data, b.data].map((r) => `rev ${r.revno}: ${r.decisions.length ? r.decisions.map((d) => `${d.decision.replace('_', ' ')} by ${d.reviewer}${d.revokedAt ? ' (revoked)' : ''}`).join(', ') : 'none'}`).join(' · ')}</p>
+          <p className="mt-2 text-[12px] text-paper-ink-2">Decisions: {[a.data, b.data].map((r) => `rev ${r.revno}: ${r.decisions.length ? r.decisions.map((d) => `${d.decision.replace('_', ' ')} by ${d.reviewer}${d.revokedAt ? ' (revoked)' : ''}`).join(', ') : 'none'}`).join(' · ')}</p>
         </section>
       )}
     </div>
   );
 }
+
+/* ----------------------------------------------------------------- dialogs */
 
 function ApproveDialog({ open, onClose, ws, q, rev, blockers, reviewer }: { open: boolean; onClose: () => void; ws: Workspace; q: Question; rev: Revision | null; blockers: { code: string; message: string }[]; reviewer: string }) {
   const { busy, run } = useAction();
@@ -511,14 +672,39 @@ function ApproveDialog({ open, onClose, ws, q, rev, blockers, reviewer }: { open
   if (!rev) return null;
   const codes = [...new Set(blockers.map((b) => b.code))];
   const ready = codes.every((c) => ack.includes(c)) && !!reviewer;
+  const claims = rev.verification.claims;
+  const unsupported = claims.filter((c) => c.label === 'unsupported' || c.label === 'invalid_citation').length;
   return (
-    <Dialog open={open} onClose={onClose} title={`Approve revision ${rev.revno}`}>
-      <p className="text-[13px]">You are approving this exact wording{q.type === 'yes_no' && rev.yesNo ? ` with the answer “${YESNO[rev.yesNo]}”` : ''}. Any later edit creates a new revision that needs its own approval.</p>
-      <blockquote className="doc my-3 border-l-2 border-stamp pl-3 text-[14.5px] leading-relaxed">{rev.text}</blockquote>
-      {!reviewer && <p className="mb-2 text-[13px] text-conf">Set a reviewer name for this workspace in Settings first. It is recorded on the approval.</p>}
+    <Dialog open={open} onClose={onClose} title={`Approve revision ${rev.revno}`}
+      footer={<><button className="btn btn-primary" disabled={!ready || busy === 'approve'} aria-busy={busy === 'approve'} onClick={() => void run('approve', async () => {
+        try { await api.post(`/workspaces/${ws.id}/questions/${q.id}/decision`, { revisionId: rev.id, textHash: rev.textHash, decision: 'approved', note, acknowledge: ack }); onClose(); }
+        catch (e) { setErr(e); if (!(e instanceof ApiError)) throw e; }
+      }, `Revision ${rev.revno} approved.`)}>Approve revision {rev.revno}</button><button className="btn btn-quiet" onClick={onClose}>Cancel</button></>}>
+      <blockquote className="paper doc px-4 py-3 text-[14.5px] leading-relaxed text-paper-ink">{q.type === 'yes_no' && rev.yesNo && !rev.text.toLowerCase().startsWith(YESNO[rev.yesNo].toLowerCase()) ? <b>{YESNO[rev.yesNo]}. </b> : null}{rev.text}</blockquote>
+      <p className="mt-2 font-mono text-[11px] text-ink-3">Text fingerprint {rev.textHash.slice(0, 16)}…</p>
+      <div className="mt-3 grid gap-3 text-[13px] sm:grid-cols-2">
+        <div className="rounded-[12px] border border-ok/35 p-3">
+          <p className="font-semibold text-ok">Approval records</p>
+          <ul className="mt-1 list-disc space-y-0.5 pl-4 text-ink-2">
+            <li>that {reviewer || 'the reviewer'} checked this exact wording</li>
+            <li>the evidence it cites, as quoted now</li>
+            <li>which checks you accepted, and your note</li>
+          </ul>
+        </div>
+        <div className="rounded-[12px] border border-line-2 p-3">
+          <p className="font-semibold text-ink">It does not establish</p>
+          <ul className="mt-1 list-disc space-y-0.5 pl-4 text-ink-2">
+            <li>that the sources themselves are true</li>
+            <li>external certification or a digital signature</li>
+            <li>approval of any later edit: that needs its own</li>
+          </ul>
+        </div>
+      </div>
+      <p className="mt-3 text-[13px] text-ink-2">{claims.length ? `${claims.length - unsupported} of ${claims.length} statements have supporting evidence.` : 'No checkable statements.'} If a cited source changes, this approval is revoked automatically.</p>
+      {!reviewer && <p className="mt-2 text-[13px] text-bad">Set a reviewer name for this workspace in Settings first. It is recorded on the approval.</p>}
       {codes.length > 0 && (
-        <fieldset className="mb-3 rounded-[3px] border border-[#e0b4b0] bg-conf-bg p-3 text-[13px]">
-          <legend className="px-1 font-semibold text-conf">Unresolved checks — confirm each one</legend>
+        <fieldset className="mt-3 rounded-[12px] border border-bad/45 bg-bad-bg p-3 text-[13px]">
+          <legend className="px-1 font-semibold text-bad">Unresolved checks: confirm each one</legend>
           {codes.map((c) => (
             <label key={c} className="mt-1.5 flex gap-2">
               <input type="checkbox" checked={ack.includes(c)} onChange={(e) => setAck(e.target.checked ? [...ack, c] : ack.filter((x) => x !== c))} />
@@ -527,13 +713,8 @@ function ApproveDialog({ open, onClose, ws, q, rev, blockers, reviewer }: { open
           ))}
         </fieldset>
       )}
-      <label className="label">Note (optional)<textarea className="field mt-1" rows={2} value={note} onChange={(e) => setNote(e.target.value)} /></label>
+      <label className="label mt-3 block">Note (optional)<textarea className="field mt-1" rows={2} value={note} onChange={(e) => setNote(e.target.value)} /></label>
       <ErrorNote error={err} />
-      <p className="mt-2 text-[12px] text-ink-2">Recorded as approved by {reviewer || '—'} on this computer. This is your company’s internal approval, not external certification.</p>
-      <button className="btn btn-primary mt-3" disabled={!ready || busy === 'approve'} onClick={() => void run('approve', async () => {
-        try { await api.post(`/workspaces/${ws.id}/questions/${q.id}/decision`, { revisionId: rev.id, textHash: rev.textHash, decision: 'approved', note, acknowledge: ack }); onClose(); }
-        catch (e) { setErr(e); if (!(e instanceof ApiError)) throw e; }
-      }, `Revision ${rev.revno} approved.`)}>Approve revision {rev.revno}</button>
     </Dialog>
   );
 }
@@ -543,14 +724,115 @@ function RequestDialog({ open, onClose, ws, q, rev }: { open: boolean; onClose: 
   const [note, setNote] = useState('');
   if (!rev) return null;
   return (
-    <Dialog open={open} onClose={onClose} title={`Request changes to revision ${rev.revno}`}>
+    <Dialog open={open} onClose={onClose} title={`Request changes to revision ${rev.revno}`}
+      footer={<button className="btn btn-primary" disabled={busy === 'req'} onClick={() => void run('req', async () => { await api.post(`/workspaces/${ws.id}/questions/${q.id}/decision`, { revisionId: rev.id, textHash: rev.textHash, decision: 'revision_requested', note }); onClose(); }, 'Changes requested.')}>Request changes</button>}>
       <label className="label">What needs to change?<textarea className="field mt-1" rows={3} value={note} onChange={(e) => setNote(e.target.value)} /></label>
-      <button className="btn btn-primary mt-3" disabled={busy === 'req'} onClick={() => void run('req', async () => { await api.post(`/workspaces/${ws.id}/questions/${q.id}/decision`, { revisionId: rev.id, textHash: rev.textHash, decision: 'revision_requested', note }); onClose(); }, 'Changes requested.')}>Request changes</button>
     </Dialog>
   );
 }
 
+function ScopeDialog({ open, onClose, ws, project, q }: { open: boolean; onClose: () => void; ws: Workspace; project: Project; q: Question }) {
+  const { busy, run } = useAction();
+  const [s, setS] = useState({ product: q.scope.product ?? '', tier: q.scope.tier ?? '', region: q.scope.region ?? '' });
+  useEffect(() => { if (open) setS({ product: q.scope.product ?? '', tier: q.scope.tier ?? '', region: q.scope.region ?? '' }); }, [open, q]);
+  const field = (k: 'product' | 'tier' | 'region', label: string, inherited: string | null, options: string[]) => (
+    <label className="label">{label}
+      <input className="field mt-1" value={s[k]} onChange={(e) => setS({ ...s, [k]: e.target.value })} list={`scope-${k}`} placeholder={inherited ? `Inherited: ${inherited}` : 'Whole company'} autoComplete="off" />
+      <datalist id={`scope-${k}`}>{options.map((o) => <option key={o} value={o} />)}</datalist>
+    </label>
+  );
+  return (
+    <Dialog open={open} onClose={onClose} title="Scope of this question"
+      footer={<button className="btn btn-primary" disabled={busy === 'scope'} onClick={() => void run('scope', async () => { await api.patch(`/workspaces/${ws.id}/questions/${q.id}`, { scope: { product: s.product || null, tier: s.tier || null, region: s.region || null } }); onClose(); }, 'Scope saved. Evidence was re-weighed for it.')}>Save scope</button>}>
+      <p className="mb-3 text-[13px] text-ink-2">Evidence is judged for the product, tier and region the client asks about. Leave a field empty to inherit the questionnaire’s scope. Changing scope withdraws any approval of this question.</p>
+      <div className="grid gap-3">
+        {field('product', 'Product', project.productScope, ws.products)}
+        {field('tier', 'Tier or plan', project.tierScope, ws.tiers)}
+        {field('region', 'Region', project.regionScope, ws.regions ?? [])}
+      </div>
+    </Dialog>
+  );
+}
+
+/** AI drafting: local (Ollama) runs directly; OpenRouter always shows exactly what would leave the computer first. */
+function AiDraftDialog({ open, onClose, ws, q, onDone }: { open: boolean; onClose: () => void; ws: Workspace; q: Question; onDone: () => void }) {
+  const { data: ai } = useResource<AiStatus>(open ? '/ai/status' : null);
+  const { data: model } = useResource<ModelStatus>(open && ai?.provider === 'ollama' ? '/model/status' : null);
+  const { busy, run } = useAction();
+  const [preview, setPreview] = useState<OutboundPreview | null>(null);
+  const [err, setErr] = useState<unknown>(null);
+  const [reviewed, setReviewed] = useState(false);
+  const [ackSensitive, setAckSensitive] = useState(false);
+  const [showRaw, setShowRaw] = useState(false);
+  useEffect(() => { if (!open) { setPreview(null); setErr(null); setReviewed(false); setAckSensitive(false); setShowRaw(false); } }, [open]);
+  useEffect(() => {
+    if (!open || ai?.provider !== 'openrouter' || !ai.ready.ok || preview) return;
+    api.post<OutboundPreview>(`/workspaces/${ws.id}/questions/${q.id}/draft/preview`).then(setPreview, setErr);
+  }, [open, ai, preview, ws.id, q.id]);
+  const send = (extra: Record<string, unknown>) => run('ai', async () => {
+    try { await api.post(`/workspaces/${ws.id}/questions/${q.id}/draft`, { mode: 'model', ...extra }); onDone(); onClose(); }
+    catch (e) { setErr(e); if (!(e instanceof ApiError)) throw e; }
+  }, 'AI draft saved. Check every statement against its evidence before approving.');
+
+  let body: ReactNode = <Spinner label="Checking AI settings…" />;
+  let footer: ReactNode = null;
+  if (ai?.provider === 'none') {
+    body = <p className="text-[13.5px] text-ink-2">No AI provider is selected, so nothing is sent anywhere. Draft from evidence (no AI) or write the answer yourself. To enable AI drafting, choose a local model or OpenRouter in Settings.</p>;
+    footer = <button className="btn" onClick={() => { onClose(); go({ area: 'settings' }); }}>Open Settings</button>;
+  } else if (ai?.provider === 'ollama') {
+    const ok = !!model?.reachable && model.chatModelAvailable;
+    body = (
+      <div className="text-[13.5px] text-ink-2">
+        <p><b className="text-ink">Local model{model?.chatModel ? ` “${model.chatModel}”` : ''}.</b> The question and matching evidence are processed on this computer. Nothing leaves it.</p>
+        {model && !ok && <p className="mt-2 text-bad">{!model.reachable ? 'Ollama is not running on this computer.' : !model.chatModel ? 'No local model is selected in Settings.' : `The model “${model.chatModel}” is not installed.`} Attest never downloads models itself.</p>}
+      </div>
+    );
+    footer = <button className="btn btn-primary" disabled={!ok || busy === 'ai'} aria-busy={busy === 'ai'} onClick={() => void send({})}>{busy === 'ai' ? 'Drafting locally…' : 'Draft with local model'}</button>;
+  } else if (ai?.provider === 'openrouter') {
+    if (!ai.ready.ok) {
+      body = <p className="text-[13.5px] text-bad">{ai.ready.reason}</p>;
+      footer = <button className="btn" onClick={() => { onClose(); go({ area: 'settings' }); }}>Open Settings</button>;
+    } else if (!preview) {
+      body = err ? <ErrorNote error={err} /> : <Spinner label="Preparing the outbound preview…" />;
+    } else {
+      const blocked = preview.blockers.length > 0;
+      body = (
+        <div className="flex flex-col gap-3 text-[13px]">
+          <div className="rounded-[12px] border border-review/45 bg-review-bg p-3 text-review">
+            <b>This sends text to OpenRouter ({preview.model}).</b> Below is exactly what would leave this computer. Nothing is sent until you choose Send.
+          </div>
+          <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-ink-2">
+            <dt className="text-ink-3">Size</dt><dd className="tnum">{preview.chars.toLocaleString()} characters (about {preview.approxTokens.toLocaleString()} tokens)</dd>
+            <dt className="text-ink-3">Cost</dt><dd>{preview.pricing === 'free' ? 'Free model' : preview.estimate.usd != null ? `Up to about $${preview.estimate.usd.toFixed(4)} (${preview.estimate.basis})` : `Unknown: ${preview.estimate.basis}`}</dd>
+            <dt className="text-ink-3">Passages</dt><dd className="tnum">{preview.passages.length}{preview.passages.some((p) => p.redacted) ? ', some redacted' : ''}</dd>
+          </dl>
+          {preview.findings.length > 0 && (
+            <div className="rounded-[12px] border border-bad/45 bg-bad-bg p-3">
+              <p className="font-semibold text-bad">Possible sensitive data found ({preview.findings.length})</p>
+              <ul className="mt-1 space-y-0.5 text-ink-2">{preview.findings.slice(0, 8).map((f, i) => <li key={i}>{f.type.replace(/_/g, ' ')} in {f.where}: <span className="font-mono text-[11.5px]">{f.preview}</span></li>)}</ul>
+            </div>
+          )}
+          {blocked && <ul className="space-y-1 text-bad">{preview.blockers.map((b, i) => <li key={i}>{b}</li>)}</ul>}
+          <ol className="space-y-2">
+            {preview.passages.map((p, i) => (
+              <li key={i} className="paper p-3"><p className="text-[11.5px] font-semibold text-paper-ink-2">{p.label} · {p.meta}{p.redacted ? ' · redacted' : ''}</p><p className="doc mt-1 whitespace-pre-wrap text-[13px] leading-snug text-paper-ink">{p.text}</p></li>
+            ))}
+          </ol>
+          <button className="self-start text-[12px] text-ink-3 underline" onClick={() => setShowRaw(!showRaw)} aria-expanded={showRaw}>{showRaw ? 'Hide' : 'Show'} the full request messages</button>
+          {showRaw && <pre className="max-h-[240px] overflow-auto whitespace-pre-wrap rounded-[10px] bg-desk p-3 font-mono text-[11px] text-ink-2">{preview.messages.map((m) => `## ${m.role}\n${m.content}`).join('\n\n')}</pre>}
+          <p className="text-[12px] text-ink-3">{preview.note}</p>
+          <label className="flex gap-2"><input type="checkbox" checked={reviewed} onChange={(e) => setReviewed(e.target.checked)} /> I have reviewed what will be sent.</label>
+          {preview.sensitive && <label className="flex gap-2 text-bad"><input type="checkbox" checked={ackSensitive} onChange={(e) => setAckSensitive(e.target.checked)} /> Send even though possible sensitive data was found.</label>}
+          <ErrorNote error={err} />
+        </div>
+      );
+      footer = <><button className="btn btn-primary" disabled={blocked || !reviewed || (preview.sensitive && !ackSensitive) || busy === 'ai'} aria-busy={busy === 'ai'} onClick={() => void send({ previewHash: preview.hash, acknowledgeSensitive: ackSensitive })}>{busy === 'ai' ? 'Waiting for OpenRouter…' : 'Send and draft'}</button><button className="btn btn-quiet" onClick={onClose}>Cancel</button></>;
+    }
+  }
+  return <Dialog open={open} onClose={onClose} title="Draft with AI" wide={ai?.provider === 'openrouter'} footer={footer}>{body}</Dialog>;
+}
+
 function SaveToLibrary({ ws, q }: { ws: Workspace; q: Question }) {
   const { busy, run } = useAction();
-  return <button className="btn" disabled={busy === 'lib'} onClick={() => void run('lib', () => api.post(`/workspaces/${ws.id}/questions/${q.id}/library`, {}), 'Saved to the answer library.')}>Save to answer library</button>;
+  return <button className="btn btn-sm" disabled={busy === 'lib'} onClick={() => void run('lib', () => api.post(`/workspaces/${ws.id}/questions/${q.id}/library`, {}), 'Saved to the answer library.')}>Save to answer library</button>;
 }
