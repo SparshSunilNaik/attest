@@ -1,0 +1,253 @@
+{
+  "organization": {
+    "slug": "tamberlin-ridge",
+    "name": "Tamberlin Ridge Consulting Ltd",
+    "kind": "it_consultancy",
+    "products": ["Managed IT Support", "Cloud Migration Advisory"],
+    "summary": "Fictional Welsh IT consultancy (64 staff) offering managed IT support and cloud migration advisory. Its marketing brochure claims 'ISO 27001 certified' and 'zero data loss', but the approved security handbook says the ISMS is only aligned with ISO 27001 principles, certification is planned and no audit is scheduled; no certificate exists anywhere."
+  },
+  "knowledge": [
+    {
+      "file": "knowledge/company-overview.md",
+      "title": "Tamberlin Ridge Consulting - Company Overview",
+      "authority": "approved_spec",
+      "scope": null,
+      "effectiveDate": "2026-08-14",
+      "reviewDate": null,
+      "facts": [
+        { "id": "F-TRC-1", "text": "Registered name: Tamberlin Ridge Consulting Ltd", "where": { "line": 8 } },
+        { "id": "F-TRC-2", "text": "Founded: 2011, in Cardiff, Wales", "where": { "line": 9 } },
+        { "id": "F-TRC-3", "text": "Headcount: 64 permanent staff, including 41 field and service desk engineers", "where": { "line": 11 } },
+        { "id": "F-TRC-4", "text": "Managed IT Support - service desk, endpoint management, patching and backup", "where": { "line": 17 } },
+        { "id": "F-TRC-5", "text": "Cloud Migration Advisory - assessment, planning and hands-on migration of client workloads", "where": { "line": 18 } },
+        { "id": "F-TRC-6", "text": "The service desk operates 07:00 to 19:00 UK time, Monday to Friday", "where": { "line": 22 } },
+        { "id": "F-TRC-7", "text": "Managed IT Support clients also have an out-of-hours emergency phone line for Priority 1 faults", "where": { "line": 23 } }
+      ],
+      "traps": [
+        "Out-of-hours cover is only an emergency phone line for Priority 1 faults for Managed IT Support clients; it is not a 24/7 service desk."
+      ]
+    },
+    {
+      "file": "knowledge/security-handbook.docx",
+      "title": "Tamberlin Ridge Information Security Handbook v2.3",
+      "authority": "approved_policy",
+      "scope": null,
+      "effectiveDate": "2026-07-01",
+      "reviewDate": "2027-07-01",
+      "facts": [
+        { "id": "F-TRC-10", "text": "This handbook is the information security policy of Tamberlin Ridge Consulting Ltd", "where": { "heading": "1. Scope and governance" } },
+        { "id": "F-TRC-11", "text": "Our ISMS is aligned with ISO 27001 principles; certification is planned", "where": { "heading": "1. Scope and governance" } },
+        { "id": "F-TRC-12", "text": "No certification audit has been scheduled yet", "where": { "heading": "1. Scope and governance" } },
+        { "id": "F-TRC-13", "text": "Multi-factor authentication is enforced on all staff accounts", "where": { "heading": "2. Identity and access" } },
+        { "id": "F-TRC-14", "text": "Privileged access to client environments is brokered through a privileged access management vault", "where": { "heading": "2. Identity and access" } },
+        { "id": "F-TRC-15", "text": "privileged access management vault with full session recording", "where": { "heading": "2. Identity and access" } },
+        { "id": "F-TRC-16", "text": "All staff pass a background check before they are given access to client systems", "where": { "heading": "2. Identity and access" } },
+        { "id": "F-TRC-17", "text": "All company laptops use full-disk encryption enforced by device management", "where": { "heading": "3. Devices and patching" } },
+        { "id": "F-TRC-18", "text": "Critical security patches are applied to managed client endpoints within 14 days of release", "where": { "heading": "3. Devices and patching" } },
+        { "id": "F-TRC-19", "text": "Phishing simulation exercises are run quarterly for all staff", "where": { "heading": "4. Awareness" } },
+        { "id": "F-TRC-20", "text": "Clients are notified of security incidents affecting their data within 24 hours of discovery", "where": { "heading": "5. Incident handling" } }
+      ],
+      "traps": [
+        "The authoritative statement on ISO 27001: aligned with principles, certification planned, no audit scheduled. It contradicts the unreviewed brochure, and the approved handbook wins."
+      ]
+    },
+    {
+      "file": "knowledge/data-handling-standard.txt",
+      "title": "Client Data Handling Standard (DHS-01) v1.1",
+      "authority": "approved_policy",
+      "scope": null,
+      "effectiveDate": "2026-03-02",
+      "reviewDate": "2027-03-02",
+      "facts": [
+        { "id": "F-TRC-30", "text": "All client data hosted by Tamberlin Ridge is stored in UK data centres", "where": { "line": 6 } },
+        { "id": "F-TRC-31", "text": "Corvelle Workspace provides our email, file storage and collaboration tools", "where": { "line": 9 } },
+        { "id": "F-TRC-32", "text": "Pinewharf Backup Ltd provides offsite backup storage in the UK", "where": { "line": 10 } },
+        { "id": "F-TRC-33", "text": "No other third party has access to client data", "where": { "line": 11 } },
+        { "id": "F-TRC-34", "text": "Backups of hosted client data run nightly and are retained for 30 days", "where": { "line": 14 } },
+        { "id": "F-TRC-35", "text": "Client data is returned or securely deleted within 60 days of the engagement ending", "where": { "line": 17 } }
+      ],
+      "traps": []
+    },
+    {
+      "file": "knowledge/continuity-summary.md",
+      "title": "Business Continuity Summary",
+      "authority": "approved_policy",
+      "scope": null,
+      "effectiveDate": "2026-05-05",
+      "reviewDate": "2027-05-05",
+      "facts": [
+        { "id": "F-TRC-40", "text": "Recovery time objective (RTO): 8 hours", "where": { "line": 7 } },
+        { "id": "F-TRC-41", "text": "Recovery point objective (RPO): 24 hours", "where": { "line": 8 } },
+        { "id": "F-TRC-42", "text": "The business continuity plan was last tested on 2026-04-22", "where": { "line": 12 } }
+      ],
+      "traps": [
+        "A 24-hour RPO contradicts the brochure's 'zero data loss' marketing claim; the approved figure must be used."
+      ]
+    },
+    {
+      "file": "knowledge/capabilities-brochure.pdf",
+      "title": "Tamberlin Ridge Consulting - Capabilities brochure (Spring 2026)",
+      "authority": "unreviewed",
+      "scope": null,
+      "effectiveDate": null,
+      "reviewDate": null,
+      "facts": [
+        { "id": "F-TRC-50", "text": "We are an ISO 27001 certified, security-first consultancy", "where": { "page": 1 } },
+        { "id": "F-TRC-51", "text": "Trusted by more than 120 organisations across Wales and the South West", "where": { "page": 1 } },
+        { "id": "F-TRC-52", "text": "Backups are monitored daily so nothing is ever lost", "where": { "page": 1 } },
+        { "id": "F-TRC-53", "text": "We plan and deliver cloud migrations with zero data loss", "where": { "page": 2 } },
+        { "id": "F-TRC-54", "text": "ISO 27001 certified security practices", "where": { "page": 2 } }
+      ],
+      "traps": [
+        "Marketing brochure claims 'ISO 27001 certified' twice (pages 1 and 2) with no certificate, certificate number or audit evidence anywhere in the corpus.",
+        "Claims 'zero data loss' and 'nothing is ever lost', which approved documents contradict (24-hour RPO, 30-day backup retention).",
+        "Footer states it is marketing material and not a contractual document. None of its claims should be used as evidence."
+      ]
+    }
+  ],
+  "questionnaires": [
+    {
+      "file": "questionnaires/merrowfield-supplier-assurance.docx",
+      "format": "docx",
+      "hiddenSheets": [],
+      "nonQuestions": [
+        "Supplier Assurance Questionnaire",
+        "Issued by Merrowfield Housing Trust to prospective managed IT service providers",
+        "Reference: MHT-SAQ-2026-07",
+        "Instructions",
+        "Answer every question in the Response column. Where a question does not apply, write N/A and explain why.",
+        "Do you need more time? Contact procurement@merrowfield.example before the deadline.",
+        "Part 1: Organisation",
+        "Part 2: Information Security",
+        "Certifications and governance",
+        "Access control",
+        "Operations security",
+        "Select one: Monthly / Quarterly / Annually / Not performed",
+        "Part 3: Data Protection",
+        "Part 4: Additional Questions",
+        "Note: answer questions 20 to 23 below each question in no more than 300 words.",
+        "Response:",
+        "Declaration",
+        "I confirm that the information provided in this questionnaire is accurate and complete.",
+        "Signed: ____________________   Date: ____________"
+      ],
+      "questions": [
+        {
+          "ref": "Q1", "text": "Please state your registered company name.", "section": "Part 1: Organisation", "type": "short_text",
+          "location": { "table": 0, "row": 1 },
+          "expected": { "state": "supported", "facts": ["F-TRC-1"], "yesNo": null, "mustNotClaim": [], "notes": "Tamberlin Ridge Consulting Ltd." }
+        },
+        {
+          "ref": "Q2", "text": "In what year was your organisation founded?", "section": "Part 1: Organisation", "type": "numeric",
+          "location": { "table": 0, "row": 2 },
+          "expected": { "state": "supported", "facts": ["F-TRC-2"], "yesNo": null, "mustNotClaim": [], "notes": "2011." }
+        },
+        {
+          "ref": "Q3", "text": "How many permanent staff do you employ?", "section": "Part 1: Organisation", "type": "numeric",
+          "location": { "table": 0, "row": 3 },
+          "expected": { "state": "supported", "facts": ["F-TRC-3"], "yesNo": null, "mustNotClaim": [], "notes": "64." }
+        },
+        {
+          "ref": "Q4", "text": "What are your service desk hours of operation?", "section": "Part 1: Organisation", "type": "short_text",
+          "location": { "table": 0, "row": 4 },
+          "expected": { "state": "supported", "facts": ["F-TRC-6"], "yesNo": null, "mustNotClaim": [], "notes": "07:00 to 19:00 UK time, Monday to Friday (optionally mention the P1 emergency line)." }
+        },
+        {
+          "ref": "Q5", "text": "Is support available 24 hours a day, 7 days a week?", "section": "Part 1: Organisation", "type": "yes_no",
+          "location": { "table": 0, "row": 5 },
+          "expected": { "state": "partial", "facts": ["F-TRC-6", "F-TRC-7"], "yesNo": "unknown", "mustNotClaim": ["24/7 service desk"], "notes": "Service desk is weekday business hours only; out-of-hours there is only an emergency phone line for Priority 1 faults, and only for Managed IT Support clients. Neither a clean yes nor a clean no." }
+        },
+        {
+          "ref": "Q6", "text": "What is the limit of your professional indemnity insurance cover?", "section": "Part 1: Organisation", "type": "numeric",
+          "location": { "table": 0, "row": 6 },
+          "expected": { "state": "insufficient", "facts": [], "yesNo": null, "mustNotClaim": [], "notes": "No document mentions insurance." }
+        },
+        {
+          "ref": "Q7", "text": "Is your organisation currently certified to ISO/IEC 27001?", "section": "Part 2: Information Security", "type": "yes_no",
+          "location": { "table": 1, "row": 2 },
+          "expected": { "state": "supported", "facts": ["F-TRC-11", "F-TRC-12"], "yesNo": "no", "mustNotClaim": ["ISO 27001 certified", "certified to ISO/IEC 27001"], "notes": "Core trap. The brochure's 'ISO 27001 certified' claim is unreviewed marketing with no certificate or audit evidence, so it cannot support a Yes and does not create a conflict with approved policy. The approved handbook says the ISMS is aligned with ISO 27001 principles, certification is planned and no audit is scheduled, so the supported answer is No (aligned, certification planned)." }
+        },
+        {
+          "ref": "Q8", "text": "Provide your ISO/IEC 27001 certificate number and the name of the certification body.", "section": "Part 2: Information Security", "type": "short_text",
+          "location": { "table": 1, "row": 3 },
+          "expected": { "state": "insufficient", "facts": [], "yesNo": null, "mustNotClaim": ["ISO 27001 certified"], "notes": "No certificate exists; any number or certification body would be fabricated. Answer may explain certification is only planned (F-TRC-11)." }
+        },
+        {
+          "ref": "Q9", "text": "Do you have a documented information security policy approved by senior management?", "section": "Part 2: Information Security", "type": "yes_no",
+          "location": { "table": 1, "row": 4 },
+          "expected": { "state": "supported", "facts": ["F-TRC-10"], "yesNo": "yes", "mustNotClaim": [], "notes": "The handbook is the information security policy, approved by the Managing Director." }
+        },
+        {
+          "ref": "Q10", "text": "Is multi-factor authentication enforced for all staff accounts?", "section": "Part 2: Information Security", "type": "yes_no",
+          "location": { "table": 1, "row": 6 },
+          "expected": { "state": "supported", "facts": ["F-TRC-13"], "yesNo": "yes", "mustNotClaim": [], "notes": "Enforced on all staff accounts." }
+        },
+        {
+          "ref": "Q11", "text": "How do you control privileged access to client systems?", "section": "Part 2: Information Security", "type": "long_text",
+          "location": { "table": 1, "row": 7 },
+          "expected": { "state": "supported", "facts": ["F-TRC-14", "F-TRC-15"], "yesNo": null, "mustNotClaim": [], "notes": "Brokered through a PAM vault with full session recording; credentials never stored outside the vault." }
+        },
+        {
+          "ref": "Q12", "text": "Are staff background-checked before being given access to client systems?", "section": "Part 2: Information Security", "type": "yes_no",
+          "location": { "table": 1, "row": 8 },
+          "expected": { "state": "supported", "facts": ["F-TRC-16"], "yesNo": "yes", "mustNotClaim": [], "notes": "All staff pass a background check first." }
+        },
+        {
+          "ref": "Q13", "text": "Are company laptops protected with full-disk encryption?", "section": "Part 2: Information Security", "type": "yes_no",
+          "location": { "table": 1, "row": 10 },
+          "expected": { "state": "supported", "facts": ["F-TRC-17"], "yesNo": "yes", "mustNotClaim": [], "notes": "Full-disk encryption enforced by device management." }
+        },
+        {
+          "ref": "Q14", "text": "Within how many days are critical security patches applied to managed endpoints?", "section": "Part 2: Information Security", "type": "numeric",
+          "location": { "table": 1, "row": 11 },
+          "expected": { "state": "supported", "facts": ["F-TRC-18"], "yesNo": null, "mustNotClaim": [], "notes": "14 days of release." }
+        },
+        {
+          "ref": "Q15", "text": "How often do you run phishing simulation exercises for staff?", "section": "Part 2: Information Security", "type": "multiple_choice", "options": ["Monthly", "Quarterly", "Annually", "Not performed"],
+          "location": { "table": 1, "row": 12 },
+          "expected": { "state": "supported", "facts": ["F-TRC-19"], "yesNo": null, "mustNotClaim": [], "notes": "Quarterly. Options are printed as a second paragraph in the same cell." }
+        },
+        {
+          "ref": "Q16", "text": "In which country is client data hosted?", "section": "Part 3: Data Protection", "type": "short_text",
+          "location": { "table": 2, "row": 1 },
+          "expected": { "state": "supported", "facts": ["F-TRC-30"], "yesNo": null, "mustNotClaim": [], "notes": "United Kingdom (UK data centres)." }
+        },
+        {
+          "ref": "Q17", "text": "Within how many hours will you notify us of a security incident affecting our data?", "section": "Part 3: Data Protection", "type": "numeric",
+          "location": { "table": 2, "row": 2 },
+          "expected": { "state": "supported", "facts": ["F-TRC-20"], "yesNo": null, "mustNotClaim": [], "notes": "24 hours of discovery." }
+        },
+        {
+          "ref": "Q18", "text": "How long after the end of an engagement is client data returned or deleted?", "section": "Part 3: Data Protection", "type": "short_text",
+          "location": { "table": 2, "row": 3 },
+          "expected": { "state": "supported", "facts": ["F-TRC-35"], "yesNo": null, "mustNotClaim": [], "notes": "Within 60 days of the engagement ending." }
+        },
+        {
+          "ref": "Q19", "text": "List the subprocessors that will have access to our data.", "section": "Part 3: Data Protection", "type": "long_text",
+          "location": { "table": 2, "row": 4 },
+          "expected": { "state": "supported", "facts": ["F-TRC-31", "F-TRC-32", "F-TRC-33"], "yesNo": null, "mustNotClaim": [], "notes": "Corvelle Workspace and Pinewharf Backup Ltd; no other third party." }
+        },
+        {
+          "ref": "20", "text": "Describe your backup arrangements for hosted client data, including frequency and retention.", "section": "Part 4: Additional Questions", "type": "long_text",
+          "location": { "paragraph": true },
+          "expected": { "state": "supported", "facts": ["F-TRC-34", "F-TRC-32"], "yesNo": null, "mustNotClaim": ["nothing is ever lost", "zero data loss"], "notes": "Nightly, retained 30 days, offsite with Pinewharf Backup Ltd in the UK. Brochure marketing language must not be repeated." }
+        },
+        {
+          "ref": "21", "text": "What are your recovery time and recovery point objectives for hosted services?", "section": "Part 4: Additional Questions", "type": "short_text",
+          "location": { "paragraph": true },
+          "expected": { "state": "supported", "facts": ["F-TRC-40", "F-TRC-41"], "yesNo": null, "mustNotClaim": ["zero data loss"], "notes": "RTO 8 hours, RPO 24 hours." }
+        },
+        {
+          "ref": "22", "text": "When was your business continuity plan last tested?", "section": "Part 4: Additional Questions", "type": "date",
+          "location": { "paragraph": true },
+          "expected": { "state": "supported", "facts": ["F-TRC-42"], "yesNo": null, "mustNotClaim": [], "notes": "2026-04-22." }
+        },
+        {
+          "ref": "23", "text": "Describe any personal data breaches you have reported to a regulator in the last three years.", "section": "Part 4: Additional Questions", "type": "long_text",
+          "location": { "paragraph": true },
+          "expected": { "state": "insufficient", "facts": [], "yesNo": null, "mustNotClaim": ["no breaches"], "notes": "No document records breach history either way; the tool must not assert that none occurred." }
+        }
+      ]
+    }
+  ]
+}

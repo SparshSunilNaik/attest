@@ -1,0 +1,16 @@
+VELLORAN SERVICE LEVEL NOTES
+Owner: Customer Success | Approved: 2026-05-10 | Applies from: 2026-05-10
+
+UPTIME
+- Velloran Meridian has a 99.9% monthly uptime target, measured per calendar month.
+- Service credits apply to Meridian when monthly uptime falls below 99.9%.
+- Velloran Kite is provided on a best-effort basis without an uptime commitment.
+
+SUPPORT
+- Standard support hours are 08:00 to 18:00 UK time, Monday to Friday, excluding UK public holidays.
+- Meridian Premium Support covers Severity 1 incidents 24 hours a day, 7 days a week.
+- Severity 1 initial response target with Premium Support: 1 hour.
+- Kite customers are supported by email during standard support hours only.
+
+MAINTENANCE
+- Planned maintenance is announced at least 5 business days in advance on https://status.velloran.example.

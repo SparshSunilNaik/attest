@@ -1,0 +1,18 @@
+KESTRAVA SECURITY OPERATIONS LTD
+DATA PROTECTION AND RETENTION STATEMENT
+Reference: KSO-DPR-02 | Approved: 2026-06-15 | Review: 2027-06-15
+
+STORAGE LOCATION
+Customer log data is stored only in UK data centres.
+Primary and secondary storage are hosted by Brightvault Colocation Ltd in Glasgow and Manchester.
+
+SUBPROCESSORS
+Brightvault Colocation Ltd - data centre hosting (UK).
+Quillon Case Management Ltd - incident ticketing (UK).
+
+RETENTION
+Customer log data is retained for 12 months on all service tiers.
+Incident case records are retained for 6 years after closure.
+
+DELETION
+On contract exit, customer log data is deleted within 30 days.

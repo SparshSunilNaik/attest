@@ -1,0 +1,11 @@
+ID,Category,Question,Answer type,Response
+QC-01,Monitoring,Do you provide 24x7 monitoring for the Vigil Essentials tier?,Yes/No,
+QC-02,Monitoring,What is the Priority 1 response target for the Vigil Essentials tier?,Free text,
+QC-03,Access,Is phishing-resistant MFA required for analyst access to customer environments?,Yes/No,
+QC-04,Data,What is the log retention period for the Vigil Advanced tier?,Free text,
+QC-05,Incident,Within how many hours are customers notified of a confirmed incident?,Number,
+QC-06,Assurance,Do you hold a SOC 2 Type II report?,Yes/No,
+QC-07,People,Are SOC analysts security vetted before accessing customer data?,Yes/No,
+QC-08,Incident,"Describe the escalation path an incident follows, from the triage analyst onwards.",Free text,
+QC-09,Resilience,What is the recovery time objective (RTO) for your SOC platform?,Free text,
+QC-10,Firewall,Are Perimeter firewall change requests handled outside UK business hours?,Yes/No,

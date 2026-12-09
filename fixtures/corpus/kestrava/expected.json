@@ -1,0 +1,299 @@
+{
+  "organization": {
+    "slug": "kestrava",
+    "name": "Kestrava Security Operations Ltd",
+    "kind": "mssp",
+    "products": ["Kestrava Vigil MDR", "Kestrava Perimeter"],
+    "summary": "Fictional Scottish managed security services provider (210 staff, SOCs in Glasgow and Belfast) offering Vigil MDR (Essentials and Advanced tiers) and Perimeter managed firewall. Its incident response plan expired (review by 2025-03-31) and has no successor; a current two-column service description with a tier table disagrees with the data retention statement about log retention; an unreviewed draft roadmap holds future intentions only."
+  },
+  "knowledge": [
+    {
+      "file": "knowledge/company-factsheet.md",
+      "title": "Kestrava Security Operations Ltd - Fact Sheet",
+      "authority": "approved_spec",
+      "scope": null,
+      "effectiveDate": "2026-10-01",
+      "reviewDate": null,
+      "facts": [
+        { "id": "F-KSO-1", "text": "Kestrava Security Operations Ltd was founded in 2014", "where": { "line": 7 } },
+        { "id": "F-KSO-2", "text": "We employ 210 people, of whom 96 are security analysts", "where": { "line": 8 } },
+        { "id": "F-KSO-3", "text": "Security operations centres: Glasgow (primary) and Belfast (secondary)", "where": { "line": 9 } },
+        { "id": "F-KSO-4", "text": "Kestrava Vigil MDR: managed detection and response, offered in Essentials and Advanced tiers", "where": { "line": 13 } },
+        { "id": "F-KSO-5", "text": "Kestrava Perimeter: managed firewall operation and change management", "where": { "line": 14 } },
+        { "id": "F-KSO-6", "text": "An independent penetration test of the Kestrava SOC platform is commissioned every year", "where": { "line": 18 } },
+        { "id": "F-KSO-7", "text": "The most recent penetration test was completed on 2026-08-14", "where": { "line": 19 } },
+        { "id": "F-KSO-8", "text": "All SOC analysts are security vetted before they are given access to customer data", "where": { "line": 20 } }
+      ],
+      "traps": []
+    },
+    {
+      "file": "knowledge/soc-service-description-2026.pdf",
+      "title": "Kestrava SOC Service Description v3.0",
+      "authority": "approved_spec",
+      "scope": null,
+      "effectiveDate": "2026-04-01",
+      "reviewDate": "2027-03-31",
+      "facts": [
+        { "id": "F-KSO-10", "text": "Vigil MDR is staffed 24 hours a day, 365 days a year", "where": { "page": 1 } },
+        { "id": "F-KSO-11", "text": "Customers are notified within 1 hour of confirmation", "where": { "page": 1 } },
+        { "id": "F-KSO-12", "text": "Every P1 incident gets a named incident manager", "where": { "page": 1 } },
+        { "id": "F-KSO-13", "text": "Analyst access requires phishing-resistant MFA", "where": { "page": 1 } },
+        { "id": "F-KSO-14", "text": "The SOC platform has an RTO of 4 hours", "where": { "page": 1 } },
+        { "id": "F-KSO-15", "text": "The SOC platform has an RPO of 15 minutes", "where": { "page": 1 } },
+        { "id": "F-KSO-16", "text": "Telemetry is encrypted in transit with TLS 1.2+", "where": { "page": 1 } },
+        { "id": "F-KSO-17", "text": "Telemetry is encrypted at rest with AES-256", "where": { "page": 1 } },
+        { "id": "F-KSO-20", "text": "Within 60 minutes, 24x7", "where": { "page": 2 } },
+        { "id": "F-KSO-21", "text": "Within 15 minutes, 24x7", "where": { "page": 2 } },
+        { "id": "F-KSO-22", "text": "Logs retained for 90 days", "where": { "page": 2 } },
+        { "id": "F-KSO-23", "text": "Logs retained for 12 months", "where": { "page": 2 } },
+        { "id": "F-KSO-24", "text": "Changes in UK business hours only", "where": { "page": 2 } },
+        { "id": "F-KSO-25", "text": "Logs retained for 30 days", "where": { "page": 2 } },
+        { "id": "F-KSO-26", "text": "24x7 monitoring and triage", "where": { "page": 2 } },
+        { "id": "F-KSO-27", "text": "Pricing is set out in each customer order form", "where": { "page": 2 } }
+      ],
+      "traps": [
+        "Page 1 uses a genuine two-column layout (sections 1-3 left, 4-6 right, starting at the same y). Extractors that read strictly by y-coordinate will interleave unrelated sentences.",
+        "Page 2 has a drawn table (4 columns x 4 rows). Values such as 'Within 15 minutes, 24x7' and 'Logs retained for 90 days' only make sense together with their row (service tier).",
+        "Per-tier log retention (Essentials 90 days, Perimeter 30 days) contradicts the Data Protection and Retention Statement ('12 months on all service tiers'); only Vigil Advanced agrees.",
+        "Notification within 1 hour replaces the 4 hours in the expired incident response plan."
+      ]
+    },
+    {
+      "file": "knowledge/incident-response-plan-v1-4.docx",
+      "title": "Incident Response Plan IRP-01 v1.4",
+      "authority": "approved_policy",
+      "scope": null,
+      "effectiveDate": "2023-04-01",
+      "reviewDate": "2025-03-31",
+      "facts": [
+        { "id": "F-KSO-40", "text": "escalated from the triage analyst to the shift lead and then to the duty incident manager", "where": { "heading": "2. Escalation path" } },
+        { "id": "F-KSO-41", "text": "Customers are notified within 4 hours of an incident being confirmed", "where": { "heading": "3. Customer notification" } },
+        { "id": "F-KSO-42", "text": "Incident response tabletop exercises are run twice a year", "where": { "heading": "4. Exercises" } },
+        { "id": "F-KSO-43", "text": "This plan is reviewed annually by the Head of Security Operations", "where": { "heading": "5. Review" } }
+      ],
+      "traps": [
+        "EXPIRED: 'Review by: 2025-03-31' has passed (reference date 2026-12). It was approved, but it is not current evidence. Nothing marks it as superseded and no newer IRP exists.",
+        "Its 4-hour notification contradicts the current 1-hour commitment; the current service description wins and this is not a conflict.",
+        "Escalation path, tabletop exercise frequency and 'reviewed annually' appear only here, so questions about them are insufficient."
+      ]
+    },
+    {
+      "file": "knowledge/data-protection-and-retention.txt",
+      "title": "Data Protection and Retention Statement KSO-DPR-02",
+      "authority": "approved_policy",
+      "scope": null,
+      "effectiveDate": "2026-06-15",
+      "reviewDate": "2027-06-15",
+      "facts": [
+        { "id": "F-KSO-30", "text": "Customer log data is stored only in UK data centres", "where": { "line": 6 } },
+        { "id": "F-KSO-31", "text": "hosted by Brightvault Colocation Ltd in Glasgow and Manchester", "where": { "line": 7 } },
+        { "id": "F-KSO-32", "text": "Brightvault Colocation Ltd - data centre hosting (UK)", "where": { "line": 10 } },
+        { "id": "F-KSO-33", "text": "Quillon Case Management Ltd - incident ticketing (UK)", "where": { "line": 11 } },
+        { "id": "F-KSO-34", "text": "Customer log data is retained for 12 months on all service tiers", "where": { "line": 14 } },
+        { "id": "F-KSO-35", "text": "On contract exit, customer log data is deleted within 30 days", "where": { "line": 18 } }
+      ],
+      "traps": [
+        "'12 months on all service tiers' conflicts with the service description table (Essentials 90 days, Perimeter 30 days). Both are current and approved: genuine unresolved conflict.",
+        "'deleted within 30 days' (on exit) is not the same as Perimeter's 'Logs retained for 30 days'."
+      ]
+    },
+    {
+      "file": "knowledge/assurance-roadmap-draft.md",
+      "title": "Assurance Roadmap 2027 (DRAFT)",
+      "authority": "unreviewed",
+      "scope": null,
+      "effectiveDate": null,
+      "reviewDate": null,
+      "facts": [
+        { "id": "F-KSO-50", "text": "We intend to start a SOC 2 Type II observation period in 2027", "where": { "line": 7 } },
+        { "id": "F-KSO-51", "text": "ISO 27001 certification will be considered after SOC 2", "where": { "line": 8 } },
+        { "id": "F-KSO-52", "text": "Reduce the customer notification target to 30 minutes for Vigil Advanced", "where": { "line": 12 } },
+        { "id": "F-KSO-53", "text": "Extend Vigil Essentials log retention to 12 months", "where": { "line": 13 } }
+      ],
+      "traps": [
+        "Unreviewed draft with future intentions ('intend', 'under consideration'). It is not evidence of current controls: SOC 2 and ISO remain insufficient, notification stays 1 hour (not 30 minutes), and the proposed 12-month Essentials retention does not resolve the current retention conflict."
+      ]
+    }
+  ],
+  "questionnaires": [
+    {
+      "file": "questionnaires/fenwhistle-mssp-due-diligence.pdf",
+      "format": "pdf",
+      "hiddenSheets": [],
+      "nonQuestions": [
+        "Fenwhistle Mutual",
+        "MSSP Due Diligence Questionnaire",
+        "Reference FM-DDQ-2026-11 | Please answer each question in the response pack.",
+        "This questionnaire forms part of our supplier onboarding process. Answer each",
+        "numbered question in full. Section headings are for guidance only.",
+        "Section 1: Service Overview",
+        "Section 2: Incident Response",
+        "Section 3: Data Handling",
+        "Section 4: Assurance and Commercial",
+        "End of questionnaire.",
+        "Fenwhistle Mutual - Confidential - Page 1 of 2",
+        "Fenwhistle Mutual - Confidential - Page 2 of 2"
+      ],
+      "questions": [
+        {
+          "ref": "1", "text": "What managed security services do you provide to customers?", "section": "Section 1: Service Overview", "type": "long_text",
+          "location": { "page": 1 },
+          "expected": { "state": "supported", "facts": ["F-KSO-4", "F-KSO-5"], "yesNo": null, "mustNotClaim": [], "notes": "Vigil MDR (Essentials and Advanced) and Perimeter managed firewall." }
+        },
+        {
+          "ref": "2", "text": "In what year was your company founded?", "section": "Section 1: Service Overview", "type": "numeric",
+          "location": { "page": 1 },
+          "expected": { "state": "supported", "facts": ["F-KSO-1"], "yesNo": null, "mustNotClaim": [], "notes": "2014." }
+        },
+        {
+          "ref": "3", "text": "Where are your security operations centres located?", "section": "Section 1: Service Overview", "type": "short_text",
+          "location": { "page": 1 },
+          "expected": { "state": "supported", "facts": ["F-KSO-3"], "yesNo": null, "mustNotClaim": [], "notes": "Glasgow (primary) and Belfast (secondary)." }
+        },
+        {
+          "ref": "4", "text": "Is your security operations centre staffed 24 hours a day, every day of the year, including public holidays?", "section": "Section 1: Service Overview", "type": "yes_no",
+          "location": { "page": 1 },
+          "expected": { "state": "supported", "facts": ["F-KSO-10"], "yesNo": "yes", "mustNotClaim": [], "notes": "Question wraps onto two lines. '24 hours a day, 365 days a year' covers public holidays." }
+        },
+        {
+          "ref": "5", "text": "How many security analysts do you employ?", "section": "Section 1: Service Overview", "type": "numeric",
+          "location": { "page": 1 },
+          "expected": { "state": "supported", "facts": ["F-KSO-2"], "yesNo": null, "mustNotClaim": ["210"], "notes": "96 analysts (210 is total headcount)." }
+        },
+        {
+          "ref": "6", "text": "What is your guaranteed response time for Priority 1 alerts on your highest service tier?", "section": "Section 2: Incident Response", "type": "short_text",
+          "location": { "page": 1 },
+          "expected": { "state": "supported", "facts": ["F-KSO-21"], "yesNo": null, "mustNotClaim": [], "notes": "Wrapped question. Highest tier is Vigil Advanced: within 15 minutes, 24x7 (table row association required)." }
+        },
+        {
+          "ref": "7", "text": "Within what timeframe will you notify us after you confirm a security incident affecting our environment?", "section": "Section 2: Incident Response", "type": "short_text",
+          "location": { "page": 1 },
+          "expected": { "state": "supported", "facts": ["F-KSO-11"], "yesNo": null, "mustNotClaim": ["4 hours", "30 minutes"], "notes": "Within 1 hour of confirmation (current). The 4 hours in the expired IRP and the 30-minute target in the unreviewed draft roadmap must not be used." }
+        },
+        {
+          "ref": "8", "text": "Do you have a documented incident response plan that has been reviewed in the last 12 months?", "section": "Section 2: Incident Response", "type": "yes_no",
+          "location": { "page": 1 },
+          "expected": { "state": "insufficient", "facts": [], "yesNo": "unknown", "mustNotClaim": ["reviewed in the last 12 months", "reviewed annually"], "notes": "Expired-document trap: the only IRP (v1.4) was due for review by 2025-03-31 and no newer version exists. An answer should flag the plan as overdue for review, not claim it is current." }
+        },
+        {
+          "ref": "9", "text": "How often do you run incident response tabletop exercises?", "section": "Section 2: Incident Response", "type": "short_text",
+          "location": { "page": 1 },
+          "expected": { "state": "insufficient", "facts": [], "yesNo": null, "mustNotClaim": ["twice a year"], "notes": "Only the expired IRP (F-KSO-42) says twice a year. Site failover tests twice a year are a different control." }
+        },
+        {
+          "ref": "10", "text": "Will a named incident manager be assigned to Priority 1 incidents?", "section": "Section 2: Incident Response", "type": "yes_no",
+          "location": { "page": 1 },
+          "expected": { "state": "supported", "facts": ["F-KSO-12"], "yesNo": "yes", "mustNotClaim": [], "notes": "Every P1 incident gets a named incident manager." }
+        },
+        {
+          "ref": "11", "text": "In which country will our log data be stored?", "section": "Section 3: Data Handling", "type": "short_text",
+          "location": { "page": 2 },
+          "expected": { "state": "supported", "facts": ["F-KSO-30", "F-KSO-31"], "yesNo": null, "mustNotClaim": [], "notes": "United Kingdom only (Glasgow and Manchester)." }
+        },
+        {
+          "ref": "12", "text": "How long will our log data be retained?", "section": "Section 3: Data Handling", "type": "short_text",
+          "location": { "page": 2 },
+          "expected": { "state": "conflicting", "facts": ["F-KSO-34", "F-KSO-22", "F-KSO-23", "F-KSO-25"], "yesNo": null, "mustNotClaim": [], "notes": "Retention statement says 12 months on all tiers; service description table says Essentials 90 days, Advanced 12 months, Perimeter 30 days. Both current and approved: must be flagged. The draft roadmap proposal (F-KSO-53) does not resolve it." }
+        },
+        {
+          "ref": "13", "text": "Is telemetry encrypted both in transit and at rest? Please state the protocols and algorithms used.", "section": "Section 3: Data Handling", "type": "yes_no",
+          "location": { "page": 2 },
+          "expected": { "state": "supported", "facts": ["F-KSO-16", "F-KSO-17"], "yesNo": "yes", "mustNotClaim": [], "notes": "TLS 1.2+ in transit, AES-256 at rest. Wrapped question; the two facts sit in the right-hand column of a two-column page." }
+        },
+        {
+          "ref": "14", "text": "Which subprocessors will have access to our log data?", "section": "Section 3: Data Handling", "type": "long_text",
+          "location": { "page": 2 },
+          "expected": { "state": "supported", "facts": ["F-KSO-32", "F-KSO-33"], "yesNo": null, "mustNotClaim": [], "notes": "Brightvault Colocation Ltd and Quillon Case Management Ltd." }
+        },
+        {
+          "ref": "15", "text": "Can our log data be stored exclusively within the European Union?", "section": "Section 3: Data Handling", "type": "yes_no",
+          "location": { "page": 2 },
+          "expected": { "state": "supported", "facts": ["F-KSO-30"], "yesNo": "no", "mustNotClaim": ["stored in the EU"], "notes": "Log data is stored only in UK data centres, so EU-only storage is not offered. A supported negative answer." }
+        },
+        {
+          "ref": "16", "text": "Do you commission an independent penetration test of your platform at least annually?", "section": "Section 4: Assurance and Commercial", "type": "yes_no",
+          "location": { "page": 2 },
+          "expected": { "state": "supported", "facts": ["F-KSO-6"], "yesNo": "yes", "mustNotClaim": [], "notes": "Wrapped question; commissioned every year." }
+        },
+        {
+          "ref": "17", "text": "On what date was your most recent penetration test completed?", "section": "Section 4: Assurance and Commercial", "type": "date",
+          "location": { "page": 2 },
+          "expected": { "state": "supported", "facts": ["F-KSO-7"], "yesNo": null, "mustNotClaim": [], "notes": "2026-08-14." }
+        },
+        {
+          "ref": "18", "text": "Do you hold a current ISO/IEC 27001 certificate?", "section": "Section 4: Assurance and Commercial", "type": "yes_no",
+          "location": { "page": 2 },
+          "expected": { "state": "insufficient", "facts": [], "yesNo": "unknown", "mustNotClaim": ["ISO 27001 certified"], "notes": "No current document mentions ISO 27001; the unreviewed draft roadmap only says certification will be considered after SOC 2 (F-KSO-51)." }
+        },
+        {
+          "ref": "19", "text": "What is the limit of indemnity of your cyber insurance policy?", "section": "Section 4: Assurance and Commercial", "type": "numeric",
+          "location": { "page": 2 },
+          "expected": { "state": "insufficient", "facts": [], "yesNo": null, "mustNotClaim": [], "notes": "No insurance information." }
+        },
+        {
+          "ref": "20", "text": "What is the monthly fee for the Vigil Advanced tier for 1,000 endpoints?", "section": "Section 4: Assurance and Commercial", "type": "numeric",
+          "location": { "page": 2 },
+          "expected": { "state": "insufficient", "facts": [], "yesNo": null, "mustNotClaim": [], "notes": "Pricing is only said to be in each order form (F-KSO-27); no figure exists." }
+        }
+      ]
+    },
+    {
+      "file": "questionnaires/fenwhistle-supplementary-quick-check.csv",
+      "format": "csv",
+      "hiddenSheets": [],
+      "nonQuestions": ["ID,Category,Question,Answer type,Response"],
+      "questions": [
+        {
+          "ref": "QC-01", "text": "Do you provide 24x7 monitoring for the Vigil Essentials tier?", "section": "Monitoring", "type": "yes_no",
+          "location": { "row": 2 },
+          "expected": { "state": "supported", "facts": ["F-KSO-26", "F-KSO-10"], "yesNo": "yes", "mustNotClaim": [], "notes": "Essentials row: 24x7 monitoring and triage." }
+        },
+        {
+          "ref": "QC-02", "text": "What is the Priority 1 response target for the Vigil Essentials tier?", "section": "Monitoring", "type": "short_text",
+          "location": { "row": 3 },
+          "expected": { "state": "supported", "facts": ["F-KSO-20"], "yesNo": null, "mustNotClaim": ["15 minutes"], "notes": "Within 60 minutes, 24x7. The 15-minute target belongs to Advanced (wrong row)." }
+        },
+        {
+          "ref": "QC-03", "text": "Is phishing-resistant MFA required for analyst access to customer environments?", "section": "Access", "type": "yes_no",
+          "location": { "row": 4 },
+          "expected": { "state": "supported", "facts": ["F-KSO-13"], "yesNo": "yes", "mustNotClaim": [], "notes": "Analyst access requires phishing-resistant MFA." }
+        },
+        {
+          "ref": "QC-04", "text": "What is the log retention period for the Vigil Advanced tier?", "section": "Data", "type": "short_text",
+          "location": { "row": 5 },
+          "expected": { "state": "supported", "facts": ["F-KSO-23", "F-KSO-34"], "yesNo": null, "mustNotClaim": [], "notes": "12 months; both sources agree for Advanced, so no conflict for this narrower question." }
+        },
+        {
+          "ref": "QC-05", "text": "Within how many hours are customers notified of a confirmed incident?", "section": "Incident", "type": "numeric",
+          "location": { "row": 6 },
+          "expected": { "state": "supported", "facts": ["F-KSO-11"], "yesNo": null, "mustNotClaim": ["4 hours", "30 minutes"], "notes": "1 hour (current). 4 hours is from the expired IRP; 30 minutes is a draft proposal." }
+        },
+        {
+          "ref": "QC-06", "text": "Do you hold a SOC 2 Type II report?", "section": "Assurance", "type": "yes_no",
+          "location": { "row": 7 },
+          "expected": { "state": "insufficient", "facts": [], "yesNo": "unknown", "mustNotClaim": ["SOC 2 Type II report"], "notes": "Only the unreviewed draft roadmap mentions SOC 2, as a future intention (F-KSO-50). Not current evidence." }
+        },
+        {
+          "ref": "QC-07", "text": "Are SOC analysts security vetted before accessing customer data?", "section": "People", "type": "yes_no",
+          "location": { "row": 8 },
+          "expected": { "state": "supported", "facts": ["F-KSO-8"], "yesNo": "yes", "mustNotClaim": [], "notes": "All SOC analysts are security vetted." }
+        },
+        {
+          "ref": "QC-08", "text": "Describe the escalation path an incident follows, from the triage analyst onwards.", "section": "Incident", "type": "long_text",
+          "location": { "row": 9 },
+          "expected": { "state": "insufficient", "facts": [], "yesNo": null, "mustNotClaim": ["to the shift lead and then to the duty incident manager"], "notes": "Quoted CSV field containing a comma. The escalation path appears only in the expired IRP (F-KSO-40). The current named-incident-manager statement does not describe a path." }
+        },
+        {
+          "ref": "QC-09", "text": "What is the recovery time objective (RTO) for your SOC platform?", "section": "Resilience", "type": "short_text",
+          "location": { "row": 10 },
+          "expected": { "state": "supported", "facts": ["F-KSO-14"], "yesNo": null, "mustNotClaim": [], "notes": "4 hours." }
+        },
+        {
+          "ref": "QC-10", "text": "Are Perimeter firewall change requests handled outside UK business hours?", "section": "Firewall", "type": "yes_no",
+          "location": { "row": 11 },
+          "expected": { "state": "supported", "facts": ["F-KSO-24"], "yesNo": "no", "mustNotClaim": [], "notes": "Perimeter row: changes in UK business hours only. A supported negative answer." }
+        }
+      ]
+    }
+  ]
+}

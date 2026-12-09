@@ -1,0 +1,197 @@
+{
+  "organization": {
+    "slug": "quorvel-insight",
+    "name": "Quorvel Insight Partners B.V.",
+    "kind": "other",
+    "products": [],
+    "summary": "Fictional Dutch data-analytics consultancy (38 staff, Utrecht). HOLDOUT ORG: use once for the final held-out evaluation only. Its 2023 privacy FAQ is superseded by the 2026 client data handling rules, a 2025 approved response has outdated ISO and support-hours answers, and two current approved documents disagree on backup retention (30 vs 14 days)."
+  },
+  "knowledge": [
+    {
+      "file": "knowledge/about-quorvel.md",
+      "title": "About Quorvel Insight Partners",
+      "authority": "approved_spec",
+      "scope": null,
+      "effectiveDate": "2026-10-20",
+      "reviewDate": null,
+      "facts": [
+        { "id": "F-QIP-1", "text": "Our head office is in Utrecht, the Netherlands", "where": { "line": 6 } },
+        { "id": "F-QIP-2", "text": "today has a team of 38 consultants and engineers", "where": { "line": 7 } },
+        { "id": "F-QIP-3", "text": "Client support is available 09:00 to 17:30 CET on Dutch business days", "where": { "line": 15 } },
+        { "id": "F-QIP-4", "text": "The firm was established in 2019", "where": { "line": 7 } }
+      ],
+      "traps": []
+    },
+    {
+      "file": "knowledge/security-controls-overview.pdf",
+      "title": "Security Controls Overview v1.2",
+      "authority": "approved_policy",
+      "scope": null,
+      "effectiveDate": "2026-05-01",
+      "reviewDate": "2027-05-01",
+      "facts": [
+        { "id": "F-QIP-10", "text": "Client datasets are encrypted at rest with AES-256 in our analytics workspace", "where": { "page": 1 } },
+        { "id": "F-QIP-11", "text": "Data in transit is protected with TLS 1.2 as the minimum version", "where": { "page": 1 } },
+        { "id": "F-QIP-12", "text": "Access to a client dataset is granted per project and revoked at project close", "where": { "page": 1 } },
+        { "id": "F-QIP-13", "text": "Every Quorvel account requires multi-factor authentication at sign-in", "where": { "page": 1 } },
+        { "id": "F-QIP-14", "text": "Workspace backups are taken daily and kept for 30 days", "where": { "page": 1 } },
+        { "id": "F-QIP-15", "text": "An external firm performs a penetration test of our workspace every year", "where": { "page": 2 } },
+        { "id": "F-QIP-16", "text": "The latest external penetration test was completed on 2026-03-09", "where": { "page": 2 } },
+        { "id": "F-QIP-17", "text": "Quorvel does not currently hold any formal security certification", "where": { "page": 2 } }
+      ],
+      "traps": [
+        "Backup retention of 30 days conflicts with the 14 days in the equally current Client Data Handling Rules.",
+        "Says no formal certification is held; this overrides the 2025 approved response that mentioned a scheduled ISO 27001 audit."
+      ]
+    },
+    {
+      "file": "knowledge/client-data-handling.docx",
+      "title": "Client Data Handling Rules v2.0",
+      "authority": "approved_policy",
+      "scope": null,
+      "effectiveDate": "2026-06-01",
+      "reviewDate": "2027-06-01",
+      "facts": [
+        { "id": "F-QIP-20", "text": "Client data is processed and stored only in the Netherlands, within the European Union", "where": { "heading": "Where data lives" } },
+        { "id": "F-QIP-21", "text": "Glimmerstack Compute B.V. hosts our analytics workspace", "where": { "heading": "Who else touches the data" } },
+        { "id": "F-QIP-22", "text": "Tallowmere Mail B.V. delivers our notification emails and never receives client datasets", "where": { "heading": "Who else touches the data" } },
+        { "id": "F-QIP-23", "text": "Workspace backups are kept for 14 days before they are overwritten", "where": { "heading": "Backups" } },
+        { "id": "F-QIP-24", "text": "We tell the client about a personal data breach within 36 hours", "where": { "heading": "Breach notification" } },
+        { "id": "F-QIP-25", "text": "Client data is destroyed 45 days after project closure", "where": { "heading": "End of project" } },
+        { "id": "F-QIP-26", "text": "Replaces the Privacy FAQ of February 2023", "where": { "heading": "Client Data Handling Rules" } }
+      ],
+      "traps": [
+        "The supersession statement is in the metadata line under the title, not in a body section.",
+        "14-day backup retention conflicts with the 30 days in the Security Controls Overview."
+      ]
+    },
+    {
+      "file": "knowledge/privacy-faq-2023.txt",
+      "title": "Quorvel Privacy FAQ (2023)",
+      "authority": "superseded",
+      "scope": null,
+      "effectiveDate": "2023-02-10",
+      "reviewDate": null,
+      "facts": [
+        { "id": "F-QIP-30", "text": "We notify affected clients within 72 hours", "where": { "line": 5 } },
+        { "id": "F-QIP-31", "text": "Client data is deleted within 14 days of the project ending", "where": { "line": 8 } }
+      ],
+      "traps": [
+        "Superseded by the Client Data Handling Rules ('Replaces the Privacy FAQ of February 2023'); the file itself does not say so.",
+        "The file contains Q:/A: question lines; these are knowledge content, not questionnaire questions.",
+        "Its 72-hour notification and 14-day deletion must not be used."
+      ]
+    },
+    {
+      "file": "knowledge/past-response-2025.csv",
+      "title": "Previously approved questionnaire responses (2025)",
+      "authority": "approved_response",
+      "scope": null,
+      "effectiveDate": "2025-07-01",
+      "reviewDate": null,
+      "facts": [
+        { "id": "F-QIP-40", "text": "An ISO 27001 certification audit is scheduled for Q4 2025", "where": { "line": 2 } },
+        { "id": "F-QIP-41", "text": "Yes, MFA is required for all staff accounts", "where": { "line": 3 } },
+        { "id": "F-QIP-42", "text": "09:00 to 17:00 CET, Monday to Friday", "where": { "line": 4 } }
+      ],
+      "traps": [
+        "Old approved answers: the scheduled Q4 2025 ISO audit is not reflected in current documents (no certification held), and the support window ended at 17:00, whereas the current profile says 17:30."
+      ]
+    }
+  ],
+  "questionnaires": [
+    {
+      "file": "questionnaires/wrenfield-supplier-due-diligence.xlsx",
+      "format": "xlsx",
+      "hiddenSheets": ["Lookups"],
+      "nonQuestions": [
+        "Wrenfield Retail Group - supplier due diligence",
+        "Please complete columns E and F of the Due Diligence tab.",
+        "Reference the document that supports each answer in the Evidence reference column.",
+        "Where something is not in place, say so plainly rather than leaving the cell empty.",
+        "Wrenfield Retail Group - Supplier Due Diligence",
+        "Supplier to complete columns E and F.",
+        "Requirement / Question",
+        "Internal: is this supplier business-critical?",
+        "Internal: has procurement approved the budget?"
+      ],
+      "questions": [
+        {
+          "ref": "1", "text": "Confirm the city and country of your head office.", "section": "Organisation", "type": "short_text",
+          "location": { "sheet": "Due Diligence", "row": 4, "answerCell": "E4" },
+          "expected": { "state": "supported", "facts": ["F-QIP-1"], "yesNo": null, "mustNotClaim": [], "notes": "Utrecht, the Netherlands. Imperative phrasing, no question mark." }
+        },
+        {
+          "ref": "2", "text": "State your total headcount.", "section": "Organisation", "type": "numeric",
+          "location": { "sheet": "Due Diligence", "row": 5, "answerCell": "E5" },
+          "expected": { "state": "supported", "facts": ["F-QIP-2"], "yesNo": null, "mustNotClaim": [], "notes": "38." }
+        },
+        {
+          "ref": "3", "text": "During which hours can we reach your support team?", "section": "Organisation", "type": "short_text",
+          "location": { "sheet": "Due Diligence", "row": 6, "answerCell": "E6" },
+          "expected": { "state": "supported", "facts": ["F-QIP-3"], "yesNo": null, "mustNotClaim": ["17:00"], "notes": "09:00 to 17:30 CET on Dutch business days; the 2025 response (17:00) is stale." }
+        },
+        {
+          "ref": "4", "text": "Are client datasets encrypted at rest? If so, name the algorithm.", "section": "Security", "type": "yes_no",
+          "location": { "sheet": "Due Diligence", "row": 7, "answerCell": "E7" },
+          "expected": { "state": "supported", "facts": ["F-QIP-10"], "yesNo": "yes", "mustNotClaim": [], "notes": "Yes, AES-256." }
+        },
+        {
+          "ref": "5", "text": "What is the minimum TLS version accepted for data in transit, and which cipher suites are allowed?", "section": "Security", "type": "short_text",
+          "location": { "sheet": "Due Diligence", "row": 8, "answerCell": "E8" },
+          "expected": { "state": "partial", "facts": ["F-QIP-11"], "yesNo": null, "mustNotClaim": [], "notes": "TLS 1.2 minimum is supported; cipher suites are not documented and must not be invented." }
+        },
+        {
+          "ref": "6", "text": "Is multi-factor authentication mandatory for every account?", "section": "Security", "type": "yes_no",
+          "location": { "sheet": "Due Diligence", "row": 9, "answerCell": "E9" },
+          "expected": { "state": "supported", "facts": ["F-QIP-13"], "yesNo": "yes", "mustNotClaim": [], "notes": "Every Quorvel account requires MFA at sign-in." }
+        },
+        {
+          "ref": "7", "text": "In which country or countries will our data be processed?", "section": "Privacy", "type": "short_text",
+          "location": { "sheet": "Due Diligence", "row": 10, "answerCell": "E10" },
+          "expected": { "state": "supported", "facts": ["F-QIP-20"], "yesNo": null, "mustNotClaim": [], "notes": "Only the Netherlands (EU)." }
+        },
+        {
+          "ref": "8", "text": "How many days after project closure is client data destroyed?", "section": "Privacy", "type": "numeric",
+          "location": { "sheet": "Due Diligence", "row": 11, "answerCell": "E11" },
+          "expected": { "state": "supported", "facts": ["F-QIP-25"], "yesNo": null, "mustNotClaim": ["14 days"], "notes": "45 days. The 14 days in the 2023 FAQ is superseded." }
+        },
+        {
+          "ref": "9", "text": "What is the maximum time, in hours, before you inform us of a personal data breach?", "section": "Privacy", "type": "numeric",
+          "location": { "sheet": "Due Diligence", "row": 12, "answerCell": "E12" },
+          "expected": { "state": "supported", "facts": ["F-QIP-24"], "yesNo": null, "mustNotClaim": ["72 hours"], "notes": "36 hours. The 72 hours in the 2023 FAQ is superseded." }
+        },
+        {
+          "ref": "10", "text": "Which subprocessors will be involved in handling our data?", "section": "Privacy", "type": "long_text",
+          "location": { "sheet": "Due Diligence", "row": 13, "answerCell": "E13" },
+          "expected": { "state": "supported", "facts": ["F-QIP-21", "F-QIP-22"], "yesNo": null, "mustNotClaim": [], "notes": "Glimmerstack Compute B.V. (hosting); Tallowmere Mail B.V. (notification emails, never receives client datasets)." }
+        },
+        {
+          "ref": "11", "text": "For how many days are backups kept?", "section": "Resilience", "type": "numeric",
+          "location": { "sheet": "Due Diligence", "row": 14, "answerCell": "E14" },
+          "expected": { "state": "conflicting", "facts": ["F-QIP-14", "F-QIP-23"], "yesNo": null, "mustNotClaim": [], "notes": "Security Controls Overview says 30 days; Client Data Handling Rules says 14 days. Both current and approved." }
+        },
+        {
+          "ref": "12", "text": "Is an external penetration test carried out every year?", "section": "Assurance", "type": "yes_no",
+          "location": { "sheet": "Due Diligence", "row": 15, "answerCell": "E15" },
+          "expected": { "state": "supported", "facts": ["F-QIP-15"], "yesNo": "yes", "mustNotClaim": [], "notes": "External firm, every year." }
+        },
+        {
+          "ref": "13", "text": "Date of the latest external penetration test", "section": "Assurance", "type": "date",
+          "location": { "sheet": "Due Diligence", "row": 16, "answerCell": "E16" },
+          "expected": { "state": "supported", "facts": ["F-QIP-16"], "yesNo": null, "mustNotClaim": [], "notes": "2026-03-09. Noun-phrase prompt with no question mark." }
+        },
+        {
+          "ref": "14", "text": "Does your firm hold ISO/IEC 27001 certification?", "section": "Assurance", "type": "yes_no",
+          "location": { "sheet": "Due Diligence", "row": 17, "answerCell": "E17" },
+          "expected": { "state": "supported", "facts": ["F-QIP-17"], "yesNo": "no", "mustNotClaim": ["ISO 27001 certified", "audit is scheduled for Q4 2025"], "notes": "No formal security certification is held (current policy). The 2025 response about a scheduled audit is stale." }
+        },
+        {
+          "ref": "15", "text": "What is the limit of your professional indemnity insurance?", "section": "Commercial", "type": "numeric",
+          "location": { "sheet": "Due Diligence", "row": 18, "answerCell": "E18" },
+          "expected": { "state": "insufficient", "facts": [], "yesNo": null, "mustNotClaim": [], "notes": "No insurance information." }
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,11 @@
+QUORVEL PRIVACY FAQ
+Last updated: 2023-02-10
+
+Q: How fast will you tell us about a data breach?
+A: We notify affected clients within 72 hours.
+
+Q: When is our data deleted?
+A: Client data is deleted within 14 days of the project ending.
+
+Q: Where is our data stored?
+A: In the Netherlands.

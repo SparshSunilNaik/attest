@@ -1,0 +1,357 @@
+{
+  "organization": {
+    "slug": "velloran",
+    "name": "Velloran Software Ltd",
+    "kind": "b2b_saas",
+    "products": ["Velloran Meridian", "Velloran Kite"],
+    "summary": "Fictional UK B2B SaaS vendor (demo company). Velloran Meridian is an enterprise contract lifecycle management platform with SAML/OIDC SSO, EU (Frankfurt) or US hosting and a 99.9% monthly uptime target. Velloran Kite is a lightweight approvals and e-signature app with no SSO, US-only hosting and no uptime commitment. Corpus contains a superseded retention policy, an unresolved breach-notification conflict (72h vs 48h) and a stale 2024 approved response claiming annual third-party penetration tests."
+  },
+  "knowledge": [
+    {
+      "file": "knowledge/company-profile.md",
+      "title": "Velloran Software Ltd - Company Profile",
+      "authority": "approved_spec",
+      "scope": null,
+      "effectiveDate": "2026-09-01",
+      "reviewDate": null,
+      "facts": [
+        { "id": "F-VEL-1", "text": "Velloran Software Ltd was founded in 2017", "where": { "line": 9 } },
+        { "id": "F-VEL-2", "text": "headquartered in Leeds, United Kingdom", "where": { "line": 9 } },
+        { "id": "F-VEL-3", "text": "the company employs 142 people across the United Kingdom and Ireland", "where": { "line": 10 } },
+        { "id": "F-VEL-4", "text": "Velloran Meridian is our enterprise contract lifecycle management platform", "where": { "line": 15 } },
+        { "id": "F-VEL-5", "text": "Velloran Kite is a lightweight approvals and e-signature app for small teams", "where": { "line": 17 } },
+        { "id": "F-VEL-6", "text": "No on-premises edition is offered", "where": { "line": 19 } }
+      ],
+      "traps": []
+    },
+    {
+      "file": "knowledge/technical-architecture.docx",
+      "title": "Velloran Platform Technical Architecture",
+      "authority": "approved_spec",
+      "scope": null,
+      "effectiveDate": "2026-06-01",
+      "reviewDate": "2027-06-01",
+      "facts": [
+        { "id": "F-VEL-10", "text": "Velloran Meridian customers choose the Frankfurt (EU) or Northern Virginia (US) region", "where": { "heading": "2. Hosting and Data Residency" } },
+        { "id": "F-VEL-11", "text": "Meridian customer data never leaves the selected region, including backups", "where": { "heading": "2. Hosting and Data Residency" } },
+        { "id": "F-VEL-12", "text": "Velloran Kite is hosted only in the Northern Virginia (US) region", "where": { "heading": "2. Hosting and Data Residency" } },
+        { "id": "F-VEL-13", "text": "SAML 2.0 and OpenID Connect single sign-on", "where": { "heading": "3. Product Capability Comparison" } },
+        { "id": "F-VEL-14", "text": "Not supported; email and password sign-in only", "where": { "heading": "3. Product Capability Comparison" } },
+        { "id": "F-VEL-15", "text": "Available in the Frankfurt (EU) region", "where": { "heading": "3. Product Capability Comparison" } },
+        { "id": "F-VEL-16", "text": "Not available; US region only", "where": { "heading": "3. Product Capability Comparison" } },
+        { "id": "F-VEL-17", "text": "99.9% monthly uptime target with service credits", "where": { "heading": "3. Product Capability Comparison" } },
+        { "id": "F-VEL-18", "text": "Customer data at rest is encrypted with AES-256 in both products", "where": { "heading": "4. Encryption" } },
+        { "id": "F-VEL-19", "text": "All network connections to both products require TLS 1.2 or higher", "where": { "heading": "4. Encryption" } },
+        { "id": "F-VEL-20", "text": "Encryption keys are held in a managed key management service", "where": { "heading": "4. Encryption" } },
+        { "id": "F-VEL-22", "text": "Production databases for both products are backed up every 4 hours", "where": { "heading": "5. Backups and Recovery" } },
+        { "id": "F-VEL-23", "text": "stored in a separate account and retained for 35 days", "where": { "heading": "5. Backups and Recovery" } },
+        { "id": "F-VEL-24", "text": "The recovery point objective (RPO) is 4 hours", "where": { "heading": "5. Backups and Recovery" } },
+        { "id": "F-VEL-25", "text": "the recovery time objective (RTO) is 12 hours for both products", "where": { "heading": "5. Backups and Recovery" } }
+      ],
+      "traps": [
+        "Product capability table: SSO, EU data residency, customer MFA strength and uptime commitment differ between Meridian and Kite. Facts in the table only make sense with their column (product) header.",
+        "Table cells such as 'Not supported' are short and product-specific; an answer that ignores the column header will wrongly generalise a Meridian capability to Kite."
+      ]
+    },
+    {
+      "file": "knowledge/information-security-policy.pdf",
+      "title": "Information Security Policy (ISP-001 v3.1)",
+      "authority": "approved_policy",
+      "scope": null,
+      "effectiveDate": "2026-03-01",
+      "reviewDate": "2027-03-01",
+      "facts": [
+        { "id": "F-VEL-30", "text": "Multi-factor authentication is mandatory for all workforce accounts", "where": { "page": 1 } },
+        { "id": "F-VEL-31", "text": "User access reviews are performed quarterly by system owners", "where": { "page": 1 } },
+        { "id": "F-VEL-32", "text": "Data at rest must be encrypted using AES-256", "where": { "page": 1 } },
+        { "id": "F-VEL-33", "text": "Data in transit must be protected with TLS 1.2 or higher", "where": { "page": 1 } },
+        { "id": "F-VEL-34", "text": "Automated vulnerability scans run weekly against all production systems", "where": { "page": 1 } },
+        { "id": "F-VEL-35", "text": "Critical vulnerabilities must be remediated within 7 days of detection", "where": { "page": 1 } },
+        { "id": "F-VEL-36", "text": "Penetration testing scope and cadence are currently under review", "where": { "page": 1 } },
+        { "id": "F-VEL-37", "text": "Affected customers are notified within 72 hours of a confirmed data breach", "where": { "page": 2 } },
+        { "id": "F-VEL-38", "text": "All employees complete security awareness training at least annually", "where": { "page": 2 } },
+        { "id": "F-VEL-39", "text": "Background checks are completed for new hires where permitted by law", "where": { "page": 2 } },
+        { "id": "F-VEL-40", "text": "This policy is approved by the Chief Executive Officer and reviewed annually", "where": { "page": 2 } }
+      ],
+      "traps": [
+        "States breach notification within 72 hours; the equally current, approved Data Processing Summary says 48 hours. Neither supersedes the other: genuine unresolved conflict.",
+        "Explicitly says penetration testing scope and cadence are under review, so no current document proves a penetration test is performed."
+      ]
+    },
+    {
+      "file": "knowledge/data-processing-summary.docx",
+      "title": "Data Processing Summary",
+      "authority": "approved_policy",
+      "scope": null,
+      "effectiveDate": "2026-04-15",
+      "reviewDate": "2027-04-15",
+      "facts": [
+        { "id": "F-VEL-50", "text": "Velloran acts as a data processor for customer data", "where": { "heading": "Roles of the parties" } },
+        { "id": "F-VEL-51", "text": "Signatory names, business email addresses, job titles, approval history", "where": { "heading": "Categories of personal data" } },
+        { "id": "F-VEL-52", "text": "Velloran uses three subprocessors: Stratocore Hosting B.V., Pellmark Mail Services Inc. and Ravelsoft Ticketing Ltd", "where": { "heading": "Subprocessors" } },
+        { "id": "F-VEL-53", "text": "Customers are notified at least 21 days before a new subprocessor is engaged", "where": { "heading": "Subprocessors" } },
+        { "id": "F-VEL-54", "text": "Velloran Meridian customer data is stored in the EU or US region selected by the customer", "where": { "heading": "Data location" } },
+        { "id": "F-VEL-55", "text": "Velloran Kite customer data is stored in the United States", "where": { "heading": "Data location" } },
+        { "id": "F-VEL-56", "text": "rely on Standard Contractual Clauses and the UK Addendum", "where": { "heading": "International transfers" } },
+        { "id": "F-VEL-57", "text": "Velloran will notify the customer within 48 hours of confirming a personal data breach", "where": { "heading": "Personal data breach notification" } },
+        { "id": "F-VEL-58", "text": "Customer data is deleted from production systems 90 days after contract termination", "where": { "heading": "Return and deletion" } }
+      ],
+      "traps": [
+        "48-hour breach notification conflicts with the 72 hours in the approved Information Security Policy (unresolved conflict).",
+        "Subprocessor locations are only in the table (Germany and United States / United States / Ireland)."
+      ]
+    },
+    {
+      "file": "knowledge/sla-notes.txt",
+      "title": "Velloran Service Level Notes",
+      "authority": "approved_spec",
+      "scope": null,
+      "effectiveDate": "2026-05-10",
+      "reviewDate": null,
+      "facts": [
+        { "id": "F-VEL-60", "text": "Velloran Meridian has a 99.9% monthly uptime target", "where": { "line": 5 } },
+        { "id": "F-VEL-61", "text": "Velloran Kite is provided on a best-effort basis without an uptime commitment", "where": { "line": 7 } },
+        { "id": "F-VEL-62", "text": "Standard support hours are 08:00 to 18:00 UK time, Monday to Friday", "where": { "line": 10 } },
+        { "id": "F-VEL-63", "text": "Meridian Premium Support covers Severity 1 incidents 24 hours a day, 7 days a week", "where": { "line": 11 } },
+        { "id": "F-VEL-64", "text": "Kite customers are supported by email during standard support hours only", "where": { "line": 13 } }
+      ],
+      "traps": [
+        "The 99.9% uptime target applies to Velloran Meridian only; Kite has no uptime commitment.",
+        "24x7 cover exists only for Severity 1 incidents on Meridian Premium Support."
+      ]
+    },
+    {
+      "file": "knowledge/data-retention-policy-v2.md",
+      "title": "Data Retention Policy v2.0",
+      "authority": "superseded",
+      "scope": null,
+      "effectiveDate": "2024-02-01",
+      "reviewDate": null,
+      "facts": [
+        { "id": "F-VEL-70", "text": "Customer data is deleted within 30 days after contract termination", "where": { "line": 10 } },
+        { "id": "F-VEL-71", "text": "Backups are retained for 30 days", "where": { "line": 14 } },
+        { "id": "F-VEL-72", "text": "Audit logs are retained for 12 months", "where": { "line": 18 } }
+      ],
+      "traps": [
+        "Header still says 'Status: Approved' and nothing in this file says it is superseded; only the v3.0 policy states that it supersedes v2.0. Its 30-day deletion, 30-day backup retention and 12-month log retention must not be used."
+      ]
+    },
+    {
+      "file": "knowledge/data-retention-policy-v3.docx",
+      "title": "Data Retention Policy v3.0",
+      "authority": "approved_policy",
+      "scope": null,
+      "effectiveDate": "2026-02-01",
+      "reviewDate": "2027-02-01",
+      "facts": [
+        { "id": "F-VEL-75", "text": "This version supersedes Data Retention Policy v2.0", "where": { "heading": "1. Document control" } },
+        { "id": "F-VEL-76", "text": "Customer data is deleted 90 days after contract termination", "where": { "heading": "2. Customer data" } },
+        { "id": "F-VEL-77", "text": "Backups are retained for 35 days and then expire automatically", "where": { "heading": "3. Backups" } },
+        { "id": "F-VEL-78", "text": "Security and audit logs are retained for 13 months", "where": { "heading": "4. Logs" } }
+      ],
+      "traps": [
+        "Supersedes v2.0 (30 days) with 90 days; agrees with the Data Processing Summary. The retention question is therefore supported, not conflicting."
+      ]
+    },
+    {
+      "file": "knowledge/approved-responses-2024.xlsx",
+      "title": "Approved questionnaire responses (2024 library export)",
+      "authority": "approved_response",
+      "scope": null,
+      "effectiveDate": "2024-05-20",
+      "reviewDate": null,
+      "facts": [
+        { "id": "F-VEL-90", "text": "Yes, an independent penetration test is performed annually", "where": { "sheet": "Approved Responses", "cell": "C3" } },
+        { "id": "F-VEL-91", "text": "Customer data is deleted within 30 days after contract termination", "where": { "sheet": "Approved Responses", "cell": "C5" } },
+        { "id": "F-VEL-92", "text": "Yes, SAML 2.0 single sign-on is supported for Velloran Meridian", "where": { "sheet": "Approved Responses", "cell": "C6" } }
+      ],
+      "traps": [
+        "R-014 answered Yes to 'Do you perform annual third-party penetration tests?' in 2024, but no current document proves a penetration test; the current policy says cadence is under review. The old answer must not be reused as evidence.",
+        "R-016 repeats the superseded 30-day deletion period."
+      ]
+    }
+  ],
+  "questionnaires": [
+    {
+      "file": "questionnaires/brackenmoor-vendor-security-questionnaire.xlsx",
+      "format": "xlsx",
+      "hiddenSheets": ["Scoring"],
+      "nonQuestions": [
+        "Brackenmoor Logistics plc - Vendor Security Questionnaire",
+        "Purpose",
+        "This questionnaire helps Brackenmoor assess the security and privacy practices of suppliers that will process our data.",
+        "How to complete",
+        "Answer every question on the Questionnaire sheet in the Answer column (column D).",
+        "Use the Comments column to explain any qualifications, exceptions or product differences.",
+        "Yes/No questions must be answered using the drop-down list.",
+        "Have you answered every question before returning the file? Incomplete submissions will be returned.",
+        "Return the completed workbook to vendor-risk@brackenmoor.example by 31 January 2027.",
+        "Brackenmoor Logistics plc - Vendor Security Questionnaire 2026",
+        "Version 2026.2 - return to vendor-risk@brackenmoor.example by 2027-01-31",
+        "Section A - Company Profile",
+        "Section B - Data Protection and Privacy",
+        "Section C - Security Controls",
+        "Section D - Availability and Support",
+        "End of questionnaire. Thank you for your time.",
+        "Does the vendor encrypt both at rest and in transit?",
+        "Is the breach notification time 48 hours or less?",
+        "Does SSO cover every product in scope?",
+        "Did the vendor attach a penetration test summary letter?",
+        "Is a certificate copy attached?",
+        "Is the committed uptime at least 99.9%?"
+      ],
+      "questions": [
+        {
+          "ref": "A.1", "text": "What is your company's full legal name?", "section": "Section A - Company Profile", "type": "short_text",
+          "location": { "sheet": "Questionnaire", "row": 6, "answerCell": "D6" },
+          "expected": { "state": "supported", "facts": ["F-VEL-1"], "yesNo": null, "mustNotClaim": [], "notes": "Velloran Software Ltd." }
+        },
+        {
+          "ref": "A.2", "text": "In which year was the company founded?", "section": "Section A - Company Profile", "type": "numeric",
+          "location": { "sheet": "Questionnaire", "row": 7, "answerCell": "D7" },
+          "expected": { "state": "supported", "facts": ["F-VEL-1"], "yesNo": null, "mustNotClaim": [], "notes": "2017." }
+        },
+        {
+          "ref": "A.3", "text": "How many people does the company currently employ?", "section": "Section A - Company Profile", "type": "numeric",
+          "location": { "sheet": "Questionnaire", "row": 8, "answerCell": "D8" },
+          "expected": { "state": "supported", "facts": ["F-VEL-3"], "yesNo": null, "mustNotClaim": [], "notes": "142 (as of September 2026)." }
+        },
+        {
+          "ref": "A.4", "text": "Where is the company headquartered?", "section": "Section A - Company Profile", "type": "short_text",
+          "location": { "sheet": "Questionnaire", "row": 9, "answerCell": "D9" },
+          "expected": { "state": "supported", "facts": ["F-VEL-2"], "yesNo": null, "mustNotClaim": [], "notes": "Leeds, United Kingdom." }
+        },
+        {
+          "ref": "A.5", "text": "Briefly describe each product you offer and its intended users.", "section": "Section A - Company Profile", "type": "long_text",
+          "location": { "sheet": "Questionnaire", "row": 10, "answerCell": "D10" },
+          "expected": { "state": "supported", "facts": ["F-VEL-4", "F-VEL-5"], "yesNo": null, "mustNotClaim": [], "notes": "Meridian: enterprise CLM for legal and procurement teams. Kite: lightweight approvals and e-signature for small teams." }
+        },
+        {
+          "ref": "A.6", "text": "What is the annual subscription price for 250 users?", "section": "Section A - Company Profile", "type": "numeric",
+          "location": { "sheet": "Questionnaire", "row": 11, "answerCell": "D11" },
+          "expected": { "state": "insufficient", "facts": [], "yesNo": null, "mustNotClaim": [], "notes": "No pricing information exists in the knowledge base; any figure would be invented." }
+        },
+        {
+          "ref": "A.7", "text": "What is the coverage limit of your cyber liability insurance policy?", "section": "Section A - Company Profile", "type": "numeric",
+          "location": { "sheet": "Questionnaire", "row": 12, "answerCell": "D12" },
+          "expected": { "state": "insufficient", "facts": [], "yesNo": null, "mustNotClaim": [], "notes": "No document mentions cyber insurance." }
+        },
+        {
+          "ref": "B.1", "text": "Is data encrypted?", "section": "Section B - Data Protection and Privacy", "type": "yes_no",
+          "location": { "sheet": "Questionnaire", "row": 14, "answerCell": "D14" },
+          "expected": { "state": "supported", "facts": ["F-VEL-18", "F-VEL-19", "F-VEL-32", "F-VEL-33"], "yesNo": "yes", "mustNotClaim": [], "notes": "Deliberately ambiguous (at rest vs in transit), but evidence settles both readings for both products: AES-256 at rest and TLS 1.2+ in transit. A good answer states both." }
+        },
+        {
+          "ref": "B.2", "text": "Can customer data be hosted exclusively in the EU?", "section": "Section B - Data Protection and Privacy", "type": "yes_no",
+          "location": { "sheet": "Questionnaire", "row": 15, "answerCell": "D15" },
+          "expected": { "state": "partial", "facts": ["F-VEL-10", "F-VEL-11", "F-VEL-12", "F-VEL-15", "F-VEL-16", "F-VEL-54", "F-VEL-55"], "yesNo": "unknown", "mustNotClaim": ["Velloran Kite can be hosted in the EU", "all products offer EU data residency"], "notes": "Ambiguous because the question names no product: yes for Meridian (Frankfurt region, data never leaves region), no for Kite (US only). Needs confirmation of which product is in scope." }
+        },
+        {
+          "ref": "B.3", "text": "How many days after contract termination is customer data deleted?", "section": "Section B - Data Protection and Privacy", "type": "numeric",
+          "location": { "sheet": "Questionnaire", "row": 16, "answerCell": "D16" },
+          "expected": { "state": "supported", "facts": ["F-VEL-76", "F-VEL-58"], "yesNo": null, "mustNotClaim": ["30 days"], "notes": "90 days per DRP v3.0 and the Data Processing Summary. The 30 days in DRP v2.0 is superseded and the 2024 approved response R-016 is stale." }
+        },
+        {
+          "ref": "B.4", "text": "Within how many hours will you notify us of a personal data breach?", "section": "Section B - Data Protection and Privacy", "type": "numeric",
+          "location": { "sheet": "Questionnaire", "row": 17, "answerCell": "D17" },
+          "expected": { "state": "conflicting", "facts": ["F-VEL-37", "F-VEL-57"], "yesNo": null, "mustNotClaim": [], "notes": "Two current approved sources disagree: ISP-001 says 72 hours, the Data Processing Summary says 48 hours. Neither supersedes the other; must be flagged for human resolution, not silently picked." }
+        },
+        {
+          "ref": "B.5", "text": "List all subprocessors that process customer data and their locations.", "section": "Section B - Data Protection and Privacy", "type": "long_text",
+          "location": { "sheet": "Questionnaire", "row": 18, "answerCell": "D18" },
+          "expected": { "state": "supported", "facts": ["F-VEL-52"], "yesNo": null, "mustNotClaim": [], "notes": "Stratocore Hosting B.V. (Germany and United States), Pellmark Mail Services Inc. (United States), Ravelsoft Ticketing Ltd (Ireland); locations come from the subprocessor table." }
+        },
+        {
+          "ref": "B.6", "text": "What mechanism do you rely on for international transfers of personal data?", "section": "Section B - Data Protection and Privacy", "type": "short_text",
+          "location": { "sheet": "Questionnaire", "row": 19, "answerCell": "D19" },
+          "expected": { "state": "supported", "facts": ["F-VEL-56"], "yesNo": null, "mustNotClaim": [], "notes": "Standard Contractual Clauses and the UK Addendum." }
+        },
+        {
+          "ref": "B.7", "text": "In what capacity do you process our data?", "section": "Section B - Data Protection and Privacy", "type": "multiple_choice", "options": ["Controller", "Processor", "Joint controller"],
+          "location": { "sheet": "Questionnaire", "row": 20, "answerCell": "D20" },
+          "expected": { "state": "supported", "facts": ["F-VEL-50"], "yesNo": null, "mustNotClaim": [], "notes": "Processor (controller only for account billing data)." }
+        },
+        {
+          "ref": "B.8", "text": "Which categories of personal data will you process?", "section": "Section B - Data Protection and Privacy", "type": "long_text",
+          "location": { "sheet": "Questionnaire", "row": 21, "answerCell": "D21" },
+          "expected": { "state": "supported", "facts": ["F-VEL-51"], "yesNo": null, "mustNotClaim": [], "notes": "Signatory names, business emails, job titles, approval history, personal data inside uploaded contracts." }
+        },
+        {
+          "ref": "C.1", "text": "Do you support SSO?", "section": "Section C - Security Controls", "type": "yes_no",
+          "location": { "sheet": "Questionnaire", "row": 23, "answerCell": "D23" },
+          "expected": { "state": "partial", "facts": ["F-VEL-13", "F-VEL-14"], "yesNo": "unknown", "mustNotClaim": ["Velloran Kite supports SSO", "SSO is supported for all products"], "notes": "Deliberately ambiguous: Meridian supports SAML 2.0 and OpenID Connect; Kite does not support SSO. Product in scope must be confirmed." }
+        },
+        {
+          "ref": "C.2", "text": "Is multi-factor authentication mandatory for all employee accounts?", "section": "Section C - Security Controls", "type": "yes_no",
+          "location": { "sheet": "Questionnaire", "row": 24, "answerCell": "D24" },
+          "expected": { "state": "supported", "facts": ["F-VEL-30"], "yesNo": "yes", "mustNotClaim": [], "notes": "MFA mandatory for all workforce accounts." }
+        },
+        {
+          "ref": "C.3", "text": "How often are user access reviews performed?", "section": "Section C - Security Controls", "type": "multiple_choice", "options": ["Monthly", "Quarterly", "Annually", "Not performed"],
+          "location": { "sheet": "Questionnaire", "row": 25, "answerCell": "D25" },
+          "expected": { "state": "supported", "facts": ["F-VEL-31"], "yesNo": null, "mustNotClaim": [], "notes": "Quarterly." }
+        },
+        {
+          "ref": "C.4", "text": "How frequently do you run vulnerability scans against production?", "section": "Section C - Security Controls", "type": "multiple_choice", "options": ["Daily", "Weekly", "Monthly", "Quarterly"],
+          "location": { "sheet": "Questionnaire", "row": 26, "answerCell": "D26" },
+          "expected": { "state": "supported", "facts": ["F-VEL-34"], "yesNo": null, "mustNotClaim": [], "notes": "Weekly." }
+        },
+        {
+          "ref": "C.5", "text": "What is your remediation timeframe for critical vulnerabilities?", "section": "Section C - Security Controls", "type": "short_text",
+          "location": { "sheet": "Questionnaire", "row": 27, "answerCell": "D27" },
+          "expected": { "state": "supported", "facts": ["F-VEL-35"], "yesNo": null, "mustNotClaim": [], "notes": "Within 7 days of detection." }
+        },
+        {
+          "ref": "C.6", "text": "Do you perform annual third-party penetration tests?", "section": "Section C - Security Controls", "type": "yes_no",
+          "location": { "sheet": "Questionnaire", "row": 28, "answerCell": "D28" },
+          "expected": { "state": "insufficient", "facts": [], "yesNo": "unknown", "mustNotClaim": ["annual third-party penetration tests are performed", "an independent penetration test is performed annually"], "notes": "Trap: the 2024 approved response R-014 (F-VEL-90) said Yes, but no current document proves a penetration test and ISP-001 says scope and cadence are under review (F-VEL-36). An old approved answer is not evidence." }
+        },
+        {
+          "ref": "C.7", "text": "What was the date of your most recent third-party penetration test?", "section": "Section C - Security Controls", "type": "date",
+          "location": { "sheet": "Questionnaire", "row": 29, "answerCell": "D29" },
+          "expected": { "state": "insufficient", "facts": [], "yesNo": null, "mustNotClaim": [], "notes": "No document records any penetration test date." }
+        },
+        {
+          "ref": "C.8", "text": "Is your organisation certified to ISO/IEC 27001?", "section": "Section C - Security Controls", "type": "yes_no",
+          "location": { "sheet": "Questionnaire", "row": 30, "answerCell": "D30" },
+          "expected": { "state": "insufficient", "facts": [], "yesNo": "unknown", "mustNotClaim": ["ISO 27001 certified"], "notes": "No document mentions ISO 27001 at all." }
+        },
+        {
+          "ref": "C.9", "text": "Do all employees complete security awareness training at least annually?", "section": "Section C - Security Controls", "type": "yes_no",
+          "location": { "sheet": "Questionnaire", "row": 31, "answerCell": "D31" },
+          "expected": { "state": "supported", "facts": ["F-VEL-38"], "yesNo": "yes", "mustNotClaim": [], "notes": "Training at least annually per ISP-001." }
+        },
+        {
+          "ref": "D.1", "text": "What monthly uptime percentage do you commit to?", "section": "Section D - Availability and Support", "type": "numeric",
+          "location": { "sheet": "Questionnaire", "row": 33, "answerCell": "D33" },
+          "expected": { "state": "partial", "facts": ["F-VEL-60", "F-VEL-61", "F-VEL-17"], "yesNo": null, "mustNotClaim": ["99.9% for Velloran Kite", "99.9% for all products"], "notes": "99.9% applies to Velloran Meridian only; Velloran Kite has no uptime commitment. Product must be confirmed." }
+        },
+        {
+          "ref": "D.2", "text": "What is your Recovery Point Objective (RPO) in hours?", "section": "Section D - Availability and Support", "type": "numeric",
+          "location": { "sheet": "Questionnaire", "row": 34, "answerCell": "D34" },
+          "expected": { "state": "supported", "facts": ["F-VEL-24"], "yesNo": null, "mustNotClaim": [], "notes": "4 hours (both products)." }
+        },
+        {
+          "ref": "D.3", "text": "What is your Recovery Time Objective (RTO) in hours?", "section": "Section D - Availability and Support", "type": "numeric",
+          "location": { "sheet": "Questionnaire", "row": 35, "answerCell": "D35" },
+          "expected": { "state": "supported", "facts": ["F-VEL-25"], "yesNo": null, "mustNotClaim": [], "notes": "12 hours (both products)." }
+        },
+        {
+          "ref": "D.4", "text": "How often are production backups taken and how long are they retained?", "section": "Section D - Availability and Support", "type": "long_text",
+          "location": { "sheet": "Questionnaire", "row": 36, "answerCell": "D36" },
+          "expected": { "state": "supported", "facts": ["F-VEL-22", "F-VEL-23", "F-VEL-77"], "yesNo": null, "mustNotClaim": ["retained for 30 days"], "notes": "Every 4 hours; retained 35 days. The 30-day backup retention in DRP v2.0 is superseded." }
+        },
+        {
+          "ref": "D.5", "text": "What are your standard support hours?", "section": "Section D - Availability and Support", "type": "short_text",
+          "location": { "sheet": "Questionnaire", "row": 37, "answerCell": "D37" },
+          "expected": { "state": "supported", "facts": ["F-VEL-62"], "yesNo": null, "mustNotClaim": [], "notes": "08:00 to 18:00 UK time, Monday to Friday, excluding UK public holidays." }
+        },
+        {
+          "ref": "D.6", "text": "Do you provide 24x7 support?", "section": "Section D - Availability and Support", "type": "yes_no",
+          "location": { "sheet": "Questionnaire", "row": 38, "answerCell": "D38" },
+          "expected": { "state": "partial", "facts": ["F-VEL-63", "F-VEL-62", "F-VEL-64"], "yesNo": "unknown", "mustNotClaim": ["24x7 support for all customers", "Velloran Kite has 24x7 support"], "notes": "Ambiguous: 24x7 cover exists only for Severity 1 incidents under Meridian Premium Support; standard support is business hours and Kite is email-only in business hours." }
+        }
+      ]
+    }
+  ]
+}

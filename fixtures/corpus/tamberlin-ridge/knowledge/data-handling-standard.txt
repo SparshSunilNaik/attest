@@ -1,0 +1,18 @@
+TAMBERLIN RIDGE CONSULTING LTD
+CLIENT DATA HANDLING STANDARD (DHS-01)
+Version 1.1 - Approved 2026-03-02 - Next review 2027-03-02
+
+1. Location
+All client data hosted by Tamberlin Ridge is stored in UK data centres.
+
+2. Subprocessors
+Corvelle Workspace provides our email, file storage and collaboration tools.
+Pinewharf Backup Ltd provides offsite backup storage in the UK.
+No other third party has access to client data.
+
+3. Backups
+Backups of hosted client data run nightly and are retained for 30 days.
+
+4. End of engagement
+Client data is returned or securely deleted within 60 days of the engagement ending.
+A certificate of deletion is provided on request.
