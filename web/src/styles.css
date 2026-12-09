@@ -1,0 +1,87 @@
+@import "tailwindcss";
+@import "@fontsource-variable/instrument-sans/wght.css";
+@import "@fontsource-variable/source-serif-4/opsz.css";
+@import "@fontsource-variable/source-serif-4/opsz-italic.css";
+@import "@fontsource/jetbrains-mono/400.css";
+
+/* Attest design tokens — "editorial review desk" on security paper.
+   Four voices: the client's request (serif, sheet), the proposed answer (serif, editable),
+   the company's evidence (serif quote, paper card), and the human decision (cobalt stamp). */
+@theme {
+  --color-paper: #e8ede8;
+  --color-sheet: #fbfcf9;
+  --color-sheet-2: #f3f6f2;
+  --color-ink: #1b2823;
+  --color-ink-2: #4f5d56;
+  --color-ink-3: #5f6c65;
+  --color-rule: #cdd6cf;
+  --color-rule-2: #dfe5e0;
+  --color-stamp: #2846b4;
+  --color-stamp-2: #e3e9f9;
+  --color-hl: #f2e08e;
+  --color-sup: #276841;
+  --color-sup-bg: #dcebe1;
+  --color-part: #84520b;
+  --color-part-bg: #f8ecd2;
+  --color-conf: #b23a3a;
+  --color-conf-bg: #f6dcd9;
+  --color-ins: #5d6280;
+  --color-ins-bg: #e3e4ee;
+  --font-sans: "Instrument Sans Variable", "Instrument Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-serif: "Source Serif 4 Variable", "Source Serif 4", ui-serif, Georgia, serif;
+  --font-mono: "JetBrains Mono", ui-monospace, monospace;
+}
+
+@layer base {
+  html, body, #root { height: 100%; }
+  body {
+    margin: 0;
+    background: var(--color-paper);
+    color: var(--color-ink);
+    font-family: var(--font-sans);
+    font-size: 14px;
+    line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+    font-feature-settings: "ss01", "tnum";
+  }
+  :focus-visible { outline: 2px solid var(--color-stamp); outline-offset: 2px; border-radius: 3px; }
+  button { cursor: pointer; }
+  button:disabled { cursor: not-allowed; opacity: .55; }
+  ::selection { background: var(--color-hl); }
+  @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+}
+
+@layer components {
+  .sheet { background: var(--color-sheet); border: 1px solid var(--color-rule); border-radius: 4px; }
+  .pane { min-height: 0; overflow: auto; overscroll-behavior: contain; }
+  .btn { display: inline-flex; align-items: center; gap: .4rem; padding: .4rem .8rem; border-radius: 3px; border: 1px solid #b7c2ba; background: #fff; font-weight: 500; font-size: 13px; color: var(--color-ink); white-space: nowrap; }
+  .btn:hover:not(:disabled) { background: var(--color-sheet-2); border-color: var(--color-ink-3); }
+  .btn-primary { background: var(--color-stamp); border-color: var(--color-stamp); color: #fff; }
+  .btn-primary:hover:not(:disabled) { background: #1f3a99; border-color: #1f3a99; }
+  .btn-quiet { border-color: transparent; background: transparent; }
+  .btn-danger { color: var(--color-conf); border-color: #e0b4b0; }
+  .field { width: 100%; padding: .4rem .6rem; border: 1px solid var(--color-rule); border-radius: 3px; background: #fff; font: inherit; color: var(--color-ink); }
+  .field:focus { outline: 2px solid var(--color-stamp); outline-offset: 0; border-color: transparent; }
+  .label { font-size: 12px; color: var(--color-ink-2); }
+  .doc { font-family: var(--font-serif); }
+  .loc { font-family: var(--font-mono); font-size: 11px; color: var(--color-ink-2); }
+  .tag { display: inline-flex; align-items: center; gap: .3rem; font-size: 11px; line-height: 1.6; padding: 0 .5rem; border-radius: 999px; white-space: nowrap; }
+  .guilloche { background-image: repeating-radial-gradient(circle at 0 130%, transparent 0 9px, rgb(255 255 255 / 0.045) 9px 10px), repeating-radial-gradient(circle at 100% -30%, transparent 0 13px, rgb(255 255 255 / 0.035) 13px 14px); }
+  .mark-supported { background: linear-gradient(transparent 60%, #cfe8d7 60%); }
+  .mark-weak { background: linear-gradient(transparent 60%, var(--color-hl) 60%); }
+  .mark-unsupported { text-decoration: underline wavy var(--color-conf); text-underline-offset: 3px; text-decoration-thickness: 1px; }
+  .mark-abstention { color: var(--color-ins); font-style: italic; }
+}
+
+/* Workspace shell: full-height desktop workspaces with bounded scrolling regions.
+   Narrow or short viewports fall back to normal page scrolling (accessible fallback). */
+.app-shell { display: grid; grid-template-rows: auto 1fr; grid-template-columns: minmax(0, 1fr); height: 100dvh; }
+.workspace { min-height: 0; }
+@media (max-width: 980px), (max-height: 560px) {
+  .app-shell { height: auto; min-height: 100dvh; }
+  .workspace, .workspace * { min-height: auto !important; }
+  .stack-on-narrow { display: flex !important; flex-direction: column !important; height: auto !important; }
+  .pane { overflow: visible; }
+}
+@keyframes stamp-in { 0% { transform: rotate(-8deg) scale(1.35); opacity: 0; } 60% { transform: rotate(-8deg) scale(.96); opacity: 1; } 100% { transform: rotate(-8deg) scale(1); } }
+.stamp-in { animation: stamp-in .45s cubic-bezier(.2,.8,.2,1) both; }

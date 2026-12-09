@@ -107,6 +107,24 @@ export async function parsePdf(bytes: Uint8Array): Promise<ParsedDoc> {
   }
   await task.destroy();
 
+  // Running headers and footers: short lines repeated at the top or bottom of most pages (digits ignored,
+  // so "Page 1 of 2" and "Page 2 of 2" match). They are dropped so they do not pollute evidence.
+  let furniture = 0;
+  if (perPage.length >= 2) {
+    const key = (l: Line) => l.runs.map((r) => r.text).join(' ').toLowerCase().replace(/\d+/g, '#').trim();
+    const edgeCount = new Map<string, number>();
+    for (const pg of perPage) {
+      const edges = new Set([...pg.lines.slice(0, 2), ...pg.lines.slice(-2)].map(key));
+      for (const k of edges) edgeCount.set(k, (edgeCount.get(k) ?? 0) + 1);
+    }
+    const repeated = new Set([...edgeCount].filter(([k, n]) => n >= Math.max(2, Math.ceil(perPage.length * 0.5)) && k.length <= 120).map(([k]) => k));
+    for (const pg of perPage) {
+      const edgeLines = new Set([...pg.lines.slice(0, 2), ...pg.lines.slice(-2)]);
+      const before = pg.lines.length;
+      pg.lines = pg.lines.filter((l) => !(edgeLines.has(l) && repeated.has(key(l))));
+      furniture += before - pg.lines.length;
+    }
+  }
   const sorted = allSizes.slice().sort((a, c) => a - c);
   const body = sorted[Math.floor(sorted.length / 2)] ?? 10;
 
@@ -175,6 +193,7 @@ export async function parsePdf(bytes: Uint8Array): Promise<ParsedDoc> {
   if (ocrNeeded) {
     warnings.push(`No usable text layer was found (${Math.round(avgCharsPerPage)} characters per page on average). This looks like a scanned or image-only PDF. OCR is not available in this version, so its content was NOT extracted and cannot be used as evidence.`);
   }
+  if (furniture) warnings.push(`${furniture} repeated header/footer line(s) (e.g. page numbers) were left out of the indexed text.`);
   if (twoColumnPages) warnings.push(`${twoColumnPages} page(s) used a multi-column layout; text was re-ordered column by column. Check the source preview for reading-order errors.`);
   return {
     format: 'pdf',

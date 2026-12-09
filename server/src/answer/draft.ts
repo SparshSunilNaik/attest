@@ -33,7 +33,7 @@ export async function draftExtractive(ctx: Ctx, workspaceId: string, questionId:
     const c = assessment.conflicts.find((x) => x.severity === 'conflict')!;
     const order: number[] = [];
     for (const s of c.sides) if (!order.includes(s.passageId)) { order.push(s.passageId); evidence.push({ passageId: s.passageId, role: 'cited' }); }
-    lines.push(`Confirmation needed: our sources disagree. ${c.sides.map((s) => `"${s.documentName}" states ${s.value} [${order.indexOf(s.passageId) + 1}]`).join('; ')}.`);
+    lines.push(`Confirmation needed, because our sources disagree: ${c.sides.map((s) => `"${s.documentName}" states ${s.value} [${order.indexOf(s.passageId) + 1}]`).join(', while ')}.`);
     needs.push(c.summary);
   } else if (assessment.state === 'insufficient' || !ranked.some((c) => c.strength === 'strong')) {
     lines.push(ranked.length

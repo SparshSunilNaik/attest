@@ -63,7 +63,8 @@ export function verifyAnswer(input: { text: string; yesNo: string | null; questi
       claims.push({ index, sentence, citations: markers, label: 'supported', reasons: ['Short yes/no statement; judged with the yes/no value below'], categories: [] });
       return;
     }
-    if (ABSTAIN.test(plain) && !figures(plain).length) {
+    // An abstention may quote the disagreeing figures ("sources disagree: A states 48 hours, B states 72 hours").
+    if (ABSTAIN.test(plain) && (!figures(plain).length || /\b(disagree|conflict)/i.test(plain))) {
       claims.push({ index, sentence, citations: markers, label: 'abstention', reasons: ['States that confirmation is needed'], categories: cats });
       return;
     }

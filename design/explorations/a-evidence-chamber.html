@@ -1,0 +1,27 @@
+<!doctype html><html><head><meta charset="utf-8"><title>A — Evidence chamber</title><style>
+@font-face{font-family:"Instrument Sans";src:url(../../node_modules/@fontsource-variable/instrument-sans/files/instrument-sans-latin-wght-normal.woff2) format("woff2");font-weight:400 700}
+@font-face{font-family:"Source Serif 4";src:url(../../node_modules/@fontsource-variable/source-serif-4/files/source-serif-4-latin-wght-normal.woff2) format("woff2");font-weight:200 900}
+@font-face{font-family:"Source Serif 4";font-style:italic;src:url(../../node_modules/@fontsource-variable/source-serif-4/files/source-serif-4-latin-wght-italic.woff2) format("woff2");font-weight:200 900}
+@font-face{font-family:"JetBrains Mono";src:url(../../node_modules/@fontsource/jetbrains-mono/files/jetbrains-mono-latin-400-normal.woff2) format("woff2")}
+:root{--bg:#141c2b;--room:#1b2537;--lit:#243149;--glass:#2c3b57;--text:#e7ecf5;--muted:#93a0b8;--brass:#d2ad62;--sup:#6fc39a;--part:#e0a64d;--conf:#e2716b}
+*{box-sizing:border-box}body{margin:0;height:100vh;display:grid;grid-template-rows:52px 1fr;background:var(--bg);color:var(--text);font:14px/1.5 "Instrument Sans";overflow:hidden}
+header{display:flex;align-items:center;gap:28px;padding:0 20px;border-bottom:1px solid #2a3650}
+.logo{font-weight:700;letter-spacing:.02em;color:var(--brass)}nav a{color:var(--muted);margin-right:20px}nav a.on{color:var(--text);border-bottom:2px solid var(--brass);padding-bottom:14px}
+main{display:grid;grid-template-columns:250px 1fr 420px;min-height:0}
+.rail{border-right:1px solid #2a3650;padding:14px;overflow:auto}.q{padding:8px 10px;border-radius:6px;color:var(--muted);display:flex;gap:8px}.q.on{background:var(--lit);color:var(--text)}.dot{width:8px;height:8px;border-radius:50%;margin-top:7px;flex:none}
+.case{padding:28px 36px;display:flex;flex-direction:column;gap:18px;min-height:0}
+.ask{font:500 22px/1.35 "Source Serif 4";color:#fff}.meta{color:var(--muted);font-size:12px}
+.answer{background:var(--room);border:1px solid #2f3d5a;border-radius:10px;padding:18px;font-size:15px}
+mark{background:none;color:var(--text);border-bottom:2px solid var(--part)}
+.cite{color:var(--brass);font-weight:600}
+.bar{margin-top:auto;display:flex;gap:10px;align-items:center}.btn{padding:9px 14px;border-radius:7px;border:1px solid #3a4968;color:var(--text);background:transparent}.btn.p{background:var(--brass);color:#1b2537;border:0;font-weight:600}
+.ev{background:radial-gradient(120% 80% at 50% 0%,#2b3a58,#1b2537);padding:18px;display:flex;flex-direction:column;gap:14px;border-left:1px solid #2a3650}
+.spec{background:var(--glass);border-radius:10px;padding:14px;box-shadow:0 0 0 1px #3d4f74,0 12px 30px -12px #000a}.spec p{font:15px/1.5 "Source Serif 4";margin:6px 0}.spec .src{font-size:12px;color:var(--muted)}
+.warn{border-left:3px solid var(--part);padding:8px 12px;background:#2a2a2f;color:#f1d3a3;font-size:13px}
+</style></head><body><header><span class="logo">Attest</span><nav><a>Knowledge</a><a>Intake</a><a class="on">Response Studio</a><a>Delivery</a></nav></header>
+<main><aside class="rail"><div class="q"><span class="dot" style="background:var(--sup)"></span>B.1 Encryption at rest and in transit</div><div class="q"><span class="dot" style="background:var(--conf)"></span>B.4 Breach notification time</div><div class="q on"><span class="dot" style="background:var(--part)"></span>C.1 Single sign-on for all products</div><div class="q"><span class="dot" style="background:#56627a"></span>C.6 Annual penetration tests</div></aside>
+<section class="case"><div class="meta">C.1 · Security Controls · Yes/No</div><div class="ask">“Do you support single sign-on (SSO) for all products in scope?”</div>
+<div class="answer"><b>Partially.</b> <mark>Velloran Meridian supports SAML 2.0 and OpenID Connect single sign-on</mark> <span class="cite">[1]</span>. Velloran Kite does not currently support SSO <span class="cite">[2]</span>.</div>
+<div class="warn">Evidence covers each product separately. Confirm which products the client means before answering Yes or No.</div>
+<div class="bar"><button class="btn">Save revision</button><button class="btn">Request changes</button><button class="btn p">Approve revision 3</button></div></section>
+<aside class="ev"><div class="spec"><div class="src">[1] Technical Architecture · approved specification · § Identity</div><p>Velloran Meridian supports SAML 2.0 and OpenID Connect single sign-on with SCIM provisioning.</p></div><div class="spec"><div class="src">[2] Company Profile · approved specification</div><p>Velloran Kite uses email and password sign-in with optional TOTP; SSO is not available.</p></div></aside></main></body></html>

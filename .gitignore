@@ -26,3 +26,4 @@ eval/results/
 .vite/
 coverage/
 *.tsbuildinfo
+.tour/

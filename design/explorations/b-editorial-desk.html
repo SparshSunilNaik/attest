@@ -1,0 +1,31 @@
+<!doctype html><html><head><meta charset="utf-8"><title>B — Editorial review desk</title><style>
+@font-face{font-family:"Instrument Sans";src:url(../../node_modules/@fontsource-variable/instrument-sans/files/instrument-sans-latin-wght-normal.woff2) format("woff2");font-weight:400 700}
+@font-face{font-family:"Source Serif 4";src:url(../../node_modules/@fontsource-variable/source-serif-4/files/source-serif-4-latin-wght-normal.woff2) format("woff2");font-weight:200 900}
+@font-face{font-family:"Source Serif 4";font-style:italic;src:url(../../node_modules/@fontsource-variable/source-serif-4/files/source-serif-4-latin-wght-italic.woff2) format("woff2");font-weight:200 900}
+@font-face{font-family:"JetBrains Mono";src:url(../../node_modules/@fontsource/jetbrains-mono/files/jetbrains-mono-latin-400-normal.woff2) format("woff2")}
+:root{--paper:#e8ede8;--sheet:#fbfcf9;--ink:#1b2823;--ink2:#56645d;--rule:#cdd6cf;--stamp:#2846b4;--hl:#f2e08e;--sup:#2f7a4c;--part:#a66a10;--conf:#b23a3a;--ins:#666b84}
+*{box-sizing:border-box}body{margin:0;height:100vh;display:grid;grid-template-rows:54px 1fr;background:var(--paper);color:var(--ink);font:14px/1.5 "Instrument Sans";overflow:hidden}
+header{display:flex;align-items:center;gap:30px;padding:0 22px;background:var(--ink);color:#e6ece7;background-image:repeating-radial-gradient(circle at 0 120%,transparent 0 9px,#ffffff0a 9px 10px)}
+.logo{font:600 19px "Source Serif 4";letter-spacing:.01em}nav{display:flex;gap:22px}nav a{color:#a9b7af}nav a.on{color:#fff;box-shadow:inset 0 -2px #fff;padding:16px 0}
+main{display:grid;grid-template-columns:260px 1fr 400px;gap:14px;padding:14px;min-height:0}
+.rail{background:var(--sheet);border:1px solid var(--rule);border-radius:4px;padding:10px;overflow:auto}.rail h4{margin:4px 6px 8px;font:600 12px "Instrument Sans";color:var(--ink2)}
+.q{display:grid;grid-template-columns:38px 1fr 14px;gap:6px;padding:7px 6px;border-radius:3px;font-size:13px}.q .r{font:12px "JetBrains Mono";color:var(--ink2)}.q.on{background:#e3e9f9;box-shadow:inset 3px 0 var(--stamp)}
+.s{width:10px;height:10px;border-radius:50%;margin-top:5px}
+.case{background:var(--sheet);border:1px solid var(--rule);border-radius:4px;box-shadow:0 1px 0 #fff inset,0 18px 40px -30px #1b282355;display:grid;grid-template-rows:auto auto 1fr auto;min-height:0}
+.ask{padding:26px 34px 20px;border-bottom:1px solid var(--rule)}.ask small{color:var(--ink2)}.ask p{font:500 23px/1.35 "Source Serif 4";margin:6px 0 0;max-width:62ch}
+.prop{padding:20px 34px}.prop .lbl{font-size:12px;color:var(--ink2);margin-bottom:8px}
+.text{font:16px/1.6 "Source Serif 4";max-width:66ch}.sup{background:linear-gradient(transparent 62%,#cfe8d7 62%)}.weak{background:linear-gradient(transparent 62%,var(--hl) 62%)}.c{font:600 11px "Instrument Sans";color:var(--stamp);vertical-align:super}
+.checks{margin:14px 34px;padding:12px 14px;border:1px dashed #d9b46a;background:#fbf4e2;border-radius:3px;font-size:13px}
+.decide{display:flex;align-items:center;gap:12px;padding:14px 34px;border-top:1px solid var(--rule);background:#f3f6f2}
+.btn{padding:8px 14px;border-radius:3px;border:1px solid #b7c2ba;background:#fff;font:500 13px "Instrument Sans"}.btn.p{background:var(--stamp);border-color:var(--stamp);color:#fff}
+.seal{margin-left:auto;width:76px;height:76px;border-radius:50%;border:2px dashed #9aa6a0;display:grid;place-items:center;text-align:center;font:600 10px/1.2 "Instrument Sans";color:#8a958f;transform:rotate(-8deg)}
+.ev{display:flex;flex-direction:column;gap:10px;min-height:0;overflow:auto}
+.card{background:var(--sheet);border:1px solid var(--rule);border-radius:4px;padding:14px 16px}.card .src{display:flex;justify-content:space-between;font-size:12px;color:var(--ink2)}.card p{font:15px/1.55 "Source Serif 4";margin:8px 0 6px}.tag{font-size:11px;padding:1px 7px;border-radius:9px;background:#e1ece4;color:var(--sup)}
+.loc{font:11px "JetBrains Mono";color:var(--ink2)}
+</style></head><body><header><span class="logo">Attest</span><nav><a>Knowledge</a><a>Intake</a><a class="on">Response Studio</a><a>Delivery</a></nav></header>
+<main><aside class="rail"><h4>Brackenmoor vendor review — 30 questions</h4><div class="q"><span class="r">B.1</span>Encryption at rest and in transit<span class="s" style="background:var(--sup)"></span></div><div class="q"><span class="r">B.4</span>Breach notification time<span class="s" style="background:var(--conf)"></span></div><div class="q on"><span class="r">C.1</span>Single sign-on for all products<span class="s" style="background:var(--part)"></span></div><div class="q"><span class="r">C.6</span>Annual penetration tests<span class="s" style="border:2px solid var(--ins)"></span></div></aside>
+<section class="case"><div class="ask"><small>The client asks · C.1 · Security Controls · Yes / No</small><p>Do you support single sign-on (SSO) for all products in scope?</p></div>
+<div class="prop"><div class="lbl">Your answer · revision 3 · drafted from evidence, edited by Demo Reviewer</div><div class="text"><b>Partially.</b> <span class="sup">Velloran Meridian supports SAML 2.0 and OpenID Connect single sign-on.</span><span class="c">1</span> <span class="weak">Velloran Kite does not currently support SSO.</span><span class="c">2</span></div></div>
+<div class="checks"><b>Partly supported.</b> The evidence covers each product separately; confirm which products the client means before choosing Yes or No.</div>
+<div class="decide"><button class="btn">Save revision</button><button class="btn">Request changes</button><button class="btn p">Approve revision 3</button><div class="seal">NOT<br>REVIEWED</div></div></section>
+<aside class="ev"><div class="card"><div class="src"><span>[1] Technical Architecture</span><span class="tag">approved spec</span></div><p>Velloran Meridian supports SAML 2.0 and OpenID Connect single sign-on with SCIM provisioning.</p><span class="loc">§ Identity and access · rev 1 · effective 2026-06-01</span></div><div class="card"><div class="src"><span>[2] Company Profile</span><span class="tag">approved spec</span></div><p>Velloran Kite uses email and password sign-in with optional TOTP; SSO is not available.</p><span class="loc">line 14 · effective 2026-09-01</span></div></aside></main></body></html>
