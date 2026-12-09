@@ -13,7 +13,7 @@ describe('migration 2 (question table rebuild)', () => {
     db.run("INSERT INTO projects (id, workspace_id, name, created_at, updated_at) VALUES ('prj_a', 'ws_a', 'P', ?, ?)", t, t);
     db.run("INSERT INTO questions (id, project_id, workspace_id, ord, text, type, created_at, updated_at, review_state) VALUES ('q_a', 'prj_a', 'ws_a', 10, 'Is data encrypted?', 'yes_no', ?, ?, 'draft')", t, t);
     db.run("INSERT INTO answer_revisions (id, question_id, workspace_id, revno, text, text_hash, origin, support_state, created_at) VALUES ('ans_a', 'q_a', 'ws_a', 1, 'Yes.', 'h', 'manual', 'insufficient', ?)", t);
-    expect(migrate(db)).toEqual([2]);
+    expect(migrate(db)).toEqual([2, 3]);
     const q = db.get<{ type: string; review_state: string; explanation_required: number; scope: string }>("SELECT * FROM questions WHERE id = 'q_a'")!;
     expect(q).toMatchObject({ type: 'yes_no', review_state: 'draft', explanation_required: 0, scope: '{}' });
     db.run("INSERT INTO questions (id, project_id, workspace_id, ord, text, type, created_at, updated_at) VALUES ('q_b', 'prj_a', 'ws_a', 20, 'Attach your pentest summary', 'attachment', ?, ?)", t, t);

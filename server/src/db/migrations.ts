@@ -337,6 +337,73 @@ CREATE TABLE claim_links (
 );
 `,
   },
+  {
+    version: 3,
+    name: 'providers: consents, usage ledger, batch drafting and embedding indexes',
+    sql: `
+CREATE TABLE consents (
+  id INTEGER PRIMARY KEY,
+  kind TEXT NOT NULL CHECK (kind IN ('connected_mode','remote_embeddings','paid_inference')),
+  granted INTEGER NOT NULL,
+  text_version TEXT NOT NULL,
+  detail TEXT NOT NULL DEFAULT '{}',
+  at TEXT NOT NULL
+);
+CREATE TABLE provider_usage (
+  id INTEGER PRIMARY KEY,
+  workspace_id TEXT,
+  provider TEXT NOT NULL,
+  model TEXT NOT NULL,
+  purpose TEXT NOT NULL,
+  status TEXT NOT NULL CHECK (status IN ('ok','error','refused')),
+  request_chars INTEGER NOT NULL DEFAULT 0,
+  prompt_tokens INTEGER,
+  completion_tokens INTEGER,
+  cost_usd REAL,
+  cost_estimated INTEGER NOT NULL DEFAULT 1,
+  error_code TEXT,
+  ms INTEGER,
+  at TEXT NOT NULL
+);
+CREATE INDEX provider_usage_at ON provider_usage(at);
+CREATE TABLE batches (
+  id TEXT PRIMARY KEY,
+  workspace_id TEXT NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+  project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+  mode TEXT NOT NULL CHECK (mode IN ('extractive','model')),
+  provider TEXT,
+  model TEXT,
+  status TEXT NOT NULL CHECK (status IN ('queued','running','paused','completed','cancelled','failed')),
+  total INTEGER NOT NULL,
+  estimate TEXT NOT NULL DEFAULT '{}',
+  job_id TEXT,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+CREATE TABLE batch_items (
+  id INTEGER PRIMARY KEY,
+  batch_id TEXT NOT NULL REFERENCES batches(id) ON DELETE CASCADE,
+  question_id TEXT NOT NULL,
+  ord INTEGER NOT NULL,
+  status TEXT NOT NULL CHECK (status IN ('pending','running','done','skipped','failed','cancelled')),
+  base_answer_id TEXT,
+  result_answer_id TEXT,
+  attempts INTEGER NOT NULL DEFAULT 0,
+  error TEXT,
+  updated_at TEXT NOT NULL
+);
+CREATE INDEX batch_items_batch ON batch_items(batch_id, status, ord);
+CREATE TABLE embedding_indexes (
+  workspace_id TEXT PRIMARY KEY REFERENCES workspaces(id) ON DELETE CASCADE,
+  provider TEXT NOT NULL,
+  model TEXT NOT NULL,
+  dims INTEGER,
+  status TEXT NOT NULL CHECK (status IN ('building','ready','stale')),
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+`,
+  },
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS[MIGRATIONS.length - 1]!.version;
