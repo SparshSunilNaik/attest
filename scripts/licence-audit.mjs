@@ -8,7 +8,7 @@ import { join } from 'node:path';
 const prod = JSON.parse(execFileSync('pnpm', ['licenses', 'list', '--prod', '--json'], { encoding: 'utf8', maxBuffer: 64 << 20 }));
 const all = JSON.parse(execFileSync('pnpm', ['licenses', 'list', '--json'], { encoding: 'utf8', maxBuffer: 64 << 20 }));
 // Browser bundle: React runtime and fonts (dev dependencies that end up in dist/).
-const BUNDLED = new Set(['react', 'react-dom', 'scheduler', '@fontsource-variable/instrument-sans', '@fontsource-variable/source-serif-4', '@fontsource/jetbrains-mono']);
+const BUNDLED = new Set(['react', 'react-dom', 'scheduler', '@fontsource-variable/schibsted-grotesk', '@fontsource-variable/source-serif-4', '@fontsource/jetbrains-mono']);
 
 const rows = [];
 const add = (src, scope) => { for (const [license, pkgs] of Object.entries(src)) for (const p of pkgs) if (scope === 'runtime' || BUNDLED.has(p.name)) rows.push({ name: p.name, versions: p.versions ?? [p.version], license, path: (p.paths ?? [p.path])[0], scope }); };
