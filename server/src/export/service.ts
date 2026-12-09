@@ -23,7 +23,7 @@ const YESNO_LABEL: Record<string, string> = { yes: 'Yes', no: 'No', partial: 'Pa
 const STATE_LABEL: Record<string, string> = { unanswered: 'Unanswered', draft: 'Draft', needs_evidence: 'Needs evidence', needs_review: 'Needs review', approved: 'Approved', revision_requested: 'Revision requested' };
 
 export const POLICY_TEXT = {
-  approved_only: 'Approved only: every question keeps its original ID and order, but an answer is written ONLY when its current revision carries an unrevoked approval whose hash matches the text. All other answers are left blank and listed as exclusions.',
+  approved_only: 'Approved only: every question keeps its original ID and order, but an answer is written only when its current revision carries an unrevoked approval whose hash matches the text. All other answers are left blank and listed as exclusions.',
   draft: 'Draft: the current revision of every answered question is included, whatever its review state. Every file is marked DRAFT and must not be submitted as final.',
 };
 

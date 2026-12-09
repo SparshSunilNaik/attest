@@ -53,7 +53,7 @@ function Dossier({ w }: { w: Workspace }) {
             {!w.products.length && !w.tiers.length && <span className="text-[12.5px] text-ink-3">No products or tiers listed</span>}
           </p>
         </div>
-        <button className="btn btn-primary max-w-full whitespace-normal text-left" onClick={primary.go}>{primary.label}</button>
+        <button className="btn max-w-full whitespace-normal border-signal/60 text-left" onClick={primary.go}>{primary.label}</button>
       </header>
       <p className="text-[13px] text-ink-2">
         {w.counts.sources} knowledge source{w.counts.sources === 1 ? '' : 's'} · {w.counts.projects} questionnaire{w.counts.projects === 1 ? '' : 's'} · <b className="font-semibold text-ink">{w.unreviewed}</b> answer{w.unreviewed === 1 ? '' : 's'} waiting for review

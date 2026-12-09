@@ -76,14 +76,14 @@ function groupDocs(docs: Doc[], by: 'authority' | 'product') {
   return [...map.entries()].sort((a, b) => (order.length ? order.indexOf(a[0]) - order.indexOf(b[0]) : a[0] === 'Whole company' ? -1 : a[0].localeCompare(b[0])));
 }
 
-const FORMAT_TONE: Record<string, string> = { pdf: '#b5473a', docx: '#2f5fa8', xlsx: '#2f7a4c', csv: '#4f7a2f', md: '#5b4fa8', txt: '#5b6a70' };
+const FORMAT_TONE: Record<string, string> = {}; // neutral on purpose: red or green badges would read as status
 
 function DocSheet({ ws, d }: { ws: Workspace; d: Doc }) {
   const superseded = d.authority === 'superseded';
   return (
     <button onClick={() => go({ area: 'knowledge', ws: ws.id, doc: d.id })} className={`paper group relative flex h-[232px] w-full flex-col overflow-hidden px-4 pb-3 pt-3.5 text-left transition-transform duration-150 hover:-translate-y-0.5 ${superseded ? 'opacity-70' : ''}`} aria-label={`${d.name}, ${AUTHORITY[d.authority].label}`}>
       <span className="flex items-center justify-between">
-        <span className="rounded-[4px] px-1.5 font-mono text-[10.5px] font-semibold uppercase text-white" style={{ background: FORMAT_TONE[d.format ?? ''] ?? '#5b6a70' }}>{d.format}</span>
+        <span className="rounded-[4px] px-1.5 font-mono text-[10.5px] font-semibold uppercase text-white" style={{ background: FORMAT_TONE[d.format ?? ''] ?? '#26323a' }}>{d.format}</span>
         <span className="tnum font-mono text-[10.5px] text-paper-ink-2">rev {d.revno ?? '—'}</span>
       </span>
       <span className="doc mt-2 line-clamp-2 text-[15.5px] font-semibold leading-snug text-paper-ink">{d.name}</span>
@@ -93,7 +93,7 @@ function DocSheet({ ws, d }: { ws: Workspace; d: Doc }) {
         <span className="mt-2 text-[12.5px] leading-snug text-[#7a5512]"><b className="font-semibold">{d.format === 'pdf' ? 'Scanned PDF: no text layer.' : 'No extractable text.'}</b> Nothing was indexed, so it cannot be used as evidence. Open it to see the original and what to do.</span>
       ) : d.parseStatus === 'failed' ? <span className="mt-2 text-[12.5px] text-[#9b2f21]">Import failed: {d.error}</span> : <span className="mt-2"><span className="inline-flex items-center gap-2 text-[12.5px] text-paper-ink-2"><span className="h-3 w-3 animate-spin rounded-full border-2 border-paper-line border-t-[#3fa6c4]" />Indexing…</span></span>}
       <span className="mt-auto flex flex-wrap items-center gap-1.5 pt-2 text-[11px] text-paper-ink-2">
-        <AuthorityTag authority={d.authority} expired={d.expired} onPaper />
+        {d.parseStatus === 'failed' ? <span className="tag bg-[#f8dcd7] font-semibold text-[#7a2418]">▲ Not usable as evidence</span> : <AuthorityTag authority={d.authority} expired={d.expired} onPaper />}
         {d.scope && <span className="tag bg-paper-2 text-paper-ink">{d.scope}</span>}
         <span>{d.effectiveDate ? `eff. ${fmtDate(d.effectiveDate)}` : 'no date'}</span>
         {d.warnings.length > 0 && <span className="text-[#7a5512]">· {d.warnings.length} note{d.warnings.length > 1 ? 's' : ''}</span>}

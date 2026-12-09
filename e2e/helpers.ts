@@ -55,6 +55,23 @@ export async function noPageScroll(page: Page, label: string) {
   expect(clipped, `${label}: clipped containers`).toEqual([]);
 }
 
+/** Header controls never overlap or get cut off (the tablet header regression from the design review). */
+export async function headerIntact(page: Page, label: string) {
+  const boxes = await page.evaluate(() => {
+    const h = document.querySelector('header')!;
+    const items = [...h.querySelectorAll<HTMLElement>('nav button, select, header > div > button')].filter((e) => e.offsetParent !== null);
+    const nav = h.querySelector('nav')!;
+    return { items: items.map((e) => { const r = e.getBoundingClientRect(); return { t: (e.textContent || e.tagName).trim().slice(0, 30), x: r.x, y: r.y, w: r.width, h: r.height, inNav: nav.contains(e) }; }), navScroll: nav.scrollWidth - nav.clientWidth };
+  });
+  expect(boxes.navScroll, `${label}: primary navigation must fit without scrolling`).toBeLessThanOrEqual(1);
+  const it = boxes.items;
+  for (let i = 0; i < it.length; i++) for (let j = i + 1; j < it.length; j++) {
+    const a = it[i]!, b = it[j]!;
+    const overlap = a.x < b.x + b.w - 1 && b.x < a.x + a.w - 1 && a.y < b.y + b.h - 1 && b.y < a.y + a.h - 1;
+    expect(overlap, `${label}: header items "${a.t}" and "${b.t}" overlap`).toBe(false);
+  }
+}
+
 /** Every primary control is inside the viewport (reachable without page scrolling). */
 export async function controlsReachable(page: Page, label: string, names: (string | RegExp)[]) {
   for (const n of names) {

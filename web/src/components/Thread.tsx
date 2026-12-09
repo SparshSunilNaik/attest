@@ -2,8 +2,9 @@ import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 're
 
 /**
  * The signature claim-to-evidence thread. It connects the selected claim in the answer to the highlighted
- * passage on the paper bench. It is drawn ONLY for a real evidence link; an unsupported claim gets a dashed
- * stub that ends in "no source". Purely visual (aria-hidden): the claim inspector states the same link in text.
+ * passage on the paper bench. It is drawn ONLY for a real evidence link (an unsupported statement is marked
+ * "no source" inline in the answer instead). Purely visual (aria-hidden): the claim inspector states the same link
+ * in text.
  */
 export function Thread({ container, from, to, tone, unsupported, version }: {
   container: RefObject<HTMLElement | null>;
@@ -33,7 +34,10 @@ export function Thread({ container, from, to, tone, unsupported, version }: {
         // Run in the leading just below the line, so the lead never strikes through the following words.
         const y1 = last.bottom - r.top + 3;
         if (unsupported || !to) {
-          setGeom({ d: `M${x1} ${y1} h 56`, len: 56, x1, y1, x2: x1 + 56, y2: y1, offscreen: false });
+          const paneRight = (a.closest('.pane')?.getBoundingClientRect().right ?? r.right) - r.left - 8;
+          const room = paneRight - x1 - 66; // 66 px for the end circle and the "no source" label
+          if (room >= 24) { const len = Math.min(56, room); setGeom({ d: `M${x1} ${y1} h ${len}`, len, x1, y1, x2: x1 + len, y2: y1, offscreen: false }); }
+          else { const x = Math.max(12, Math.min(x1, paneRight - 70)); setGeom({ d: `M${x} ${y1} v 16`, len: 16, x1: x, y1, x2: x, y2: y1 + 16, offscreen: false }); }
           return;
         }
         const b = root.querySelector<HTMLElement>(to);

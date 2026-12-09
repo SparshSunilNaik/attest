@@ -49,7 +49,7 @@ export function Studio({ ws, projects, projectId, questionId }: { ws: Workspace;
   const rail = <QuestionRail ws={ws} project={project} projects={projects} questions={questions} list={list} current={current} filter={filter} setFilter={setFilter} open={open} />;
   return (
     <div className={`stack-on-narrow grid h-full grid-rows-[minmax(0,1fr)] gap-3 p-3 ${desk ? 'grid-cols-[248px_minmax(0,1fr)]' : 'grid-cols-[minmax(0,1fr)]'}`}>
-      {desk || !tablet ? rail : <Sheet open={railOpen} onClose={() => setRailOpen(false)} side="left" title="Questions">{rail}</Sheet>}
+      {desk ? rail : tablet ? <Sheet open={railOpen} onClose={() => setRailOpen(false)} side="left" title="Questions">{rail}</Sheet> : <div className="order-last">{rail}</div>}
       {current ? <CaseDesk key={current.id} ws={ws} project={project} q={current} index={(questions ?? []).indexOf(current)} total={questions?.length ?? 0} onStep={step} desk={desk} onOpenRail={!desk && tablet ? () => setRailOpen(true) : undefined} />
         : <section className="desk-panel"><Empty title={questions?.length ? 'Nothing matches this filter' : 'No questions in this questionnaire'}>{questions?.length ? 'Choose another filter.' : 'Import a questionnaire in Intake, or add questions by hand.'}</Empty></section>}
     </div>
@@ -190,6 +190,7 @@ function BatchDialog({ ws, project, open, onClose }: { ws: Workspace; project: P
         {!plan && !err && <Spinner label="Planning…" />}
         {plan && (
           <>
+            {plan.questions === 0 && <p className="mb-2 text-review">Nothing to draft with this selection{filter === 'unanswered' ? ': every question already has an answer. Choose “Everything not approved” to add new drafts on top of existing ones.' : ': every question is approved.'}</p>}
             <p className="text-ink"><b className="tnum">{plan.questions}</b> question{plan.questions === 1 ? '' : 's'} will be drafted{plan.mode === 'model' ? ` with ${plan.provider === 'openrouter' ? `OpenRouter (${plan.model})` : plan.provider === 'ollama' ? 'the local model' : 'no provider'}` : ' from evidence'}. Each draft is checked against its evidence and waits for your review.</p>
             {remote && (
               <div className="mt-2 rounded-[12px] border border-review/45 bg-review-bg p-3 text-review">
@@ -287,7 +288,7 @@ function CaseDesk({ ws, project, q, index, total, onStep, desk, onOpenRail }: { 
   const blockers = cur?.verification.warnings.filter((w) => w.severity === 'blocker') ?? [];
   const reviewState = v?.question.reviewState ?? q.reviewState;
   const targetOrd = claim ? claimTarget(claim) : null;
-  const threadOn = desk && !!claim && bench === 'claim' && !source && !editing && claim.label !== 'abstention';
+  const threadOn = desk && !!claim && bench === 'claim' && !source && !editing && (claim.label === 'supported' || claim.label === 'weak') && targetOrd != null;
   const supportedCount = claims.filter((c) => c.label === 'supported').length;
 
   const benchEl = (
@@ -357,7 +358,7 @@ function CaseDesk({ ws, project, q, index, total, onStep, desk, onOpenRail }: { 
               {q.type === 'yes_no' && <p className="mt-2"><span className="chip border-ink-3 text-[13px] font-semibold text-ink">{cur.yesNo ? YESNO[cur.yesNo] : 'No yes/no selected'}</span></p>}
               <ClaimText rev={cur} selected={sel} onSelect={selectClaim} />
               <p className="mt-3 text-[12.5px] text-ink-2">
-                {claims.length ? <><b className="font-semibold text-ink">{supportedCount} of {claims.length}</b> statement{claims.length === 1 ? '' : 's'} supported by cited evidence. Select a statement to see its proof. <KBD>[</KBD> <KBD>]</KBD></> : 'This answer has no checkable statements.'}
+                {claims.length ? <><b className="font-semibold text-ink">{supportedCount} of {claims.length}</b> statement{claims.length === 1 ? '' : 's'} supported by cited evidence. Select a statement to see its proof. <span className="whitespace-nowrap"><KBD>[</KBD> <KBD>]</KBD></span></> : 'This answer has no checkable statements.'}
               </p>
               <Warnings rev={cur} />
               <div className="mt-4 flex flex-wrap gap-2">
@@ -447,11 +448,13 @@ function ClaimText({ rev, selected, onSelect }: { rev: Revision; selected: numbe
             aria-label={`Statement ${c.index + 1}: ${CLAIM_LABEL[c.label]}. ${c.sentence}`}
             className={`claim ${CLAIM_CLASS[c.label]}`} onClick={() => onSelect(c.index)}
             onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onSelect(c.index); } }}>
-            {c.sentence.split(/(\[\d{1,2}\])/).map((piece, i) => {
+            {c.sentence.replace(/ (\[\d{1,2}\])/g, '\u00a0$1').split(/(\[\d{1,2}\])/).map((piece, i) => {
               const m = /^\[(\d{1,2})\]$/.exec(piece);
               return m ? <sup key={i} className="mx-px font-sans text-[10.5px] font-semibold text-signal">{m[1]}</sup> : <Fragment key={i}>{piece}</Fragment>;
             })}
-          </span>{' '}
+          </span>
+          {/* An unsupported statement has no thread to draw: the gap is marked in the text itself. */}
+          {selected === c.index && (c.label === 'unsupported' || c.label === 'invalid_citation') && <span className="ml-1 inline-block rounded-[4px] border border-dashed border-bad px-1.5 align-middle font-sans text-[11px] leading-[1.5] text-bad" data-testid="no-source">no source</span>}{' '}
         </Fragment>
       ))}
     </div>
@@ -468,7 +471,7 @@ function Warnings({ rev }: { rev: Revision }) {
         {warnings.map((w, i) => (
           <li key={i} className="flex gap-2">
             <span className="mt-[4px] shrink-0"><StateGlyph state={w.severity === 'blocker' ? 'conflicting' : w.severity === 'caution' ? 'partial' : 'draft'} /></span>
-            <span><b className="font-semibold">{w.severity === 'blocker' ? 'Blocks approval: ' : w.severity === 'caution' ? 'Check: ' : ''}</b>{w.message}</span>
+            <span><b className="font-semibold">{w.severity === 'blocker' ? 'Must be confirmed to approve: ' : w.severity === 'caution' ? 'Check: ' : ''}</b>{w.message}</span>
           </li>
         ))}
       </ul>
@@ -775,13 +778,17 @@ function ApproveDialog({ open, onClose, ws, q, rev, blockers, reviewer }: { open
   useEffect(() => { if (open) { setAck([]); setNote(''); setErr(null); } }, [open]);
   if (!rev) return null;
   const codes = [...new Set(blockers.map((b) => b.code))];
-  const ready = codes.every((c) => ack.includes(c)) && !!reviewer;
   const claims = rev.verification.claims;
-  const unsupported = claims.filter((c) => c.label === 'unsupported' || c.label === 'invalid_citation').length;
+  const unsupportedClaims = claims.filter((c) => c.label === 'unsupported' || c.label === 'invalid_citation');
+  const unsupported = unsupportedClaims.length;
+  // Each unsupported statement is confirmed on its own, in addition to the server-enforced blockers.
+  const claimKeys = unsupportedClaims.map((c) => `claim:${c.index}`);
+  const ready = codes.every((c) => ack.includes(c)) && claimKeys.every((k) => ack.includes(k)) && !!reviewer;
   return (
     <Dialog open={open} onClose={onClose} title={`Approve revision ${rev.revno}`}
       footer={<><button className="btn btn-primary" disabled={!ready || busy === 'approve'} aria-busy={busy === 'approve'} onClick={() => void run('approve', async () => {
-        try { await api.post(`/workspaces/${ws.id}/questions/${q.id}/decision`, { revisionId: rev.id, textHash: rev.textHash, decision: 'approved', note, acknowledge: ack }); onClose(); }
+        const confirmed = unsupportedClaims.filter((c) => ack.includes(`claim:${c.index}`)).map((c) => `Confirmed without a source: "${c.sentence.slice(0, 160)}"`);
+        try { await api.post(`/workspaces/${ws.id}/questions/${q.id}/decision`, { revisionId: rev.id, textHash: rev.textHash, decision: 'approved', note: [note, ...confirmed].filter(Boolean).join('\n').slice(0, 2000), acknowledge: ack.filter((a) => !a.startsWith('claim:')) }); onClose(); }
         catch (e) { setErr(e); if (!(e instanceof ApiError)) throw e; }
       }, `Revision ${rev.revno} approved.`)}>Approve revision {rev.revno}</button><button className="btn btn-quiet" onClick={onClose}>Cancel</button></>}>
       <blockquote className="paper doc px-4 py-3 text-[14.5px] leading-relaxed text-paper-ink">{q.type === 'yes_no' && rev.yesNo && !rev.text.toLowerCase().startsWith(YESNO[rev.yesNo].toLowerCase()) ? <b>{YESNO[rev.yesNo]}. </b> : null}{rev.text}</blockquote>
@@ -806,8 +813,19 @@ function ApproveDialog({ open, onClose, ws, q, rev, blockers, reviewer }: { open
       </div>
       <p className="mt-3 text-[13px] text-ink-2">{claims.length ? `${claims.length - unsupported} of ${claims.length} statements have supporting evidence.` : 'No checkable statements.'} If a cited source changes, this approval is revoked automatically.</p>
       {!reviewer && <p className="mt-2 text-[13px] text-bad">Set a reviewer name for this workspace in Settings first. It is recorded on the approval.</p>}
+      {unsupportedClaims.length > 0 && (
+        <fieldset className="mt-3 rounded-[12px] border border-bad/45 p-3 text-[13px]">
+          <legend className="px-1 font-semibold text-bad">Statements without supporting evidence</legend>
+          {unsupportedClaims.map((c) => (
+            <label key={c.index} className="mt-1.5 flex gap-2">
+              <input type="checkbox" checked={ack.includes(`claim:${c.index}`)} onChange={(e) => setAck(e.target.checked ? [...ack, `claim:${c.index}`] : ack.filter((x) => x !== `claim:${c.index}`))} />
+              <span><span className="doc text-ink">“{c.sentence}”</span> <b>I confirm this is true from my own knowledge, without a cited source.</b></span>
+            </label>
+          ))}
+        </fieldset>
+      )}
       {codes.length > 0 && (
-        <fieldset className="mt-3 rounded-[12px] border border-bad/45 bg-bad-bg p-3 text-[13px]">
+        <fieldset className="mt-3 rounded-[12px] border border-bad/45 p-3 text-[13px]">
           <legend className="px-1 font-semibold text-bad">Unresolved checks: confirm each one</legend>
           {codes.map((c) => (
             <label key={c} className="mt-1.5 flex gap-2">

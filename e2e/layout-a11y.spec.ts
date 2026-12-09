@@ -1,11 +1,11 @@
 import { expect, test, type Page } from '@playwright/test';
-import { axe, controlsReachable, importSampleQuestionnaire, nav, noPageScroll, openSample, openStudio } from './helpers.ts';
+import { axe, controlsReachable, headerIntact, importSampleQuestionnaire, nav, noPageScroll, openSample, openStudio } from './helpers.ts';
 
 // Every desktop and tablet size from the brief: the document never scrolls; panes do.
 const DESK = [[1920, 1080], [1440, 900], [1366, 768], [1280, 760], [1280, 720], [1024, 768], [768, 1024]] as const;
 
 async function visitAll(page: Page, label: string, withAxe: boolean) {
-  const check = async (where: string) => { await noPageScroll(page, `${label} ${where}`); if (withAxe) await axe(page, `${label} ${where}`); };
+  const check = async (where: string) => { await noPageScroll(page, `${label} ${where}`); await headerIntact(page, `${label} ${where}`); if (withAxe) await axe(page, `${label} ${where}`); };
   await nav(page, 'Knowledge');
   await expect(page.getByRole('heading', { name: /Knowledge vault/ })).toBeVisible();
   await check('Knowledge');

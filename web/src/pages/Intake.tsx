@@ -15,7 +15,7 @@ const CHECKS: { id: Check; label: string; test: (q: Question) => boolean }[] = [
   { id: 'type', label: 'Type unclear', test: (q) => q.extraction.typeConfidence === 'ambiguous' },
   { id: 'edited', label: 'Corrected', test: (q) => q.origin !== 'extracted' || (!!q.originalText && q.originalText !== q.text) },
 ];
-const TYPE_TONE: Record<QType, string> = { yes_no: '#8fd3e8', short_text: '#9fb7c0', long_text: '#6f8e9a', multiple_choice: '#c7a6e8', numeric: '#e8bb5f', date: '#5cc79f', attachment: '#f0a07a' };
+const TYPE_TONE: Record<QType, string> = { yes_no: '#7fa3b0', short_text: '#b3c2c7', long_text: '#5d7882', multiple_choice: '#a397c9', numeric: '#b6a790', date: '#8db0a6', attachment: '#b9959a' };
 
 export function Intake({ ws, projects, projectId }: { ws: Workspace; projects: Project[] | null; projectId: string | null }) {
   const project = projects?.find((p) => p.id === projectId) ?? null;
@@ -133,6 +133,7 @@ function ProjectQuestions({ ws, project }: { ws: Workspace; project: Project }) 
   const [check, setCheck] = useState<Check>('all');
   const [checked, setChecked] = useState<Set<string>>(new Set());
   const [addOpen, setAddOpen] = useState<{ text: string } | null>(null);
+  const [asideOpen, setAsideOpen] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
   const all = questions ?? [];
   const list = useMemo(() => all.filter(CHECKS.find((c) => c.id === check)!.test), [all, check]);
@@ -192,6 +193,7 @@ function ProjectQuestions({ ws, project }: { ws: Workspace; project: Project }) 
           {CHECKS.map((c) => { const n = all.filter(c.test).length; return <button key={c.id} aria-pressed={check === c.id} onClick={() => { setCheck(c.id); setPage(0); }} className={`tag border ${check === c.id ? 'border-signal bg-desk-4 text-ink' : 'border-line-2 text-ink-3'}`}>{c.label} <span className="tnum">{n}</span></button>; })}
           <span className="flex-1" />
           {checked.size >= 2 && <button className="btn btn-sm" onClick={() => void run('merge', async () => { await api.post(`/workspaces/${ws.id}/projects/${project.id}/questions/merge`, { questionIds: [...checked] }); setChecked(new Set()); }, 'Questions merged.')}>Merge {checked.size} selected</button>}
+          {project.questionnaire && !wide && <button className="btn btn-quiet btn-sm" onClick={() => setAsideOpen(true)}>Left out ({ex.skipped?.length ?? 0})</button>}
           {project.questionnaire && <button className="btn btn-quiet btn-sm" onClick={() => setAddOpen({ text: '' })}>Add a missed question</button>}
         </div>
         <ErrorNote error={error} />
@@ -235,7 +237,7 @@ function ProjectQuestions({ ws, project }: { ws: Workspace; project: Project }) 
         <div className="border-t border-line px-4 py-1.5"><Pager page={page} pages={Math.ceil(list.length / PER)} onPage={setPage} label="Question pages" /></div>
       </section>
       {wide ? <aside className="desk-panel flex min-h-0 flex-col" aria-label="Question inspector">{inspector}</aside>
-        : <Sheet open={!!current} onClose={() => setSel(null)} title={current ? `Question ${current.ref ?? ''}` : 'Question'}>{current ? inspector : null}</Sheet>}
+        : <Sheet open={!!current || asideOpen} onClose={() => { setSel(null); setAsideOpen(false); }} title={current ? `Question ${current.ref ?? ''}` : 'Check what was left out'}>{inspector}</Sheet>}
       <AddDialog ws={ws} project={project} initial={addOpen} afterId={current?.id ?? null} onClose={() => setAddOpen(null)} />
     </div>
   );

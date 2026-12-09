@@ -21,7 +21,7 @@ test('Connected mode needs consent; every request is previewed; the model draft 
   await expect(page.getByText(/this session only \(forgotten when Attest stops\)/)).toBeVisible();
   await expect(page.locator('body')).not.toContainText('FAKE-e2e-key-not-real');
   await page.locator('#or-model').fill('acme/fictional-free:free');
-  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await page.locator('#or-model').press('Enter');
 
   // Connected mode is gated by an explicit, versioned disclosure.
   await page.getByLabel(/^Connected/).click();

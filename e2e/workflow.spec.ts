@@ -47,10 +47,11 @@ test('owner acceptance: knowledge → intake → evidence → draft → claim th
   const original = await page.locator('#answer-text').inputValue();
   await page.locator('#answer-text').fill(`${original} We are ISO 27001 certified.`);
   await page.getByRole('button', { name: 'Save revision' }).click();
-  await expect(page.getByLabel('Checks', { exact: true })).toContainText('Blocks approval');
+  await expect(page.getByLabel('Checks', { exact: true })).toContainText('Must be confirmed to approve');
   await page.locator('[id^="claim-"]').last().click();
   await expect(bench).toContainText('Not supported by the evidence');
-  await expect(page.locator('svg[aria-hidden="true"] text', { hasText: 'no source' })).toBeVisible();
+  await expect(page.getByTestId('no-source')).toBeVisible();
+  await expect(page.locator('svg[aria-hidden="true"] path.thread-draw')).toHaveCount(0); // no thread without a source
   await page.getByRole('button', { name: 'Edit answer' }).click();
   await page.locator('#answer-text').fill(original);
   await page.keyboard.press(process.platform === 'darwin' ? 'Meta+s' : 'Control+s');

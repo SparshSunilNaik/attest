@@ -18,7 +18,7 @@ export function StateGlyph({ state, size = 10 }: { state: SupportState | ReviewS
     case 'conflicting': case 'needs_evidence': case 'revision_requested': case 'unsupported': return <svg {...common}><path d="M5 .6 9.6 9H.4z" fill={c} /></svg>;
     case 'insufficient': return <svg {...common}><rect x="1" y="1" width="8" height="8" fill="none" stroke={c} strokeWidth="1.6" /></svg>;
     case 'approved': return <svg {...common}><circle cx="5" cy="5" r="4.6" fill={c} /><path d="M2.8 5.2 4.4 6.7 7.3 3.6" stroke="var(--color-signal-ink)" strokeWidth="1.4" fill="none" /></svg>;
-    case 'draft': return <svg {...common}><circle cx="5" cy="5" r="4" fill="none" stroke={c} strokeWidth="1.4" strokeDasharray="2 1.4" /></svg>;
+    case 'draft': return <svg {...common}><circle cx="5" cy="5" r="4" fill="none" stroke={c} strokeWidth="1.4" /><circle cx="5" cy="5" r="1.6" fill={c} /></svg>;
     default: return <svg {...common}><circle cx="5" cy="5" r="3.6" fill="none" stroke={c} strokeWidth="1.3" /></svg>;
   }
 }
