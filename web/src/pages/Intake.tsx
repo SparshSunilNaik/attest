@@ -158,7 +158,7 @@ function ProjectQuestions({ ws, project }: { ws: Workspace; project: Project }) 
               <h2 className="doc text-[22px] leading-tight text-ink">{project.name}</h2>
               <p className="mt-0.5 text-[12.5px] text-ink-3">{project.client || 'No client'} · {[project.productScope, project.tierScope, project.regionScope].filter(Boolean).join(', ') || 'Whole company'}{project.questionnaire ? ` · ${project.questionnaire.originalName} (revision ${project.questionnaire.revno})` : ''}</p>
             </div>
-            <div className="flex shrink-0 flex-wrap gap-2">
+            <div className="flex flex-wrap gap-2">
               {ws.isSample && !project.questionnaire && <button className="btn btn-sm" disabled={busy === 'sample'} onClick={() => void run('sample', () => api.post(`/workspaces/${ws.id}/projects/${project.id}/questionnaire/sample`), 'Sample questionnaire imported.')}>Use the sample questionnaire</button>}
               <button className={`btn btn-sm ${project.questionnaire ? '' : 'btn-primary'}`} onClick={() => fileRef.current?.click()} disabled={busy === 'upload'}>{project.questionnaire ? 'Replace file…' : 'Import questionnaire'}</button>
               {all.length > 0 && <button className="btn btn-primary btn-sm" onClick={() => go({ area: 'studio', ws: ws.id, project: project.id, question: all[0]!.id })}>Answer in Response Studio</button>}

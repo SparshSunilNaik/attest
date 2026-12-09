@@ -42,7 +42,7 @@ export function Knowledge({ ws, docId }: { ws: Workspace; docId: string | null }
           <button className="btn btn-sm">Search</button>
         </form>
         {!docId && (
-          <div className="ml-auto flex items-center gap-2">
+          <div className="ml-auto flex flex-wrap items-center gap-2">
             <div className="flex rounded-[9px] border border-line-2 p-0.5" role="group" aria-label="View">
               {(['shelf', 'list'] as const).map((v) => <button key={v} className={`rounded-[7px] px-2.5 py-1 text-[12.5px] ${view === v ? 'bg-desk-4 text-ink' : 'text-ink-3'}`} aria-pressed={view === v} onClick={() => setView(v)}>{v === 'shelf' ? 'Shelf' : 'List'}</button>)}
             </div>

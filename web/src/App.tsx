@@ -24,10 +24,10 @@ function PrivacyPill({ wsId }: { wsId: string | null }) {
   const connected = data?.mode === 'connected';
   const label = !data ? 'Checking…' : connected ? `Connected · ${data.openrouter.model ?? 'no model'}` : data.provider === 'ollama' ? 'Private · local model' : 'Private mode';
   return (
-    <button className="flex items-center gap-2 rounded-full border px-3 py-1 text-[12.5px] transition-colors hover:bg-desk-3" style={{ borderColor: connected ? 'var(--color-review)' : 'var(--color-line-2)', color: connected ? 'var(--color-review)' : 'var(--color-ink-2)' }}
+    <button aria-label={`${label}. Open AI and privacy settings`} className="flex items-center gap-2 rounded-full border px-3 py-1 text-[12.5px] transition-colors hover:bg-desk-3" style={{ borderColor: connected ? 'var(--color-review)' : 'var(--color-line-2)', color: connected ? 'var(--color-review)' : 'var(--color-ink-2)' }}
       onClick={() => go({ area: 'settings', ws: wsId })} title={connected ? 'Connected mode: selected questions and evidence can be sent to OpenRouter when you choose to.' : 'Private mode: no document content leaves this computer.'}>
       <span className="h-2 w-2 rounded-full" style={{ background: connected ? 'var(--color-review)' : 'var(--color-ok)' }} aria-hidden="true" />
-      {label}
+      <span className={connected ? '' : 'hidden xl:inline'}>{label}</span><span className={connected ? 'sr-only' : 'xl:hidden'}>{connected ? '' : 'Private'}</span>
     </button>
   );
 }
@@ -51,25 +51,25 @@ export function App() {
     <ToastHost>
       <a href="#main" className="sr-only focus:not-sr-only focus:absolute focus:left-2 focus:top-2 focus:z-50 focus:rounded-[8px] focus:bg-desk-3 focus:p-2">Skip to workspace</a>
       <div className="app-shell desk-bg">
-        <header className="flex flex-wrap items-center gap-x-5 gap-y-1 border-b border-line bg-[#0c161a]/90 px-4" style={{ minHeight: 52 }}>
+        <header className="flex flex-wrap items-center gap-x-3 border-b border-line bg-[#0c161a]/90 px-4 md:flex-nowrap xl:gap-x-5" style={{ minHeight: 52 }}>
           <a href="#/" className="flex items-center gap-2 py-3 text-[17px] font-bold tracking-[.01em] text-ink" aria-label="Attest — workspaces"><Mark /> Attest</a>
-          <nav className="flex flex-wrap gap-x-5" aria-label="Primary">
+          <nav className="no-scrollbar order-last -mx-4 flex w-[calc(100%+2rem)] gap-x-4 overflow-x-auto px-4 md:order-none md:mx-0 md:w-auto md:min-w-0 md:px-0 xl:gap-x-5" aria-label="Primary">
             <button onClick={() => go({ area: 'home', ws: route.ws })} aria-current={route.area === 'home' ? 'page' : undefined}
-              className={`py-[15px] text-[14px] font-medium transition-colors ${route.area === 'home' ? 'text-ink shadow-[inset_0_-2px_var(--color-signal)]' : 'text-ink-2 hover:text-ink'}`}>Workspaces</button>
+              className={`shrink-0 whitespace-nowrap py-[15px] text-[14px] font-medium transition-colors ${route.area === 'home' ? 'text-ink shadow-[inset_0_-2px_var(--color-signal)]' : 'text-ink-2 hover:text-ink'}`}>Workspaces</button>
             {route.ws && AREAS.map((a) => (
               <button key={a.id} onClick={() => navTo(a.id)} aria-current={route.area === a.id ? 'page' : undefined}
-                className={`py-[15px] text-[14px] font-medium transition-colors ${route.area === a.id ? 'text-ink shadow-[inset_0_-2px_var(--color-signal)]' : 'text-ink-2 hover:text-ink'}`}>{a.label}</button>
+                className={`shrink-0 whitespace-nowrap py-[15px] text-[14px] font-medium transition-colors ${route.area === a.id ? 'text-ink shadow-[inset_0_-2px_var(--color-signal)]' : 'text-ink-2 hover:text-ink'}`}>{a.label}</button>
             ))}
           </nav>
           {route.ws && workspaces && (
-            <label className="flex items-center gap-2 text-[12.5px] text-ink-3">
+            <label className="order-last mb-2 flex min-w-0 items-center gap-2 text-[12.5px] text-ink-3 md:order-none md:mb-0">
               <span className="sr-only">Company workspace</span>
-              <select className="max-w-[min(260px,55vw)] truncate rounded-[8px] border border-line-2 bg-desk px-2 py-1 text-[13px] text-ink" value={route.ws} onChange={(e) => go({ ws: e.target.value, area: 'knowledge', project: null, question: null, doc: null })}>
+              <select className="w-full max-w-[min(260px,80vw)] truncate md:w-auto md:max-w-[170px] xl:max-w-[260px] rounded-[8px] border border-line-2 bg-desk px-2 py-1 text-[13px] text-ink" value={route.ws} onChange={(e) => go({ ws: e.target.value, area: 'knowledge', project: null, question: null, doc: null })}>
                 {workspaces.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}
               </select>
             </label>
           )}
-          <div className="ml-auto flex items-center gap-2 py-1.5">
+          <div className="ml-auto flex shrink-0 items-center gap-1.5 py-1.5">
             <PrivacyPill wsId={route.ws} />
             <button className="btn btn-quiet btn-sm" onClick={() => go({ area: 'settings', ws: route.ws })} aria-current={route.area === 'settings' ? 'page' : undefined}>Settings</button>
           </div>

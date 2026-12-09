@@ -144,6 +144,8 @@
 /* App shell: full height with bounded panes on desktop and tablet; normal page scrolling on small or short viewports. */
 .app-shell { display: grid; grid-template-rows: auto minmax(0, 1fr); grid-template-columns: minmax(0, 1fr); height: 100dvh; }
 .workspace { min-height: 0; }
+.no-scrollbar { scrollbar-width: none; }
+.no-scrollbar::-webkit-scrollbar { display: none; }
 .desk-bg { background: radial-gradient(1200px 700px at 75% 20%, #16262e 0%, var(--color-desk) 62%); }
 @media (max-width: 767px), (max-height: 599px) {
   .app-shell { height: auto; min-height: 100dvh; }
