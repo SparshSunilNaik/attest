@@ -10,7 +10,7 @@ import { coverage, keyTerms, splitSentences } from './claims.ts';
 export async function assessForQuestion(ctx: Ctx, workspaceId: string, questionId: string): Promise<{ q: QuestionRow; assessment: Assessment }> {
   const q = getQuestion(ctx, workspaceId, questionId);
   const p = getProject(ctx, workspaceId, q.project_id);
-  const assessment = await assessQuestion(ctx, workspaceId, q, { scope: p.product_scope });
+  const assessment = await assessQuestion(ctx, workspaceId, q, { scope: p.product_scope, tierScope: p.tier_scope, regionScope: p.region_scope });
   return { q, assessment };
 }
 
@@ -46,7 +46,9 @@ export async function draftExtractive(ctx: Ctx, workspaceId: string, questionId:
     const picked = ranked.filter((c) => c.strength === 'strong').slice(0, 2);
     picked.forEach((c, i) => {
       evidence.push({ passageId: c.passageId, role: 'cited' });
-      const sentences = splitSentences(c.text).map((s) => ({ s, cov: coverage(terms, s) })).filter((x) => x.cov > 0 && x.s.length > 12);
+      // Prefer sentences holding a structured statement that matched the question, then wording overlap.
+      const matched = c.qualification.statements.map((st) => st.text);
+      const sentences = splitSentences(c.text).map((s) => ({ s, cov: coverage(terms, s) + (matched.some((m) => s.includes(m) || m.includes(s)) ? 1 : 0) })).filter((x) => x.cov > 0 && x.s.length > 12);
       sentences.sort((a, b) => b.cov - a.cov);
       const best = sentences.slice(0, i === 0 ? 2 : 1).map((x) => x.s.replace(/\s*\|\s*/g, '; '));
       if (best.length) lines.push(best.map((s) => `${s.replace(/[.;:]?$/, '.')} [${i + 1}]`).join(' '));
@@ -55,6 +57,10 @@ export async function draftExtractive(ctx: Ctx, workspaceId: string, questionId:
       lines.push('Confirmation needed: the evidence covers this only partly (see warnings).');
       needs.push(...assessment.reasons);
     }
+  }
+  if (!lines.length) {
+    lines.push('Confirmation needed: the matching evidence could not be quoted as a direct answer. Review the evidence and write the answer.');
+    needs.push('No quotable sentence matched the question.');
   }
   for (const c of assessment.conflicts.filter((x) => x.severity === 'caution')) needs.push(c.summary);
   const conflicts = assessment.conflicts.map((c) => ({ summary: c.summary, severity: c.severity }));
