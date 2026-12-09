@@ -60,7 +60,8 @@ function locMatches(loc: SourceLoc & { pageEnd?: number }, where: Fact['where'])
     return !!rr && r >= rr[0] && r <= rr[1];
   }
   if (where.heading !== undefined) return (loc.headingPath ?? []).some((h) => norm(h) === norm(where.heading!));
-  if (where.line !== undefined) return loc.line !== undefined && where.line >= loc.line && where.line <= loc.line + 30;
+  // CSV sources record a row (1-based, = file line when fields have no embedded newlines); text sources a line.
+  if (where.line !== undefined) return loc.line !== undefined ? where.line >= loc.line && where.line <= loc.line + 30 : loc.row !== undefined && loc.row === where.line;
   return true;
 }
 
@@ -256,17 +257,6 @@ async function evalOrg(orgDir: string) {
       integrity.push({ name: 'prior approved revision stays auditable', ok: ctx.db.get<{ n: number }>("SELECT COUNT(*) AS n FROM approvals WHERE answer_revision_id = ? AND decision = 'approved'", v0.current!.id)!.n === 1 });
       const pre = deliveryPreflight(ctx, ws.id, proj.id, 'approved_only');
       integrity.push({ name: 'approved-only export excludes the edited (unapproved) answer', ok: pre.excluded.some((x) => x.questionId === q0.id) && pre.included === qs.length - 1 });
-      // Evidence change invalidation: change the authority of a source cited by an approved answer.
-      const q1 = qs.find((q) => q.id !== q0.id && answerView(ctx, ws.id, q.id).current?.evidence.some((ev) => ev.documentId));
-      if (q1) {
-        const docId = answerView(ctx, ws.id, q1.id).current!.evidence.find((ev) => ev.documentId)!.documentId!;
-        const before = ctx.db.get<{ authority: Authority }>('SELECT authority FROM documents WHERE id = ?', docId)!.authority;
-        updateDocument(ctx, ws.id, docId, { authority: before === 'superseded' ? 'unreviewed' : 'superseded' });
-        const v1 = answerView(ctx, ws.id, q1.id);
-        integrity.push({ name: 'changing a cited source revokes dependent approvals', ok: !v1.approved && !!v1.question.staleReason });
-        updateDocument(ctx, ws.id, docId, { authority: before });
-      }
-
       const exportsOut: Record<string, unknown> = {};
       const csv = await createExport(ctx, ws.id, proj.id, 'csv', 'draft');
       const csvText = exportFile(ctx, ws.id, csv.id).bytes.toString('utf8');
@@ -301,6 +291,17 @@ async function evalOrg(orgDir: string) {
         }
         (exportsOut.writeBack as Record<string, unknown>).answersInExpectedCells = `${cellsOk}/${cellsChecked}`;
       }
+      // Evidence change invalidation: change the authority of a source cited by an approved answer.
+      const q1 = qs.find((q) => q.id !== q0.id && answerView(ctx, ws.id, q.id).current?.evidence.some((ev) => ev.documentId));
+      if (q1) {
+        const docId = answerView(ctx, ws.id, q1.id).current!.evidence.find((ev) => ev.documentId)!.documentId!;
+        const before = ctx.db.get<{ authority: Authority }>('SELECT authority FROM documents WHERE id = ?', docId)!.authority;
+        updateDocument(ctx, ws.id, docId, { authority: before === 'superseded' ? 'unreviewed' : 'superseded' });
+        const v1 = answerView(ctx, ws.id, q1.id);
+        integrity.push({ name: 'changing a cited source revokes dependent approvals', ok: !v1.approved && !!v1.question.staleReason });
+        updateDocument(ctx, ws.id, docId, { authority: before });
+      }
+
       const preDraft = deliveryPreflight(ctx, ws.id, proj.id, 'draft');
       exportsOut.draftPolicyIncludesAll = preDraft.included === qs.length;
 

@@ -1,0 +1,35 @@
+# Performance (observed)
+
+These are observed results from `pnpm bench` on 2026-12-10, on an Apple M4 MacBook Air (10 cores, 24 GB RAM) running macOS 27.2.1 and Node 26.15.0. Each figure comes from one run. The inputs are synthetic, fictional documents generated at run time.
+
+Peak RSS is the whole benchmark process. That includes the in-process generation of the test documents and the parser worker threads, so it **overstates** what the server needs for the same work.
+
+| Phase | Wall time | Notes | Peak RSS |
+| --- | --- | --- | --- |
+| Import DOCX: 4,000 paragraphs and 20 tables (repetitive synthetic text, 0.05 MB compressed) | 181 ms | parse in worker + index | 374 MB |
+| Import XLSX: 10 sheets × 1,500 rows (0.45 MB) | 446 ms | 15,000 sheet-row passages | 484 MB |
+| Import PDF: 200 pages (0.29 MB) | 480 ms | pdf.js text layer | 504 MB |
+| Retrieval: 200 queries over **18,152 passages** | p50 **3.3 ms**, p95 **9.3 ms**, max 10.4 ms | BM25 (FTS5), lexical only | 494 MB |
+| Evidence assessment: 100 questions | 462 ms total (≈4.6 ms each) | retrieval, sufficiency and conflict facets | 495 MB |
+| Incremental reindex: replace the large DOCX | 279 ms | de-index old revision, index new one | 500 MB |
+| Questionnaire import + extraction: 100 questions | 115 ms | 100/100 extracted | 496 MB |
+| Questionnaire import + extraction: 500 questions | 137 ms | 500/500 extracted | 500 MB |
+| Draft from evidence (no AI): 100 / 500 questions | 593 ms / 2,948 ms | ≈6 ms per question | ≤ 492 MB |
+| Approve 100 / 500 revisions | 11 ms / 57 ms | | |
+| Studio: open a question (answer view + evidence) | p50 **5 ms**, p95 **11 ms** | API cost of switching questions | |
+| Export 500 reviewed answers | CSV 19 ms · XLSX 49 ms · DOCX 63 ms · **write-back 91 ms (fidelity check included, passed)** | | 533 MB |
+| Simultaneous: 4 DOCX imports + 50 searches | 396 ms total; searches completed in 223 ms while indexing | ingest lane runs 2 parsers at a time | 534 MB |
+
+**Database growth.** 18,152 passages, including about 15,000 single-row passages from the large workbook, took the database to **38 MB**. The cost is dominated by per-row segments, passages and the FTS index. Spreadsheet-heavy knowledge bases cost about 1.9 KB per row.
+
+**Model response time** was **not measured**: no local model is installed. Model calls are serialised, so only one runs at a time, and the time per draft is stored on each model revision (`model_ms`) for future measurement.
+
+**UI responsiveness.** The Studio's per-question API cost is about 5–11 ms. The Playwright suites drive every workspace in Chromium and WebKit without timing failures. No browser frame-timing profile was recorded in this session.
+
+## Resource controls
+
+- Parser worker: 120 s timeout and a 768 MB V8 old-space limit, enforced and tested. Ingest concurrency is 2. Model concurrency is 1.
+- Upload limit: 40 MB by default (`ATTEST_MAX_UPLOAD_MB`).
+- ZIP limits: 4,000 entries, 120 MB per entry and 300 MB in total, plus a suspicious-ratio check.
+- Spreadsheet limit: 400,000 non-empty cells. PDF limit: 1,500 pages.
+- Backups are built in memory. Very large data folders (several GB) would need a streaming implementation, which is not done.

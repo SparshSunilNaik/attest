@@ -2,7 +2,7 @@
   "name": "attest",
   "private": true,
   "version": "0.1.0",
-  "description": "Attest — evidence-grounded RFP and security questionnaire workspace. Every answer. Backed by evidence.",
+  "description": "Attest \u2014 evidence-grounded RFP and security questionnaire workspace. Every answer. Backed by evidence.",
   "type": "module",
   "packageManager": "pnpm@12.28.0",
   "engines": {
@@ -28,7 +28,6 @@
     "test:e2e:chromium": "playwright test --project=chromium",
     "bench": "node bench/run-bench.ts",
     "backup": "node server/src/cli/backup.ts create",
-    "backup:verify": "node server/src/cli/backup.ts verify",
     "licences": "node scripts/licence-audit.mjs",
     "verify": "node scripts/verify.mjs",
     "hooks:install": "node scripts/git/install-hooks.mjs"
@@ -54,7 +53,6 @@
     "@types/react": "19.3.0",
     "@types/react-dom": "19.3.0",
     "@vitejs/plugin-react": "6.3.1",
-    "lucide-react": "1.78.0",
     "pdf-lib": "1.17.1",
     "react": "19.3.1",
     "react-dom": "19.3.1",
