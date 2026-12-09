@@ -37,14 +37,14 @@ export function getQuestion(ctx: Ctx, workspaceId: string, questionId: string): 
   return q;
 }
 
-export function createProject(ctx: Ctx, workspaceId: string, input: { name: string; client?: string; productScope?: string | null; dueDate?: string | null }) {
+export function createProject(ctx: Ctx, workspaceId: string, input: { name: string; client?: string; productScope?: string | null; tierScope?: string | null; regionScope?: string | null; dueDate?: string | null }) {
   requireWorkspace(ctx, workspaceId);
   const name = input.name.trim().slice(0, 200);
   if (!name) throw badRequest('A project name is required.');
   const id = newId('prj');
   const now = nowIso();
-  ctx.db.run('INSERT INTO projects (id, workspace_id, name, client, product_scope, due_date, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
-    id, workspaceId, name, (input.client ?? '').slice(0, 200), input.productScope || null, input.dueDate || null, now, now);
+  ctx.db.run('INSERT INTO projects (id, workspace_id, name, client, product_scope, tier_scope, region_scope, due_date, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+    id, workspaceId, name, (input.client ?? '').slice(0, 200), input.productScope || null, input.tierScope?.trim().slice(0, 120) || null, input.regionScope?.trim().slice(0, 120) || null, input.dueDate || null, now, now);
   audit(ctx.db, { workspaceId, action: 'project.created', entityType: 'project', entityId: id });
   return presentProject(ctx, getProject(ctx, workspaceId, id));
 }
