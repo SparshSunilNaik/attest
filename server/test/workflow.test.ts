@@ -36,6 +36,13 @@ describe('end-to-end workflow on the fictional sample company', () => {
     expect(questions[0].answerLoc.sheet).toBeTruthy();
   });
 
+  it('stores product, tier and region scope when a questionnaire is created', async () => {
+    const p = await env.req('POST', `/api/workspaces/${ws}/projects`, { name: 'Scoped review', tierScope: 'Enterprise', regionScope: 'EU', productScope: null });
+    expect(p.status).toBe(201);
+    expect([p.body.tierScope, p.body.regionScope]).toEqual(['Enterprise', 'EU']);
+    expect((await env.req('DELETE', `/api/workspaces/${ws}/projects/${p.body.id}`)).status).toBe(200);
+  });
+
   it('searches evidence with diagnostics', async () => {
     const s = (await env.req('GET', `/api/workspaces/${ws}/search?q=${encodeURIComponent('encryption at rest')}`)).body;
     expect(s.hits.length).toBeGreaterThan(0);
@@ -61,6 +68,10 @@ describe('end-to-end workflow on the fictional sample company', () => {
     expect(ok.body.approved).toBe(true);
     const pre = (await env.req('GET', `/api/workspaces/${ws}/projects/${project}/delivery?policy=approved_only`)).body;
     expect(pre.included).toBe(1);
+    // The package preview carries exactly the text that is exported, and nothing for excluded questions.
+    expect(pre.preview.length).toBe(pre.total);
+    expect(pre.preview.filter((r: any) => r.included).length).toBe(1);
+    expect(pre.preview.filter((r: any) => !r.included).every((r: any) => r.answer === '' && r.excludedReason)).toBe(true);
     for (const kind of ['csv', 'xlsx', 'docx', 'json', 'xlsx_writeback']) {
       const e = await env.req('POST', `/api/workspaces/${ws}/projects/${project}/exports`, { kind, policy: 'approved_only' });
       expect(e.status, kind + JSON.stringify(e.body)).toBe(201);

@@ -84,6 +84,9 @@ export function deliveryPreflight(ctx: Ctx, workspaceId: string, projectId: stri
     excluded: rows.filter((r) => !r.included).map((r) => ({ questionId: r.questionId, ref: r.ref, question: r.question, reason: r.excludedReason })),
     unresolved: rows.filter((r) => r.supportState === 'insufficient' || r.supportState === 'conflicting' || r.state === 'needs_evidence').map((r) => ({ questionId: r.questionId, ref: r.ref, question: r.question, supportState: r.supportState, state: r.state })),
     blockers: rows.filter((r) => r.included && r.blockers.length).map((r) => ({ questionId: r.questionId, ref: r.ref, question: r.question, blockers: r.blockers })),
+    // Exactly the answer text each export would carry, for the package preview (same function the exporters use).
+    preview: rows.map((r) => ({ questionId: r.questionId, ref: r.ref, section: r.section, question: r.question, included: r.included, excludedReason: r.excludedReason, answer: r.included ? answerCellText(r) : '', state: r.state, sources: r.sources.filter((x) => x.role === 'cited').length, approvedBy: r.approvedBy, approvedAt: r.approvedAt, revno: r.revno })),
+    meta: { client: p.client, project: p.name },
     writeBack: qdoc?.format === 'xlsx'
       ? { available: mapped > 0, mappedQuestions: mapped, note: 'Answers are written into a COPY of the imported workbook, only into the detected answer cells. The original is never modified. A fidelity check compares every other cell, formula, merge, validation and style afterwards.' }
       : { available: false, mappedQuestions: 0, note: qdoc ? `Write-back is only available for XLSX questionnaires (this one is ${qdoc.format.toUpperCase()}). Use the response workbook or document instead.` : 'No questionnaire file is attached.' },
