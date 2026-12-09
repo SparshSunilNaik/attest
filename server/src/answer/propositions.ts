@@ -1,0 +1,398 @@
+/**
+ * Structured propositions: a deterministic, conservative representation of what a sentence states.
+ *
+ * A proposition records the predicate (what kind of statement), subject, value and unit, comparator,
+ * polarity, modality (unconditional / conditional / add-on / planned) and SCOPE (products, tiers, regions).
+ * Unknown fields stay null. Extraction is rule-based and incomplete by design: callers must treat
+ * "no proposition found" as "cannot verify structurally", never as "verified".
+ */
+import { splitSentences } from './claims.ts';
+
+export type Modality = 'unconditional' | 'conditional' | 'addon' | 'planned' | 'optional';
+export type Comparator = '=' | '<=' | '>=';
+export type CertStatus = 'certified' | 'type1' | 'type2' | 'in_progress' | 'planned' | 'not_certified' | null;
+
+export interface Scope {
+  products: string[];
+  tiers: string[];
+  regions: string[];
+  /** Explicitly applies to everyone ("all plans", "every customer"). */
+  universal: boolean;
+}
+
+export interface Proposition {
+  text: string;
+  predicate: string;
+  subject: string | null;
+  value: number | string | null;
+  unit: string | null;
+  /** Value normalised to a canonical unit (hours for durations, percent, etc.). */
+  norm: number | string | null;
+  comparator: Comparator;
+  polarity: 'positive' | 'negative';
+  modality: Modality;
+  condition: string | null;
+  cert: CertStatus;
+  event: 'ongoing' | 'after_exit';
+  scope: Scope;
+  /** True when the scope came from the sentence itself (not inherited from a heading or document). */
+  scopeExplicit: boolean;
+}
+
+export interface Lexicon {
+  products: string[];
+  tiers: string[];
+  regions: string[];
+}
+
+/* ---------------------------------------------------------------- lexicon */
+
+export const TIER_WORDS = ['Free', 'Starter', 'Basic', 'Essentials', 'Standard', 'Team', 'Teams', 'Business', 'Professional', 'Pro', 'Plus', 'Premium', 'Advanced', 'Growth', 'Scale', 'Enterprise', 'Platinum', 'Gold', 'Silver', 'Bronze', 'Elite', 'Ultimate', 'Core', 'Lite'];
+export const REGION_WORDS = ['EU', 'EEA', 'European Union', 'US', 'USA', 'United States', 'UK', 'United Kingdom', 'APAC', 'Asia-Pacific', 'Canada', 'Australia', 'India', 'Germany', 'Frankfurt', 'Ireland', 'Dublin', 'Netherlands', 'Amsterdam', 'France', 'Paris', 'London', 'Virginia', 'Oregon', 'Singapore', 'Sydney', 'Tokyo', 'Switzerland', 'Nordics', 'Sweden'];
+const TIER_NOUNS = 'customers?|workspaces?|plans?|tiers?|editions?|subscribers?|subscriptions?|accounts?|packages?|licen[cs]es?|support plans?|service tiers?|clients?|users?';
+
+const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const uniq = <T,>(a: T[]) => [...new Set(a)];
+
+/** Learn tier/plan names from text: capitalised words directly before a tier noun ("Enterprise customers", "Silver plan"). */
+export function discoverTiers(text: string): string[] {
+  const out = new Set<string>();
+  const re = new RegExp(`\\b([A-Z][a-zA-Z0-9]{2,}(?: [A-Z][a-zA-Z0-9]{2,})?) (?:${TIER_NOUNS})\\b`, 'g');
+  for (const m of text.matchAll(re)) {
+    const name = m[1]!;
+    if (/^(The|This|All|Each|Every|Our|Your|Their|New|Existing|Some|Other|Customer|Client|End|Data|Admin|Enterprise Agreement)$/.test(name)) continue;
+    out.add(name);
+  }
+  for (const m of text.matchAll(/\b(?:tier|plan|edition|package)\s*:\s*([A-Z][\w-]+(?: [A-Z][\w-]+)?)/g)) out.add(m[1]!);
+  return [...out];
+}
+
+export function buildLexicon(opts: { products?: string[]; tiers?: string[]; regions?: string[]; texts?: string[] }): Lexicon {
+  const discovered = (opts.texts ?? []).flatMap(discoverTiers);
+  const tiers = uniq([...(opts.tiers ?? []), ...TIER_WORDS.filter((t) => discovered.some((d) => d === t || d.endsWith(` ${t}`))), ...discovered.filter((d) => !REGION_WORDS.includes(d))]);
+  return { products: uniq(opts.products ?? []), tiers, regions: uniq([...(opts.regions ?? []), ...REGION_WORDS]) };
+}
+
+const UNIVERSAL = /\b(all|every|each|any) (?:of our )?(customers?|plans?|tiers?|service tiers?|subscriptions?|editions?|products?|accounts?|workspaces?|clients?|regions?)\b|\bregardless of (plan|tier|edition|region|product)\b|\bon all (service )?(tiers|plans|editions)\b|\bacross all (tiers|plans|products|regions)\b|\bcompany-wide\b/i;
+
+export function scopeOf(text: string, lex: Lexicon): Scope {
+  const has = (name: string) => new RegExp(`(^|[^A-Za-z0-9])${esc(name)}(?![A-Za-z0-9])`, name.length <= 3 ? '' : 'i').test(text);
+  const products = lex.products.filter(has);
+  // A tier word only counts when it is used as a plan name (capitalised, or before a tier noun).
+  const tiers = lex.tiers.filter((t) => new RegExp(`(^|[^A-Za-z0-9])${esc(t)}(?![A-Za-z0-9])`).test(text) && !products.some((p) => p.includes(t)));
+  const regions = lex.regions.filter((r) => new RegExp(`(^|[^A-Za-z0-9])${esc(r)}(?![A-Za-z0-9])`).test(text));
+  return { products, tiers, regions, universal: UNIVERSAL.test(text) };
+}
+
+export const emptyScope = (): Scope => ({ products: [], tiers: [], regions: [], universal: false });
+export const scopeIsEmpty = (s: Scope) => !s.products.length && !s.tiers.length && !s.regions.length && !s.universal;
+
+/* ---------------------------------------------------------------- predicates */
+
+interface PredicateDef { id: string; re: RegExp; value: 'duration' | 'percent' | 'frequency' | 'tls' | 'aes' | 'count' | 'cert' | 'region' | 'none' }
+
+/** Order matters: the first matching predicate wins for a clause (more specific first). */
+export const PREDICATES: PredicateDef[] = [
+  { id: 'rpo', re: /\bRPO\b|recovery point objective/i, value: 'duration' },
+  { id: 'rto', re: /\bRTO\b|recovery time objective/i, value: 'duration' },
+  { id: 'breach_notification', re: /\b(notif(y|ied|ies|ication)|inform(ed)?|alert(ed)?|tell)\b[^.]{0,80}\b(breach|incident|security event)|\b(breach|incident)\b[^.]{0,80}\b(notif(y|ied|ication)|inform(ed)?)\b/i, value: 'duration' },
+  { id: 'backup_retention', re: /\bbackups?\b[^.]{0,60}\b(kept|retained|stored|held|overwritten|retention|deleted)\b|\b(retain|retention of|keep)\b[^.]{0,30}\bbackups?\b/i, value: 'duration' },
+  { id: 'backup_frequency', re: /\bbackups?\b[^.]{0,40}\b(daily|hourly|weekly|every \S+ (minutes?|hours?)|taken|run|performed)\b|\b(daily|hourly|weekly)\b[^.]{0,20}\bbackups?\b/i, value: 'frequency' },
+  { id: 'log_retention', re: /\b(audit )?logs?\b[^.]{0,60}\b(retain(ed)?|retention|kept|stored for|deleted)\b|\b(retain|retention)\b[^.]{0,40}\b(audit )?logs?\b|\blog retention\b/i, value: 'duration' },
+  { id: 'deletion', re: /\b(delet(e|ed|es|ion)|destroy(ed)?|purg(e|ed)|eras(e|ed)|return(ed)?)\b[^.]{0,80}\b(after|following|within|upon|on)\b[^.]{0,40}\b(terminat\w*|exit|end|closure|cancell?ation|contract|engagement)/i, value: 'duration' },
+  { id: 'retention', re: /\b(retain(ed|s)?|retention|kept for|stored for|held for)\b/i, value: 'duration' },
+  { id: 'uptime', re: /\buptime\b|\bavailability (target|commitment|guarantee|sla)\b|\b\d{2}(\.\d+)?\s*%\s*(monthly |annual )?(uptime|availability)\b|\bservice level\b[^.]{0,40}%/i, value: 'percent' },
+  { id: 'support_response', re: /\b(response|respond|acknowledge)\b[^.]{0,60}\b(P[1-4]|priority|severity|ticket|support|alert)\b|\b(P[1-4]|priority \d|severity \d)\b[^.]{0,60}\b(response|respond|within)\b/i, value: 'duration' },
+  { id: 'support_hours', re: /\bsupport (hours|is available|desk)\b|\b(service desk|helpdesk) hours\b|\b24\s*[x×\/]\s*7\b/i, value: 'none' },
+  { id: 'pentest', re: /penetration test|pen[\s-]?test/i, value: 'frequency' },
+  { id: 'vuln_remediation', re: /\b(critical|high)\b[^.]{0,40}\b(vulnerabilit\w+|patch\w*)\b[^.]{0,40}\bwithin\b/i, value: 'duration' },
+  { id: 'access_review', re: /\baccess reviews?\b/i, value: 'frequency' },
+  { id: 'cert:soc2_type2', re: /\bSOC\s*-?\s*2\b[^.]{0,20}\bType\s*(II|2)\b/i, value: 'cert' },
+  { id: 'cert:soc2', re: /\bSOC\s*-?\s*2\b|\bSOC2\b/i, value: 'cert' },
+  { id: 'cert:iso27001', re: /\bISO\s*\/?\s*(IEC\s*)?27001\b/i, value: 'cert' },
+  { id: 'cert:iso', re: /\bISO\s*\/?\s*(IEC\s*)?(9001|27017|27018|27701|22301)\b/i, value: 'cert' },
+  { id: 'encryption_at_rest', re: /\b(encrypt\w*)\b[^.]{0,60}\bat rest\b|\bat rest\b[^.]{0,40}\bencrypt\w*|\bAES[-\s]?\d{3}\b/i, value: 'aes' },
+  { id: 'encryption_in_transit', re: /\b(encrypt\w*)\b[^.]{0,60}\bin transit\b|\bin transit\b[^.]{0,40}\b(encrypt\w*|TLS)\b|\bTLS\s*v?1\.\d\b/i, value: 'tls' },
+  { id: 'mfa', re: /\bmulti-?factor\b|\bMFA\b|\b2FA\b|\btwo-factor\b/i, value: 'none' },
+  { id: 'sso', re: /\bsingle sign-?on\b|\bSSO\b|\bSAML\b|\bOIDC\b|\bOpenID Connect\b/i, value: 'none' },
+  { id: 'scim', re: /\bSCIM\b/i, value: 'none' },
+  { id: 'cmk', re: /\bcustomer-managed (encryption )?keys?\b|\bBYOK\b|\bbring your own key\b/i, value: 'none' },
+  { id: 'on_premises', re: /\bon-?prem(ises)?\b|\bself-hosted\b/i, value: 'none' },
+  { id: 'residency', re: /\b(data residency|hosted (in|within)|stored (only )?(in|within)|processed (only )?(in|within)|data cent(er|re)s? (in|located)|located in|region)\b/i, value: 'region' },
+  { id: 'password_length', re: /\bpasswords?\b[^.]{0,50}\b\d+\s*characters?\b/i, value: 'count' },
+  { id: 'audit_logs', re: /\baudit logs?\b|\baudit trail\b/i, value: 'none' },
+];
+
+const WORDNUM: Record<string, number> = { a: 1, an: 1, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12, fourteen: 14, fifteen: 15, thirty: 30, sixty: 60, ninety: 90, hundred: 100 };
+const UNIT_HOURS: [RegExp, number, string][] = [
+  [/^min/i, 1 / 60, 'minutes'], [/^h(ou)?rs?/i, 1, 'hours'], [/^business days?/i, 24 * 1.4, 'business days'], [/^working days?/i, 24 * 1.4, 'business days'],
+  [/^d(ays?)?$/i, 24, 'days'], [/^days?/i, 24, 'days'], [/^weeks?/i, 168, 'weeks'], [/^months?/i, 730, 'months'], [/^years?/i, 8760, 'years'],
+];
+const DURATION_RE = /\b(\d{1,4}(?:\.\d+)?|a|an|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|fourteen|fifteen|thirty|sixty|ninety)[\s-]*(minutes?|mins?|hours?|hrs?|business days?|working days?|days?|weeks?|months?|years?)\b/gi;
+
+export function parseDurations(text: string): { raw: string; value: number; unit: string; hours: number; index: number }[] {
+  const out: { raw: string; value: number; unit: string; hours: number; index: number }[] = [];
+  for (const m of text.matchAll(DURATION_RE)) {
+    const n = WORDNUM[m[1]!.toLowerCase()] ?? Number(m[1]);
+    if (!Number.isFinite(n)) continue;
+    const u = UNIT_HOURS.find(([re]) => re.test(m[2]!));
+    if (!u) continue;
+    // "24x7" and "24 hours a day" describe coverage, not a duration commitment.
+    if (/^(24|twenty-four)$/.test(m[1]!) && /^h/i.test(m[2]!) && /\b(a day|per day|7 days a week|x ?7|×7)/i.test(text.slice(m.index!, m.index! + 30))) continue;
+    out.push({ raw: m[0], value: n, unit: u[2], hours: Math.round(n * u[1] * 1000) / 1000, index: m.index! });
+  }
+  return out;
+}
+
+const FREQ: [RegExp, string, number][] = [
+  [/\b(continuous(ly)?|real-time)\b/i, 'continuous', 0], [/\bevery (\d+) minutes?\b/i, 'minutes', 0], [/\bhourly\b|\bevery hour\b/i, 'hourly', 1],
+  [/\bevery (\d+|two|four|six|twelve) hours?\b/i, 'hours', 0], [/\b(daily|every day|each day|nightly)\b/i, 'daily', 24], [/\b(weekly|every week)\b/i, 'weekly', 168],
+  [/\b(monthly|every month)\b/i, 'monthly', 730], [/\b(quarterly|every quarter|every three months)\b/i, 'quarterly', 2190],
+  [/\b(twice a year|semi-?annual(ly)?|bi-?annual(ly)?|every six months)\b/i, 'semiannual', 4380], [/\b(annual(ly)?|yearly|every year|once a year|each year|at least once a year)\b/i, 'annual', 8760],
+];
+
+function frequencyOf(text: string): { value: string; hours: number } | null {
+  for (const [re, name, h] of FREQ) {
+    const m = re.exec(text);
+    if (!m) continue;
+    if (name === 'hours' || name === 'minutes') {
+      const n = WORDNUM[m[1]!.toLowerCase()] ?? Number(m[1]);
+      return { value: `every ${n} ${name}`, hours: name === 'hours' ? n : n / 60 };
+    }
+    return { value: name, hours: h };
+  }
+  return null;
+}
+
+function comparatorBefore(text: string, index: number): Comparator {
+  const before = text.slice(Math.max(0, index - 40), index).toLowerCase();
+  if (/(within|no later than|up to|at most|maximum of|max\.?|no more than|under|less than|not exceed(ing)?|before|inside|in under|below)\s*(of\s*)?(the\s*)?$/.test(before.trimEnd() + ' ') || /(within|no later than|up to|at most|no more than|under|less than|below)\s+$/.test(before)) return '<=';
+  if (/(at least|minimum of|min\.?|no less than|more than|over|exceed(s|ing)?|above|greater than)\s+$/.test(before)) return '>=';
+  return '=';
+}
+
+/** Negation of the predicate within the clause. "No later than"/"no more than" are comparators, not negation. */
+const NEG = /\b(not|never|no|cannot|can't|isn't|aren't|doesn't|don't|won't|does not|do not|is not|are not|without|unavailable|excluded|lacks?)\b/i;
+function polarityOf(clause: string): 'positive' | 'negative' {
+  const c = clause.replace(/\bno (later|more|less|longer than|fewer) than\b/gi, '').replace(/\bnot (exceed|later than|more than|less than)\b/gi, '').replace(/\bnot only\b/gi, '').replace(/\bwhether or not\b/gi, '');
+  return NEG.test(c) ? 'negative' : 'positive';
+}
+
+const ADDON = /\badd-?ons?\b|\bfor an additional (fee|charge|cost)\b|\bat (additional|extra) (cost|charge)\b|\bpaid (option|extra|upgrade)\b|\bpurchased separately\b|\bsold separately\b|\bextra charge\b/i;
+const PLANNED = /\b(planned|roadmap|will (be|become|support|offer)|expected (in|by)|in progress|working towards?|scheduled (for|in)|targeted for|target date|pursuing|intend(s|ed)? to|aims? to|coming soon|preparing for|readiness)\b/i;
+const CONDITIONAL = /\b(if|when|provided that|subject to|upon request|on request|only (when|if|after|for customers who)|requires?|required|where (enabled|configured|purchased)|unless|once)\b/i;
+const OPTIONAL = /\b(optional(ly)?|can be (enabled|configured|turned on)|may (enable|configure|choose))\b/i;
+
+function modalityOf(clause: string): { modality: Modality; condition: string | null } {
+  if (ADDON.test(clause)) return { modality: 'addon', condition: (clause.match(ADDON) ?? [''])[0] };
+  if (PLANNED.test(clause)) return { modality: 'planned', condition: (clause.match(PLANNED) ?? [''])[0] };
+  const c = CONDITIONAL.exec(clause);
+  if (c) {
+    const cond = clause.slice(c.index, c.index + 90).split(/[.;,]/)[0]!.trim();
+    return { modality: 'conditional', condition: cond };
+  }
+  if (OPTIONAL.test(clause)) return { modality: 'optional', condition: (clause.match(OPTIONAL) ?? [''])[0] };
+  return { modality: 'unconditional', condition: null };
+}
+
+export function certStatusOf(clause: string): CertStatus {
+  if (/\bnot (yet )?(certified|attested)|\bno (formal )?(security )?certification|\bdo(es)? not hold\b|\bnot ISO\b/i.test(clause)) return 'not_certified';
+  if (/\b(planned|roadmap|intend|preparing for|readiness|target(ed)?|pursuing|working towards?|scheduled)\b/i.test(clause)) return 'planned';
+  if (/\b(in progress|underway|ongoing audit|audit period (began|started)|observation period)\b/i.test(clause)) return 'in_progress';
+  if (/\bType\s*(II|2)\b/i.test(clause) && /\b(report|attest|completed|issued|holds?|received|obtained|certified|audited|available)\b/i.test(clause)) return 'type2';
+  if (/\bType\s*(I|1)\b(?!I)/i.test(clause) && /\b(report|attest|completed|issued|holds?|received|obtained|audited|available)\b/i.test(clause)) return 'type1';
+  if (/\b(certified|certification (is |was |has been )?(achieved|obtained|awarded|issued|held|maintained)|holds? (an? |the )?(current |valid )?(ISO|SOC)|attest(ed|ation)|report (is )?available|successfully completed|we are (ISO|SOC))/i.test(clause)) return 'certified';
+  return null;
+}
+
+const SUBJECTS: [RegExp, string][] = [
+  [/\baudit logs?\b|\baudit trail\b/i, 'audit logs'], [/\b(application |system |security |access )?logs?\b/i, 'logs'], [/\bbackups?\b/i, 'backups'],
+  [/\bpersonal data\b|\bPII\b/i, 'personal data'], [/\b(customer|client|tenant|workspace) (data|content|datasets?|records)\b/i, 'customer data'],
+  [/\b(support )?tickets?\b/i, 'tickets'], [/\bemails?\b/i, 'email'], [/\btelemetry\b/i, 'telemetry'], [/\bpasswords?\b/i, 'passwords'],
+];
+
+function subjectOf(clause: string): string | null {
+  return SUBJECTS.find(([re]) => re.test(clause))?.[1] ?? null;
+}
+
+function regionsIn(clause: string, lex: Lexicon): string[] {
+  return lex.regions.filter((r) => new RegExp(`(^|[^A-Za-z])${esc(r)}(?![A-Za-z])`).test(clause));
+}
+
+/** Clauses: sentences, then ";" and table-cell boundaries. Table rows share a row-level scope taken from tier/plan/region cells. */
+function clausesOf(text: string): { clause: string; sentence: string; rowScopeText: string | null }[] {
+  const out: { clause: string; sentence: string; rowScopeText: string | null }[] = [];
+  for (const sentence of splitSentences(text)) {
+    const isRow = sentence.includes(' | ');
+    if (isRow) {
+      const cells = sentence.split(' | ');
+      const scopeCells = cells.filter((c) => /^(service )?(tier|plan|edition|product|package|region|level|support plan|subscription)\s*:/i.test(c));
+      const rowScopeText = scopeCells.length ? scopeCells.join(' ') : cells[0]!.length < 40 ? cells[0]! : null;
+      for (const c of cells) out.push({ clause: c, sentence, rowScopeText });
+      continue;
+    }
+    for (const c of sentence.split(/;\s+|,\s+(?:while|whereas|but)\s+|\s+(?:while|whereas)\s+/)) out.push({ clause: c, sentence, rowScopeText: null });
+  }
+  return out.filter((c) => c.clause.trim().length > 2);
+}
+
+export interface ExtractOptions { lex: Lexicon; inheritedScope?: Scope | null }
+
+/** Extract propositions from a text (evidence passage or answer). Unknown values stay null. */
+export function extractPropositions(text: string, opts: ExtractOptions): Proposition[] {
+  const out: Proposition[] = [];
+  let lastSentence = '';
+  let sentenceCert: PredicateDef | null = null;
+  for (const { clause, sentence, rowScopeText } of clausesOf(text)) {
+    // Clauses separated by ";" belong to the same statement; a full stop starts a new one.
+    if (sentence !== lastSentence) { if (!lastSentence.trimEnd().endsWith(';')) sentenceCert = null; lastSentence = sentence; }
+    let defs = PREDICATES.filter((p) => p.re.test(clause));
+    // "A SOC 2 Type I report was completed; the Type II audit is in progress": later clauses inherit the certification.
+    if (!defs.length && sentenceCert && /\bType\s*(I{1,2}|[12])\b|\baudit\b|\bcertif\w*|\breport\b/i.test(clause)) defs = [sentenceCert];
+    if (!defs.length) continue;
+    if (defs[0]!.id.startsWith('cert:')) sentenceCert = defs[0]!.id === 'cert:soc2_type2' ? PREDICATES.find((p) => p.id === 'cert:soc2')! : defs[0]!;
+    // Clause scope, else row scope, else sentence scope, else inherited (heading/document).
+    let scope = scopeOf(clause, opts.lex);
+    let explicit = !scopeIsEmpty(scope);
+    if (!explicit && rowScopeText) { scope = scopeOf(rowScopeText, opts.lex); explicit = !scopeIsEmpty(scope); }
+    if (!explicit) { scope = scopeOf(sentence, opts.lex); explicit = !scopeIsEmpty(scope); }
+    if (!explicit && opts.inheritedScope) scope = { ...opts.inheritedScope };
+    const polarity = polarityOf(clause);
+    const { modality, condition } = modalityOf(clause);
+    const subject = subjectOf(clause);
+    const event: Proposition['event'] = /terminat|contract (exit|end)|on exit|end of (the )?(contract|engagement|agreement|subscription)|offboard|cancell?ation|after (the )?(contract|engagement|agreement|project)|project closure|account clos/i.test(clause) ? 'after_exit' : 'ongoing';
+    // Use the most specific predicate; cert:soc2_type2 also counts as cert:soc2.
+    const def = defs[0]!;
+    const base = { text: clause.trim(), predicate: def.id, subject, polarity, modality, condition, event, scope, scopeExplicit: explicit, cert: null as CertStatus, comparator: '=' as Comparator, value: null as number | string | null, unit: null as string | null, norm: null as number | string | null };
+    if (def.id.startsWith('cert:')) {
+      out.push({ ...base, predicate: def.id === 'cert:soc2_type2' ? 'cert:soc2' : def.id, cert: certStatusOf(clause) ?? (polarity === 'negative' ? 'not_certified' : null), value: /Type\s*(II|2)\b/i.test(clause) ? 'Type II' : /Type\s*(I|1)\b(?!I)/i.test(clause) ? 'Type I' : null });
+      continue;
+    }
+    switch (def.value) {
+      case 'duration': {
+        const ds = parseDurations(clause);
+        if (!ds.length) { out.push(base); break; }
+        for (const d of ds) out.push({ ...base, value: d.value, unit: d.unit, norm: d.hours, comparator: comparatorBefore(clause, d.index) });
+        break;
+      }
+      case 'percent': {
+        const ps = [...clause.matchAll(/\b(\d{2}(?:\.\d{1,3})?)\s*%/g)];
+        if (!ps.length) { out.push(base); break; }
+        for (const p of ps) out.push({ ...base, value: Number(p[1]), unit: '%', norm: Number(p[1]), comparator: comparatorBefore(clause, p.index!) === '<=' ? '<=' : /at least|minimum|no less than/i.test(clause) ? '>=' : '=' });
+        break;
+      }
+      case 'frequency': {
+        const f = frequencyOf(clause);
+        out.push(f ? { ...base, value: f.value, unit: 'frequency', norm: f.hours } : base);
+        break;
+      }
+      case 'tls': {
+        const m = /\bTLS\s*v?(1\.[0-3])\b/i.exec(clause);
+        out.push(m ? { ...base, value: `TLS ${m[1]}`, unit: 'tls', norm: Number(m[1]), comparator: /\b(or (higher|above|later|newer)|\+|minimum|at least)/i.test(clause) ? '>=' : '=' } : base);
+        break;
+      }
+      case 'aes': {
+        const m = /\bAES[-\s]?(\d{3})\b/i.exec(clause);
+        out.push(m ? { ...base, predicate: 'encryption_at_rest', value: `AES-${m[1]}`, unit: 'bits', norm: Number(m[1]) } : base);
+        break;
+      }
+      case 'count': {
+        const m = /\b(\d+)\s*characters?\b/i.exec(clause);
+        out.push(m ? { ...base, value: Number(m[1]), unit: 'characters', norm: Number(m[1]), comparator: /at least|minimum|min\./i.test(clause) ? '>=' : '=' } : base);
+        break;
+      }
+      case 'region': {
+        const regs = regionsIn(clause, opts.lex);
+        out.push({ ...base, value: regs.length ? regs.join(', ') : null, unit: regs.length ? 'region' : null, norm: regs.length ? regs.map((r) => r.toLowerCase()).sort().join('|') : null });
+        break;
+      }
+      default:
+        out.push(base);
+    }
+  }
+  return out;
+}
+
+/* ---------------------------------------------------------------- questions */
+
+/** Predicate families a question asks about (keyword-based and lenient, unlike evidence extraction). */
+const QUESTION_TOPICS: [RegExp, string[]][] = [
+  [/\bRPO\b|recovery point/i, ['rpo']], [/\bRTO\b|recovery time/i, ['rto']],
+  [/\b(notif\w*|inform\w*|tell us|alert us)\b[^?]*\b(breach|incident)|\b(breach|incident)\b[^?]*\b(notif\w*|inform\w*)/i, ['breach_notification']],
+  [/\bbackups?\b[^?]*\b(kept|retain\w*|retention|stored|how long|for how many|overwritten)|\b(how long|retention)\b[^?]*\bbackups?/i, ['backup_retention']],
+  [/\bbackups?\b[^?]*\b(how often|frequency|daily|hourly|taken|run)|\bhow often\b[^?]*\bbackups?/i, ['backup_frequency']],
+  [/\blogs?\b[^?]*\b(retain\w*|retention|kept|stored|how long)|\b(retain\w*|retention|how long)\b[^?]*\blogs?\b/i, ['log_retention']],
+  [/\b(delet\w*|destroy\w*|purg\w*|return\w*|erase\w*)\b[^?]*\b(terminat\w*|exit|end|closure|cancel\w*|contract|engagement)/i, ['deletion', 'retention']],
+  [/\b(retain\w*|retention|how long)\b/i, ['retention', 'deletion']],
+  [/\buptime|availability|\bSLA\b|service level/i, ['uptime']],
+  [/\b(response|respond)\b[^?]*\b(P[1-4]|priority|severity|ticket|alert)|\b(P[1-4]|priority \d|severity \d)\b/i, ['support_response']],
+  [/\bsupport hours|\bhours of (operation|support)|\breach (your|the) support|\b24\s*[x×\/]\s*7\b|\bservice desk hours/i, ['support_hours']],
+  [/penetration test|pen[\s-]?test/i, ['pentest']],
+  [/\bpatch\w*|\bvulnerabilit\w+/i, ['vuln_remediation']],
+  [/\baccess reviews?/i, ['access_review']],
+  [/\bSOC\s*-?\s*2\b|\bSOC2\b/i, ['cert:soc2']], [/\bISO\s*\/?\s*(IEC\s*)?27001\b/i, ['cert:iso27001']], [/\bISO\s*\/?\s*(IEC\s*)?(9001|27017|27018|27701|22301)\b/i, ['cert:iso']],
+  [/\bat rest\b|\bencrypt\w*\b(?![^?]*in transit)/i, ['encryption_at_rest']], [/\bin transit\b|\bTLS\b/i, ['encryption_in_transit']],
+  [/\bmulti-?factor|\bMFA\b|\b2FA\b|two-factor/i, ['mfa']], [/\bsingle sign-?on|\bSSO\b|\bSAML\b/i, ['sso']], [/\bSCIM\b/i, ['scim']],
+  [/\bcustomer-managed|\bBYOK\b|own (encryption )?keys?/i, ['cmk']], [/\bon-?prem|\bself-hosted/i, ['on_premises']],
+  [/\b(where|which (country|countries|region)|residency|hosted|located|stored in|processed in)\b/i, ['residency']],
+  [/\bpasswords?\b[^?]*\b(length|characters)/i, ['password_length']], [/\baudit logs?|audit trail/i, ['audit_logs', 'log_retention']],
+];
+
+export interface QuestionFrame {
+  predicates: string[];
+  scope: Scope;
+  /** Value the question asks to confirm, if any ("Is RTO under 4 days?"). */
+  asked: { norm: number; comparator: Comparator; raw: string } | null;
+  subject: string | null;
+}
+
+export function frameQuestion(text: string, lex: Lexicon, projectScope?: string | null): QuestionFrame {
+  const predicates = uniq(QUESTION_TOPICS.filter(([re]) => re.test(text)).flatMap(([, p]) => p));
+  const scope = scopeOf(text, lex);
+  if (projectScope && !scope.products.includes(projectScope) && lex.products.includes(projectScope)) scope.products.push(projectScope);
+  const d = parseDurations(text)[0];
+  const asked = d ? { norm: d.hours, comparator: /\b(under|less than|within|no more than|at most|below)\b/i.test(text.slice(Math.max(0, d.index - 30), d.index)) ? '<=' as const : /\b(at least|more than|over|minimum)\b/i.test(text.slice(Math.max(0, d.index - 30), d.index)) ? '>=' as const : '=' as const, raw: d.raw } : null;
+  return { predicates, scope, asked, subject: subjectOf(text) };
+}
+
+/* ---------------------------------------------------------------- comparison */
+
+export type ScopeFit = 'applies' | 'universal' | 'other_scope' | 'unstated';
+
+/**
+ * Does a statement with scope `ev` apply to the scope `want`? Missing scope is NOT assumed universal:
+ * an unscoped statement is "unstated" when a specific product/tier/region is wanted.
+ */
+export function scopeFit(want: Scope, ev: Scope): ScopeFit {
+  const dims: ('products' | 'tiers' | 'regions')[] = ['products', 'tiers', 'regions'];
+  let unstated = false;
+  for (const d of dims) {
+    if (!want[d].length) continue;
+    if (ev[d].length) {
+      if (!want[d].some((w) => ev[d].some((e) => e.toLowerCase() === w.toLowerCase()))) return 'other_scope';
+    } else if (!ev.universal) unstated = true;
+  }
+  if (unstated) return 'unstated';
+  if (ev.universal) return 'universal';
+  return 'applies';
+}
+
+/** Is the claimed value consistent with the evidence value, given both comparators? */
+export function valueConsistent(claim: Pick<Proposition, 'norm' | 'comparator'> & { unit?: string | null }, ev: Pick<Proposition, 'norm' | 'comparator'> & { unit?: string | null }): boolean | null {
+  if (claim.norm === null || ev.norm === null) return null;
+  if (typeof claim.norm === 'string' || typeof ev.norm === 'string') return String(claim.norm).toLowerCase() === String(ev.norm).toLowerCase();
+  const c = claim.norm, e = ev.norm;
+  // Percentages and counts must match exactly; durations allow 1.5% (so "one month" ≈ "30 days", "one year" = "365 days").
+  const exact = ev.unit === '%' || claim.unit === '%' || ev.unit === 'characters' || ev.unit === 'bits' || ev.unit === 'tls' || (ev.unit === undefined && c < 100.0001 && c % 1 !== 0);
+  const eq = Math.abs(c - e) <= (exact ? 1e-9 : Math.max(1e-6, Math.abs(e) * 0.015));
+  if (claim.comparator === '=') return eq;
+  // Claim "within / under X": true if the evidence guarantees a value at most X.
+  if (claim.comparator === '<=') return ev.comparator !== '>=' && e <= c + 1e-6;
+  // Claim "at least X": true if the evidence guarantees at least X.
+  return ev.comparator !== '<=' && e >= c - 1e-6;
+}
+
+export function describeScope(s: Scope): string {
+  const parts = [...s.products, ...s.tiers.map((t) => `${t} tier`), ...s.regions];
+  return parts.length ? parts.join(', ') : s.universal ? 'all customers' : 'scope not stated';
+}
