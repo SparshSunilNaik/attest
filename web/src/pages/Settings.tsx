@@ -106,7 +106,7 @@ function AiSettings() {
         <>
           <div className="grid gap-3 lg:grid-cols-2">
             <KeyCard ai={ai} />
-            <ModelCard ai={ai} onSave={(model) => putOr({ model })} />
+            <ModelCard ai={ai} onSave={(model) => putOr({ model })} onSaveEmbed={(embedModel) => putOr({ embedModel })} />
           </div>
           <div className="grid gap-3 lg:grid-cols-2">
             <Card title="Spending limits">
@@ -190,7 +190,9 @@ function KeyCard({ ai }: { ai: AiStatus }) {
   );
 }
 
-function ModelCard({ ai, onSave }: { ai: AiStatus; onSave: (model: string | null) => void }) {
+function ModelCard({ ai, onSave, onSaveEmbed }: { ai: AiStatus; onSave: (model: string | null) => void; onSaveEmbed: (model: string | null) => void }) {
+  const [embed, setEmbed] = useState(ai.openrouter.embedModel ?? '');
+  useEffect(() => setEmbed(ai.openrouter.embedModel ?? ''), [ai.openrouter.embedModel]);
   const { busy, run } = useAction();
   const [model, setModel] = useState(ai.openrouter.model ?? '');
   const [q, setQ] = useState('');
@@ -207,6 +209,13 @@ function ModelCard({ ai, onSave }: { ai: AiStatus; onSave: (model: string | null
       <p className="mt-1.5 text-[12px] text-ink-3">Enter an exact model ID. Automatic routers and aliases are refused so the model never changes silently.</p>
       {sel && <p className="mt-2 text-[12.5px]">{sel.name ?? sel.id}: {sel.free ? 'free' : sel.pricePromptPerM != null ? `$${sel.pricePromptPerM}/M input, $${sel.priceCompletionPerM}/M output` : 'price unknown'}{sel.contextLength ? ` · ${sel.contextLength.toLocaleString()} tokens context` : ''}{sel.structuredOutputs === false ? ' · no structured output' : ''}</p>}
       {ai.openrouter.model && !sel && <p className="mt-2 text-[12.5px] text-review">Price and capabilities unknown until the model list is fetched. Unknown-price models are refused unless paid models are allowed.</p>}
+      <form className="mt-3 flex items-end gap-2" onSubmit={(e) => { e.preventDefault(); onSaveEmbed(embed.trim() || null); }}>
+        <label className="label flex-1">Embedding model for semantic search (optional)
+          <input className="field mt-1 font-mono text-[13px]" value={embed} onChange={(e) => setEmbed(e.target.value)} placeholder="none" autoComplete="off" spellCheck={false} />
+        </label>
+        <button className="btn btn-sm mb-1">Save</button>
+      </form>
+      <p className="mt-1 text-[12px] text-ink-3">A remote index is built only when you start it from a workspace, after a separate consent.</p>
       <div className="mt-3 flex flex-wrap items-center gap-2">
         <button className="btn btn-sm" disabled={ai.mode !== 'connected' || busy === 'cat'} onClick={() => void run('cat', () => api.post('/ai/catalog/refresh'), 'Model list updated.')}>Fetch the model list</button>
         <span className="text-[12px] text-ink-3">{ai.mode !== 'connected' ? 'Needs Connected mode: it contacts openrouter.ai.' : ai.catalog.fetchedAt ? `${ai.catalog.count} models, fetched ${fmtDateTime(ai.catalog.fetchedAt)}` : 'Contacts openrouter.ai only when you press it.'}</span>
@@ -295,11 +304,48 @@ function WorkspaceSettings({ workspace }: { workspace: Workspace | null }) {
       <label className="label">Regions (comma-separated)<input className="field mt-1" value={f.regions} onChange={(e) => setF({ ...f, regions: e.target.value })} /></label>
       <p className="text-[12px] text-ink-3">Products, tiers and regions help Attest tell a real conflict from a difference in scope. Approvals in Attest are your company’s internal records, not external certification.</p>
       <button className="btn btn-primary self-start" disabled={busy === 'ws'}>Save workspace</button>
+      <SemanticIndex ws={workspace} />
       <hr className="my-3 border-line" />
       <button type="button" className="btn btn-danger self-start" onClick={() => {
         if (confirm(`Permanently delete "${workspace.name}", its sources, questionnaires, answers and managed file copies? This cannot be undone. Make a backup first if unsure.`)) void run('del', async () => { await api.del(`/workspaces/${workspace.id}`); go({ area: 'home', ws: null }); }, 'Workspace deleted.');
       }}>Delete this workspace…</button>
     </form>
+  );
+}
+
+interface EmbedStatus { index: { provider: 'ollama' | 'openrouter'; model: string; dims: number | null; status: 'building' | 'ready' | 'stale'; updatedAt: string } | null; embedded: number; total: number; local: string | null; remote: { model: string | null; allowed: boolean; reason: string | null }; consent: { granted: boolean; version: string; text: string } }
+
+/** The workspace's optional semantic index: what it was built with, how complete it is, and explicit controls. */
+function SemanticIndex({ ws }: { ws: Workspace }) {
+  const [poll, setPoll] = useState(0);
+  const { data: st } = useResource<EmbedStatus>(`/workspaces/${ws.id}/embeddings`, { poll });
+  const { busy, run } = useAction();
+  const [consent, setConsent] = useState(false);
+  useEffect(() => { setPoll(st?.index?.status === 'building' ? 1500 : 0); }, [st?.index?.status]);
+  if (!st) return null;
+  const build = (provider: 'ollama' | 'openrouter', accept?: string) => run('build', () => api.post(`/workspaces/${ws.id}/embeddings/build`, { provider, ...(accept ? { acceptConsentVersion: accept } : {}) }), provider === 'ollama' ? 'Building the local semantic index.' : 'Building the remote semantic index.');
+  const i = st.index;
+  return (
+    <section className="rounded-[14px] border border-line p-4 text-[13px] text-ink-2" aria-label="Semantic search index">
+      <h3 className="text-[13.5px] font-semibold text-ink">Semantic search index (optional)</h3>
+      <p className="mt-1">Keyword search always works. An index of meaning vectors can add related passages that use different words.</p>
+      {i ? (
+        <p className="mt-2">Built with <b className="text-ink">{i.provider === 'ollama' ? 'the local model' : 'OpenRouter'} {i.model}</b>{i.dims ? ` (${i.dims} dimensions)` : ''}: <span className="tnum">{st.embedded} of {st.total}</span> passages, {i.status === 'stale' ? <span className="text-review">out of date: new sources have not been sent</span> : i.status}.</p>
+      ) : <p className="mt-2">No index. Nothing has been embedded.</p>}
+      <div className="mt-3 flex flex-wrap gap-2">
+        {(!i || i.provider === 'ollama') && <button className="btn btn-sm" disabled={!st.local || busy === 'build'} title={st.local ? undefined : 'Select a local embedding model under Local model first'} onClick={() => void build('ollama')}>{i ? 'Update local index' : 'Build with the local model'}</button>}
+        {(!i || i.provider === 'openrouter') && <button className="btn btn-sm" disabled={!st.remote.model || busy === 'build'} title={st.remote.reason ?? undefined} onClick={() => (st.consent.granted ? void build('openrouter') : setConsent(true))}>{i ? 'Update remote index' : 'Build with OpenRouter…'}</button>}
+        {i && <button className="btn btn-danger btn-sm" disabled={busy === 'del'} onClick={() => void run('del', () => api.del(`/workspaces/${ws.id}/embeddings`), 'Semantic index deleted.')}>Delete index</button>}
+      </div>
+      {!i && !st.local && !st.remote.model && <p className="mt-2 text-[12px] text-ink-3">To build one, choose a local embedding model under Local model, or set an OpenRouter embedding model under AI and privacy.</p>}
+      {!st.remote.allowed && st.remote.model && <p className="mt-2 text-[12px] text-ink-3">OpenRouter: {st.remote.reason}</p>}
+      <Dialog open={consent} onClose={() => setConsent(false)} title="Send passages for remote embedding?"
+        footer={<><button className="btn btn-primary" onClick={() => void build('openrouter', st.consent.version).then(() => setConsent(false))}>I understand. Build the remote index</button><button className="btn btn-quiet" onClick={() => setConsent(false)}>Cancel</button></>}>
+        <p className="text-[13.5px] leading-relaxed text-ink-2">{st.consent.text}</p>
+        <p className="mt-2 text-[13px] text-ink-2">This workspace has <b className="tnum text-ink">{st.total}</b> indexed passages. Detected secrets are redacted first, and spending limits apply.</p>
+        <p className="mt-3 font-mono text-[11px] text-ink-3">Disclosure version {st.consent.version}</p>
+      </Dialog>
+    </section>
   );
 }
 

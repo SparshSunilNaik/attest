@@ -10,6 +10,7 @@ import * as P from '../services/projects.ts';
 import * as R from '../review/service.ts';
 import { search } from '../retrieval/search.ts';
 import { assessForQuestion, draftExtractive, draftWithModel, previewModelDraft } from '../answer/draft.ts';
+import { buildIndex, deleteIndex, embeddingStatus } from '../retrieval/semantic.ts';
 import { batchView, cancelBatch, createBatch, listBatches, pauseBatch, planBatch, resumeBatch, retryBatch } from '../answer/batch.ts';
 import { aiStatus, refreshCatalog, removeApiKey, setApiKey, updateAiSettings } from '../providers/service.ts';
 import { deliveryPreflight, createExport, exportFile, listExports, EXPORT_KINDS, EXPORT_POLICIES } from '../export/service.ts';
@@ -289,12 +290,15 @@ export function createApp(ctx: Ctx) {
     if (b.semanticEnabled !== undefined) ctx.ollama.setSetting('semantic.enabled', b.semanticEnabled ? '1' : '0');
     return c.json(await ctx.ollama.status());
   });
-  api.post('/workspaces/:ws/reindex-semantic', (c) => {
+  api.post('/workspaces/:ws/reindex-semantic', (c) => { W.getWorkspace(ctx, c.req.param('ws')); return c.json(buildIndex(ctx, c.req.param('ws'), { provider: 'ollama' })); });
+  // Semantic index: explicit build, status and deletion. Remote building needs Connected mode and its own consent.
+  api.get('/workspaces/:ws/embeddings', (c) => { W.getWorkspace(ctx, c.req.param('ws')); return c.json(embeddingStatus(ctx, c.req.param('ws'))); });
+  api.post('/workspaces/:ws/embeddings/build', async (c) => {
     W.getWorkspace(ctx, c.req.param('ws'));
-    if (!ctx.ollama.embeddingModel()) throw badRequest('Enable semantic retrieval with a local embedding model first.');
-    const revs = ctx.db.all<{ id: string }>("SELECT current_revision_id AS id FROM documents WHERE workspace_id = ? AND role = 'knowledge' AND current_revision_id IS NOT NULL", c.req.param('ws'));
-    return c.json({ jobs: revs.map((r) => ctx.jobs.enqueue('embed', { revisionId: r.id }, c.req.param('ws'))) });
+    const b = await body(c, z.object({ provider: z.enum(['ollama', 'openrouter']), acceptConsentVersion: z.string().max(60).optional() }));
+    return c.json(buildIndex(ctx, c.req.param('ws'), b));
   });
+  api.delete('/workspaces/:ws/embeddings', (c) => { W.getWorkspace(ctx, c.req.param('ws')); return c.json(deleteIndex(ctx, c.req.param('ws'))); });
   /* ------------------------------ AI providers (optional) ------------------------------ */
   api.get('/ai/status', async (c) => c.json(await aiStatus(ctx)));
   api.put('/ai/settings', async (c) => {

@@ -30,6 +30,7 @@ const CATALOG = { data: [
   { id: 'acme/fictional-model', name: 'Fictional', context_length: 32000, pricing: { prompt: '0.0000005', completion: '0.0000015' }, supported_parameters: ['structured_outputs', 'response_format'] },
   { id: 'acme/fictional-free:free', name: 'Fictional free', context_length: 8000, pricing: { prompt: '0', completion: '0' }, supported_parameters: ['structured_outputs'] },
   { id: 'acme/no-json', name: 'No JSON', context_length: 8000, pricing: { prompt: '0', completion: '0' }, supported_parameters: ['temperature'] },
+  { id: 'acme/fictional-embed:free', name: 'Fictional embeddings', context_length: 8000, pricing: { prompt: '0', completion: '0' }, supported_parameters: ['structured_outputs'] },
 ] };
 
 let dir: string;
@@ -130,7 +131,7 @@ describe('connected mode with a mock transport', () => {
   it('fetches the catalogue only on request, from the fixed base URL, without a key', async () => {
     replies.push(() => ({ status: 200, body: JSON.stringify(CATALOG) }));
     const r = await req('POST', '/api/ai/catalog/refresh');
-    expect(r.body.count).toBe(3);
+    expect(r.body.count).toBe(4);
     const c = calls.at(-1)!;
     expect(c.url).toBe('https://openrouter.ai/api/v1/models?supported_parameters=structured_outputs');
     expect(c.headers.authorization).toBeUndefined();
@@ -262,6 +263,68 @@ describe('connected mode with a mock transport', () => {
     expect(v.items.find((i: any) => i.questionId === qs[2]).error).toMatch(/differ from the one you confirmed/);
     expect(calls.filter((c) => c.url.endsWith('/chat/completions')).length).toBe(sentBefore + 1);
     for (const id of qs.slice(0, 2)) expect((await req('GET', `/api/workspaces/${ws}/questions/${id}/answer`)).body.approved).toBe(false);
+  });
+
+  it('builds a remote semantic index only on request with separate consent, never mixes models, and never extends it on import', async () => {
+    const vec = (n: number, seed: number) => Array.from({ length: n }, (_, i) => Math.sin(seed + i));
+    const embedReply = (dims: number): Reply => () => {
+      const last = calls.at(-1)!;
+      const input = (last.body as { input: string[] }).input;
+      return { status: 200, body: JSON.stringify({ data: input.map((t, i) => ({ index: i, embedding: vec(dims, t.length + i) })), usage: { prompt_tokens: 10, cost: 0 } }) };
+    };
+    await req('PUT', '/api/ai/settings', { openrouter: { embedModel: 'acme/fictional-embed:free', dailyRequestLimit: 1000 } });
+    const before = calls.length;
+    // Status and search never contact the provider; building needs its own, versioned consent.
+    const st = (await req('GET', `/api/workspaces/${ws}/embeddings`)).body;
+    expect(st.index).toBeNull();
+    expect(st.remote.allowed).toBe(false);
+    const refused = await req('POST', `/api/workspaces/${ws}/embeddings/build`, { provider: 'openrouter' });
+    expect(refused.body.error.code).toBe('consent_required');
+    expect(refused.body.error.details.version).toBe('remote-embeddings-v1');
+    expect(calls.length).toBe(before);
+    for (let i = 0; i < 6; i++) replies.push(embedReply(8));
+    const built = (await req('POST', `/api/workspaces/${ws}/embeddings/build`, { provider: 'openrouter', acceptConsentVersion: st.consent.version })).body;
+    expect(built.index).toMatchObject({ provider: 'openrouter', model: 'acme/fictional-embed:free' });
+    await ctx.jobs.whenIdle();
+    const after = (await req('GET', `/api/workspaces/${ws}/embeddings`)).body;
+    expect(after.index.status).toBe('ready');
+    expect(after.index.dims).toBe(8);
+    expect(after.embedded).toBe(after.total);
+    const embedCall = calls.filter((c) => c.url.endsWith('/embeddings')).at(-1)!;
+    expect(embedCall.body).toMatchObject({ model: 'acme/fictional-embed:free', provider: { data_collection: 'deny', zdr: true, allow_fallbacks: false } });
+    // Passages are redacted exactly like drafting requests before they are embedded remotely.
+    const sentText = JSON.stringify(calls.filter((c) => c.url.endsWith('/embeddings')).map((c) => c.body));
+    expect(sentText).not.toContain('hunter2-staging');
+    expect(sentText).toContain('[redacted password]');
+    // Search now embeds the query remotely and fuses semantic ranks.
+    replies.push(embedReply(8));
+    const s1 = (await req('GET', `/api/workspaces/${ws}/search?q=${encodeURIComponent('encryption at rest')}`)).body;
+    expect(s1.diagnostics.semantic.used).toBe(true);
+    // A different embedding model is refused until the index is deleted: vectors are never mixed.
+    await req('PUT', '/api/ai/settings', { openrouter: { embedModel: 'acme/fictional-free:free' } });
+    expect((await req('POST', `/api/workspaces/${ws}/embeddings/build`, { provider: 'openrouter' })).body.error.code).toBe('index_mismatch');
+    const s2 = (await req('GET', `/api/workspaces/${ws}/search?q=${encodeURIComponent('encryption at rest')}`)).body;
+    expect(s2.diagnostics.semantic.used).toBe(false); // model changed: lexical only, no request
+    await req('PUT', '/api/ai/settings', { openrouter: { embedModel: 'acme/fictional-embed:free' } });
+    // A new import is NOT sent automatically; the remote index becomes stale instead.
+    const callsBeforeImport = calls.length;
+    const fd = new FormData();
+    fd.append('file', new Blob([new Uint8Array(strToU8('# Keys\n\nEncryption keys are rotated yearly.\n'))]), 'keys.md');
+    await app.request(`http://127.0.0.1:4317/api/workspaces/${ws}/documents`, { method: 'POST', body: fd, headers: { host: '127.0.0.1:4317', 'x-attest-request': '1' } });
+    await ctx.jobs.whenIdle();
+    expect(calls.length).toBe(callsBeforeImport);
+    expect((await req('GET', `/api/workspaces/${ws}/embeddings`)).body.index.status).toBe('stale');
+    // Deleting removes every vector and the index record.
+    const del = (await req('DELETE', `/api/workspaces/${ws}/embeddings`)).body;
+    expect(del.index).toBeNull();
+    expect(ctx.db.get<{ n: number }>("SELECT COUNT(*) AS n FROM passage_vectors WHERE model LIKE 'openrouter:%'")!.n).toBe(0);
+    // In Private mode nothing is used or sent, even with consent on record.
+    await req('PUT', '/api/ai/settings', { mode: 'private' });
+    const c0 = calls.length;
+    await req('GET', `/api/workspaces/${ws}/search?q=encryption`);
+    expect(calls.length).toBe(c0);
+    const st2 = (await req('GET', '/api/ai/status')).body;
+    await req('PUT', '/api/ai/settings', { mode: 'connected', acceptConsentVersion: st2.consent.textVersion });
   });
 
   it('every transport call used the fixed base URL', () => {

@@ -31,6 +31,10 @@ export const ACTION_LABEL: Record<string, string> = {
   'project.created': 'created a questionnaire', 'questions.extracted': 'extracted questions', 'answer.revision_saved': 'saved an answer revision', 'answer.approved': 'approved an answer', 'answer.revision_requested': 'requested changes',
   'answer.submitted': 'marked an answer ready', 'export.created': 'exported responses', 'library.saved': 'saved to the library', 'library.reused': 'reused a library answer', 'evidence.changed': 'sent answers back for review',
   'workspace.created': 'created the workspace', 'workspace.updated': 'updated the workspace', 'claim_link.confirmed': 'confirmed an evidence link', 'claim_link.rejected': 'rejected an evidence link',
+  'document.no_text': 'imported a file with no readable text', 'batch.created': 'started a batch of drafts', 'batch.paused': 'paused a batch', 'batch.resumed': 'resumed a batch',
+  'batch.cancelled': 'cancelled a batch', 'batch.completed': 'finished a batch of drafts', 'embeddings.build_started': 'started a semantic index', 'embeddings.deleted': 'deleted the semantic index',
+  'project.deleted': 'deleted a questionnaire', 'library.retired': 'retired a library answer', 'workspace.deleted': 'deleted a workspace',
+  'ai.settings_changed': 'changed AI settings', 'ai.key_set': 'saved an API key', 'ai.key_removed': 'removed the API key',
 };
 export const relTime = (iso: string | null | undefined) => {
   if (!iso) return '';

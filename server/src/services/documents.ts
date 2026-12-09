@@ -233,8 +233,12 @@ export async function ingestJob(ctx: Ctx, job: JobContext) {
     audit(db, { workspaceId: doc.workspace_id, actor: 'system', action: 'document.parsed', entityType: 'document', entityId: doc.id, detail: { revision: now.revno, segments: parsed.segments.length, warnings: parsed.warnings.length } });
     return fresh;
   });
-  if (committed && committed.role === 'knowledge' && ctx.ollama.embeddingModel()) {
-    ctx.jobs.enqueue('embed', { revisionId }, committed.workspace_id);
+  if (committed && committed.role === 'knowledge') {
+    // Keep a LOCAL semantic index current automatically. A REMOTE index is never extended silently: new text
+    // would leave the computer at import time, so the index is marked stale until a person updates it.
+    const idx = db.get<{ provider: string; model: string }>('SELECT provider, model FROM embedding_indexes WHERE workspace_id = ?', committed.workspace_id);
+    if (idx?.provider === 'ollama' && ctx.ollama.embeddingModel() === idx.model) ctx.jobs.enqueue('embed', { revisionId, provider: 'ollama', model: idx.model }, committed.workspace_id);
+    else if (idx?.provider === 'openrouter') db.run("UPDATE embedding_indexes SET status = 'stale', updated_at = ? WHERE workspace_id = ?", nowIso(), committed.workspace_id);
   }
 }
 

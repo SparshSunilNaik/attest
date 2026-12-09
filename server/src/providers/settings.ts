@@ -36,7 +36,9 @@ export const DEFAULT_OPENROUTER: OpenRouterSettings = {
 
 export const CONSENT_TEXT_VERSION = 'connected-mode-v1';
 export const CONSENT_TEXT = 'In Connected mode, the selected question and the evidence passages shown in the request preview are sent to OpenRouter and to the model provider it routes to. Original documents stay on this computer. Downstream providers have their own data-handling policies; Attest requests providers that do not collect data and zero-data-retention endpoints, but cannot verify or guarantee how they handle data. Requests may cost money.';
-export const EMBEDDINGS_CONSENT_TEXT = 'Remote embeddings send the text of every indexed passage in this workspace to OpenRouter in batches. This can transmit large parts of your knowledge vault. Embeddings are never created automatically.';
+export const EMBEDDINGS_CONSENT_VERSION = 'remote-embeddings-v1';
+export const EMBEDDINGS_CONSENT_TEXT = 'Remote embeddings send the text of every indexed passage in this workspace to OpenRouter in batches, and send each evidence search query while the remote index is in use. This can transmit large parts of your knowledge vault. Embeddings are never created automatically: an index is built only when you start it, and you can delete it at any time.';
+const consentVersion = (kind: string) => (kind === 'remote_embeddings' ? EMBEDDINGS_CONSENT_VERSION : CONSENT_TEXT_VERSION);
 
 export function getAiSettings(db: Db): AiSettings {
   const raw = db.get<{ value: string }>("SELECT value FROM settings WHERE key = 'ai.settings'")?.value;
@@ -54,12 +56,12 @@ export function saveAiSettings(db: Db, s: AiSettings) {
 }
 
 export function recordConsent(db: Db, kind: 'connected_mode' | 'remote_embeddings' | 'paid_inference', granted: boolean, detail: Record<string, unknown> = {}) {
-  db.run('INSERT INTO consents (kind, granted, text_version, detail, at) VALUES (?, ?, ?, ?, ?)', kind, granted ? 1 : 0, CONSENT_TEXT_VERSION, j(detail), new Date().toISOString());
+  db.run('INSERT INTO consents (kind, granted, text_version, detail, at) VALUES (?, ?, ?, ?, ?)', kind, granted ? 1 : 0, consentVersion(kind), j(detail), new Date().toISOString());
 }
 
 export function hasConsent(db: Db, kind: 'connected_mode' | 'remote_embeddings' | 'paid_inference'): boolean {
   const r = db.get<{ granted: number; text_version: string }>('SELECT granted, text_version FROM consents WHERE kind = ? ORDER BY id DESC LIMIT 1', kind);
-  return !!r && r.granted === 1 && r.text_version === CONSENT_TEXT_VERSION;
+  return !!r && r.granted === 1 && r.text_version === consentVersion(kind);
 }
 
 export function consentHistory(db: Db) {
