@@ -58,8 +58,8 @@ const uniq = <T,>(a: T[]) => [...new Set(a)];
  * capitalised name; weak nouns ("customers", "workspaces", "accounts") only accept known tier words, so phrases like
  * "Affected customers" are not mistaken for a tier.
  */
-const STRONG_TIER_NOUNS = 'plans?|tiers?|editions?|packages?|subscriptions?|support plans?|service tiers?|licen[cs]es?';
-const WEAK_TIER_NOUNS = 'customers?|workspaces?|subscribers?|accounts?|clients?|users?|support';
+const STRONG_TIER_NOUNS = '(?i:plans?|tiers?|editions?|packages?|subscriptions?|support plans?|service tiers?|licen[cs]es?)';
+const WEAK_TIER_NOUNS = '(?i:customers?|workspaces?|subscribers?|accounts?|clients?|users?|support)';
 export function discoverTiers(text: string): string[] {
   const out = new Set<string>();
   const skip = /^(The|This|That|These|All|Each|Every|Any|Our|Your|Their|New|Existing|Some|Other|Customer|Client|End|Data|Admin|Affected|Paying|Current|Former|Selected|Eligible|Standard Contractual|Service|Support|Pricing|Price|Subscription|Product|Feature|Response|Monitoring|Coverage)$/;
@@ -81,12 +81,25 @@ export function buildLexicon(opts: { products?: string[]; tiers?: string[]; regi
 
 const UNIVERSAL = /\b(all|every|each|any) (?:of our )?(customers?|plans?|tiers?|service tiers?|subscriptions?|editions?|products?|accounts?|workspaces?|clients?|regions?)\b|\bregardless of (plan|tier|edition|region|product)\b|\bon all (service )?(tiers|plans|editions)\b|\bacross all (tiers|plans|products|regions)\b|\bcompany-wide\b/i;
 
+/** Products are often named by their distinctive last word ("Meridian" for "Velloran Meridian"). */
+function productAliases(products: string[]): Map<string, string> {
+  const m = new Map<string, string>();
+  const lastWords = products.map((p) => p.split(/\s+/).pop()!);
+  for (const p of products) {
+    m.set(p, p);
+    const last = p.split(/\s+/).pop()!;
+    if (last.length >= 4 && /^[A-Z]/.test(last) && lastWords.filter((w) => w === last).length === 1 && !TIER_WORDS.includes(last)) m.set(last, p);
+  }
+  return m;
+}
+
 export function scopeOf(text: string, lex: Lexicon): Scope {
   const has = (name: string) => new RegExp(`(^|[^A-Za-z0-9])${esc(name)}(?![A-Za-z0-9])`, name.length <= 3 ? '' : 'i').test(text);
-  const products = lex.products.filter(has);
+  const products = [...new Set([...productAliases(lex.products)].filter(([alias]) => new RegExp(`(^|[^A-Za-z0-9])${esc(alias)}(?![A-Za-z0-9])`).test(text) || (alias.includes(' ') && has(alias))).map(([, p]) => p))];
   // A tier word only counts when it is used as a plan name (capitalised, or before a tier noun).
   const tiers = lex.tiers.filter((t) => new RegExp(`(^|[^A-Za-z0-9])${esc(t)}(?![A-Za-z0-9])`).test(text) && !products.some((p) => p.includes(t)));
-  const regions = lex.regions.filter((r) => new RegExp(`(^|[^A-Za-z0-9])${esc(r)}(?![A-Za-z0-9])`).test(text));
+  // "UK time" or "UK public holidays" describe a clock, not an audience.
+  const regions = lex.regions.filter((r) => new RegExp(`(^|[^A-Za-z0-9])${esc(r)}(?![A-Za-z0-9])(?! (time|public holidays?|business hours|hours))`).test(text));
   return { products, tiers, regions, universal: UNIVERSAL.test(text) };
 }
 
@@ -105,7 +118,7 @@ export const PREDICATES: PredicateDef[] = [
   { id: 'backup_retention', re: /\bbackups?\b[^.]{0,60}\b(kept|retained|stored|held|overwritten|retention|deleted)\b|\b(retain|retention of|keep)\b[^.]{0,30}\bbackups?\b/i, value: 'duration' },
   { id: 'backup_frequency', re: /\bbackups?\b[^.]{0,40}\b(daily|hourly|weekly|every \S+ (minutes?|hours?)|taken|run|performed)\b|\b(daily|hourly|weekly)\b[^.]{0,20}\bbackups?\b/i, value: 'frequency' },
   { id: 'log_retention', re: /\b(audit )?logs?\b[^.]{0,60}\b(retain(ed)?|retention|kept|stored for|deleted)\b|\b(retain|retention)\b[^.]{0,40}\b(audit )?logs?\b|\blog retention\b/i, value: 'duration' },
-  { id: 'deletion', re: /\b(delet(e|ed|es|ion)|destroy(ed)?|purg(e|ed)|eras(e|ed)|return(ed)?)\b[^.]{0,80}\b(after|following|within|upon|on)\b[^.]{0,40}\b(terminat\w*|exit|end|closure|cancell?ation|contract|engagement)/i, value: 'duration' },
+  { id: 'deletion', re: /\b(delet(e|ed|es|ion)|destroy(ed)?|purg(e|ed)|eras(e|ed)|return(ed)?)\b[^.]{0,80}\b(after|following|within|upon|on|of)\b[^.]{0,40}\b(terminat\w*|exit|end|clos(e|ure)|cancell?ation|contract|engagement|offboarding)/i, value: 'duration' },
   { id: 'retention', re: /\b(retain(ed|s)?|retention|kept for|stored for|held for)\b/i, value: 'duration' },
   { id: 'uptime', re: /\buptime\b|\bavailability (target|commitment|guarantee|sla)\b|\b\d{2}(\.\d+)?\s*%\s*(monthly |annual )?(uptime|availability)\b|\bservice level\b[^.]{0,40}%/i, value: 'percent' },
   { id: 'support_response', re: /\b(response|respond|acknowledge)\b[^.]{0,60}\b(P[1-4]|priority|severity|ticket|support|alert)\b|\b(P[1-4]|priority \d|severity \d)\b[^.]{0,60}\b(response|respond|within)\b/i, value: 'duration' },
@@ -126,7 +139,7 @@ export const PREDICATES: PredicateDef[] = [
   { id: 'on_premises', re: /\bon-?prem(ises)?\b|\bself-hosted\b/i, value: 'none' },
   { id: 'residency', re: /\b(data residency|hosted (in|within)|stored (only )?(in|within)|processed (only )?(in|within)|data cent(er|re)s? (in|located)|located in|region)\b/i, value: 'region' },
   { id: 'password_length', re: /\bpasswords?\b[^.]{0,50}\b\d+\s*characters?\b/i, value: 'count' },
-  { id: 'audit_logs', re: /\baudit logs?\b|\baudit trail\b/i, value: 'none' },
+  { id: 'audit_logs', re: /\baudit (logs?|events?|trail)\b|\bSIEM\b/i, value: 'none' },
 ];
 
 const WORDNUM: Record<string, number> = { a: 1, an: 1, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12, fourteen: 14, fifteen: 15, thirty: 30, sixty: 60, ninety: 90, hundred: 100 };
@@ -203,7 +216,7 @@ function modalityOf(clause: string): { modality: Modality; condition: string | n
 }
 
 export function certStatusOf(clause: string): CertStatus {
-  if (/\bnot (yet )?(certified|attested)|\bno (formal )?(security )?certification|\bdo(es)? not hold\b|\bnot ISO\b/i.test(clause)) return 'not_certified';
+  if (/\bnot (yet |currently )?(certified|attested|held)\b|\bno (formal |current |valid )?(security )?(certification|certificate|attestation|report)\b|\b(do|does|did) not (currently |yet )?(hold|have|maintain|possess)\b|\bnot ISO\b|\bnot (currently )?(an? )?(ISO|SOC)/i.test(clause)) return 'not_certified';
   if (/\b(planned|roadmap|intend|preparing for|readiness|target(ed)?|pursuing|working towards?|scheduled)\b/i.test(clause)) return 'planned';
   if (/\b(in progress|underway|ongoing audit|audit period (began|started)|observation period)\b/i.test(clause)) return 'in_progress';
   if (/\bType\s*(II|2)\b/i.test(clause) && /\b(report|attest|completed|issued|holds?|received|obtained|certified|audited|available)\b/i.test(clause)) return 'type2';
@@ -219,6 +232,8 @@ const SUBJECTS: [RegExp, string][] = [
 ];
 
 function subjectOf(clause: string): string | null {
+  // Where a subprocessor or vendor is located is not where customer data is stored.
+  if (/\bsub-?processors?\b|\bvendor\b|\bthird[- ]part(y|ies)\b|^Subprocessor:|\| Service:/i.test(clause)) return 'subprocessor';
   return SUBJECTS.find(([re]) => re.test(clause))?.[1] ?? null;
 }
 
@@ -297,17 +312,24 @@ export function extractPropositions(text: string, opts: ExtractOptions): Proposi
       if (!multiScope(ss)) { scope = ss; explicit = !scopeIsEmpty(scope); }
     }
     if (!explicit && opts.inheritedScope) scope = { ...opts.inheritedScope };
-    // For data-location statements the region is the VALUE being stated, not the audience it applies to.
-    if (defs[0]!.id === 'residency' && scope.regions.length) { scope = { ...scope, regions: [] }; explicit = !scopeIsEmpty(scope); }
+    // For data-location statements, "in the EU region" / "EU-region" names WHICH customers (scope); other place
+    // names ("stored in Frankfurt") are the stated value.
+    let scopeRegions: string[] = [];
+    if (defs[0]!.id === 'residency') {
+      scopeRegions = opts.lex.regions.filter((r) => new RegExp(`(^|[^A-Za-z])${esc(r)}(-| )region\\b`, 'i').test(clause) || new RegExp(`\\bcustomers? (in|from) (the )?${esc(r)}\\b`, 'i').test(clause));
+      scope = { ...scope, regions: scopeRegions };
+      explicit = !scopeIsEmpty(scope);
+    }
     const polarity = polarityOf(clause);
     const { modality, condition } = modalityOf(clause);
-    const subject = subjectOf(clause);
+    const subject = /\bsub-?processors?\b/i.test(sentence) ? 'subprocessor' : subjectOf(clause);
     const event: Proposition['event'] = /terminat|contract (exit|end)|on exit|end of (the )?(contract|engagement|agreement|subscription)|offboard|cancell?ation|after (the )?(contract|engagement|agreement|project)|project closure|account clos/i.test(clause) ? 'after_exit' : 'ongoing';
     // Use the most specific predicate; cert:soc2_type2 also counts as cert:soc2.
     const def = defs[0]!;
     const base = { text: clause.trim(), predicate: def.id, subject, polarity, modality, condition, event, scope, scopeExplicit: explicit, cert: null as CertStatus, comparator: '=' as Comparator, value: null as number | string | null, unit: null as string | null, norm: null as number | string | null };
     if (def.id.startsWith('cert:')) {
-      out.push({ ...base, predicate: def.id === 'cert:soc2_type2' ? 'cert:soc2' : def.id, cert: certStatusOf(clause) ?? (polarity === 'negative' ? 'not_certified' : null), value: /Type\s*(II|2)\b/i.test(clause) ? 'Type II' : /Type\s*(I|1)\b(?!I)/i.test(clause) ? 'Type I' : null });
+      const cs = certStatusOf(clause);
+      out.push({ ...base, predicate: def.id === 'cert:soc2_type2' ? 'cert:soc2' : def.id, cert: polarity === 'negative' && (cs === 'certified' || cs === 'type1' || cs === 'type2' || cs === null) ? 'not_certified' : cs, value: /Type\s*(II|2)\b/i.test(clause) ? 'Type II' : /Type\s*(I|1)\b(?!I)/i.test(clause) ? 'Type I' : null });
       continue;
     }
     switch (def.value) {
@@ -340,11 +362,12 @@ export function extractPropositions(text: string, opts: ExtractOptions): Proposi
       }
       case 'count': {
         const m = /\b(\d+)\s*characters?\b/i.exec(clause);
-        out.push(m ? { ...base, value: Number(m[1]), unit: 'characters', norm: Number(m[1]), comparator: /at least|minimum|min\./i.test(clause) ? '>=' : '=' } : base);
+        // "At least 14" is a lower bound; "the minimum length is 10" states the minimum itself (an equality).
+        out.push(m ? { ...base, value: Number(m[1]), unit: 'characters', norm: Number(m[1]), comparator: /\bat least\b|\bminimum of\b|\bno (fewer|less) than\b|\bor (more|longer)\b/i.test(clause) ? '>=' : '=' } : base);
         break;
       }
       case 'region': {
-        const regs = regionsIn(clause, opts.lex);
+        const regs = regionsIn(clause, opts.lex).filter((r) => !scopeRegions.includes(r));
         out.push({ ...base, value: regs.length ? regs.join(', ') : null, unit: regs.length ? 'region' : null, norm: regs.length ? regs.map((r) => r.toLowerCase()).sort().join('|') : null });
         break;
       }
@@ -383,7 +406,7 @@ const QUESTION_TOPICS: [RegExp, string[]][] = [
   [/\bmulti-?factor|\bMFA\b|\b2FA\b|two-factor/i, ['mfa']], [/\bsingle sign-?on|\bSSO\b|\bSAML\b/i, ['sso']], [/\bSCIM\b/i, ['scim']],
   [/\bcustomer-managed|\bBYOK\b|own (encryption )?keys?/i, ['cmk']], [/\bon-?prem|\bself-hosted/i, ['on_premises']],
   [/\b(where|which (country|countries|region)|residency|hosted|located|stored in|processed in)\b/i, ['residency']],
-  [/\bpasswords?\b[^?]*\b(length|characters)/i, ['password_length']], [/\baudit logs?|audit trail/i, ['audit_logs', 'log_retention']],
+  [/\bpasswords?\b[^?]*\b(length|characters)/i, ['password_length']], [/\baudit (logs?|events?|trail)|\bSIEM\b/i, ['audit_logs', 'log_retention']],
 ];
 
 export interface QuestionFrame {

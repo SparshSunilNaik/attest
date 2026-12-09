@@ -1,7 +1,7 @@
 import { categoriesIn, categoryLabel, certStatus, coverage, figureIn, figures, keyTerms, QUALIFIERS, splitSentences } from './claims.ts';
 import type { SupportState } from './assess.ts';
 import { tokenize, stem } from '../retrieval/query.ts';
-import { buildLexicon, describeScope, emptyScope, extractPropositions, scopeFit, scopeIsEmpty, valueConsistent, type Lexicon, type Proposition, type Scope } from './propositions.ts';
+import { buildLexicon, describeScope, emptyScope, extractPropositions, parseDurations, scopeFit, scopeIsEmpty, valueConsistent, type Lexicon, type Proposition, type Scope } from './propositions.ts';
 
 export interface EvidenceItem {
   ord: number;
@@ -43,6 +43,8 @@ export interface EvidenceCheck {
   polarity: boolean;
   modality: boolean;
   cert: boolean | null;
+  /** Value implied but not equal (e.g. claim "within 90 days", evidence "within 30 days"). */
+  inexact: boolean;
   passes: boolean;
 }
 
@@ -114,12 +116,14 @@ function checkProp(claim: Proposition, ev: Proposition, ord: number): EvidenceCh
   const modality = !(claim.modality === 'unconditional' && ['addon', 'conditional', 'planned'].includes(ev.modality));
   const cert = certOk(claim, ev);
   const passes = (fit === 'applies' || fit === 'universal') && polarity && modality && value !== false && cert !== false && !(claim.norm !== null && ev.norm === null);
-  return { ord, predicate: ev.predicate, statement: ev.text.slice(0, 220), scope: describeScope(ev.scope), fit, value, polarity, modality, cert, passes };
+  const inexact = value === true && typeof claim.norm === 'number' && typeof ev.norm === 'number' && Math.abs(claim.norm - ev.norm) > Math.max(1e-6, Math.abs(ev.norm) * 0.015);
+  return { ord, predicate: ev.predicate, statement: ev.text.slice(0, 220), scope: describeScope(ev.scope), fit, value, polarity, modality, cert, inexact, passes };
 }
 
 function judgeProp(claim: Proposition, checks: EvidenceCheck[]): { label: ClaimLabel; code: ReasonCode; reason: string } {
   if (!checks.length) return { label: 'unsupported', code: 'no_matching_statement', reason: `No cited passage makes a statement about ${claim.predicate.replace(/_/g, ' ')}` };
-  if (checks.some((c) => c.passes)) return { label: 'supported', code: 'ok', reason: `Matches a cited statement field by field (${claim.predicate.replace(/_/g, ' ')})` };
+  if (checks.some((c) => c.passes && !c.inexact)) return { label: 'supported', code: 'ok', reason: `Matches a cited statement field by field (${claim.predicate.replace(/_/g, ' ')})` };
+  if (checks.some((c) => c.passes)) return { label: 'weak', code: 'value_mismatch', reason: `Logically implied by the evidence but states a different value than the committed one (${checks.filter((c) => c.passes).map((c) => c.statement.slice(0, 70)).join(' / ')}). Quote the committed value.` };
   // Explain the most informative failure. Order: negation, scope, value, condition, certification, unverifiable.
   const inScope = checks.filter((c) => c.fit === 'applies' || c.fit === 'universal');
   if (inScope.some((c) => !c.polarity)) return { label: 'unsupported', code: 'negated', reason: 'The cited evidence states the opposite' };
@@ -222,11 +226,18 @@ export function verifyAnswer(input: VerifyInput): Verification {
         const cs: EvidenceCheck[] = [];
         for (const e of usable) for (const ep of evProps.get(e.ord) ?? []) if (samePredicate(cp, ep) && (!cp.subject || !ep.subject || cp.subject === ep.subject || ep.subject === 'customer data')) cs.push(checkProp(cp, ep, e.ord));
         checks.push(...cs);
-        for (const c of cs) if (c.passes) supportedBy.add(c.ord);
+        for (const c of cs) if (c.passes && !c.inexact) supportedBy.add(c.ord);
         const j = judgeProp(cp, cs);
         if (!worst || RANK[j.label] < RANK[worst.label]) worst = j;
       }
       label = worst!.label; code = worst!.code; reasons.push(worst!.reason);
+      // Presence-only statements ("audit logs are available") confirm that something exists, not its attributes
+      // ("immutable and cryptographically signed"). Extra details must also appear in the supporting passage.
+      if (label === 'supported' && claimProps.every((p) => p.norm === null && p.cert === null)) {
+        const supportText = usable.filter((e) => supportedBy.has(e.ord)).map((e) => e.text).join(' ');
+        const cov = coverage(keyTerms(plain), supportText);
+        if (cov < 0.6) { label = 'weak'; code = 'lexical_only'; reasons.push(`The evidence confirms the ${claimProps[0]!.predicate.replace(/_/g, ' ')} capability but not all stated details (${Math.round(cov * 100)}% of key terms present)`); }
+      }
       // An explicitly scoped statement that is not about the scope the question asks for is answering something else.
       if (!scopeIsEmpty(qScope)) for (const cp of claimProps) if (cp.scopeExplicit && scopeFit(qScope, cp.scope) === 'other_scope') {
         label = 'unsupported'; code = 'answers_other_scope';
@@ -244,7 +255,14 @@ export function verifyAnswer(input: VerifyInput): Verification {
       else if (cov >= 0.5) { label = 'weak'; code = 'lexical_only'; reasons.push('Shares wording with the evidence; its meaning was not verified structurally'); }
       else { label = 'unsupported'; code = 'no_matching_statement'; reasons.push('The evidence does not discuss this'); }
       limitations.push('No structured statement recognised in this sentence: only wording could be compared.');
-      for (const f of figures(plain)) if (!figureIn(f, evidenceText)) { label = 'unsupported'; code = 'value_mismatch'; reasons.push(`The figure "${f}" does not appear in the evidence`); }
+      // Durations are compared with their units ("240 minutes" equals "4 hours"; "30 hours" is not "30 days").
+      const claimDur = parseDurations(plain);
+      const evDur = parseDurations(evidenceText);
+      for (const d of claimDur) {
+        if (!evDur.some((e) => Math.abs(e.hours - d.hours) <= Math.max(1e-6, e.hours * 0.015))) { label = 'unsupported'; code = 'value_mismatch'; reasons.push(`"${d.raw}" does not match any period stated in the evidence${evDur.length ? ` (${evDur.map((e) => e.raw).join(', ')})` : ''}`); }
+      }
+      const durationText = new Set(claimDur.map((d) => String(d.value)));
+      for (const f of figures(plain)) if (!durationText.has(f) && !figureIn(f, evidenceText)) { label = 'unsupported'; code = 'value_mismatch'; reasons.push(`The figure "${f}" does not appear in the evidence`); }
       for (const c of cats) if (!usable.some((e) => categoriesIn(e.text).includes(c))) { label = 'unsupported'; code = 'category_missing'; reasons.push(`Mentions ${categoryLabel(c)}, which the evidence does not mention`); }
       if (certStatus(plain) === 'positive' && !splitSentences(evidenceText).map(certStatus).includes('positive')) { label = 'unsupported'; code = 'certification_unsupported'; reasons.push('Claims a certification the evidence does not state as achieved'); }
       const evQualified = splitSentences(evidenceText).filter((s) => coverage(terms, s) >= 0.4 && QUALIFIERS.test(s));
