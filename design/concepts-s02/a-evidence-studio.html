@@ -1,0 +1,40 @@
+<!doctype html><html><head><meta charset="utf-8"><title>A — Evidence Studio</title><style>@font-face{font-family:"Schibsted";src:url(../../node_modules/@fontsource-variable/schibsted-grotesk/files/schibsted-grotesk-latin-wght-normal.woff2) format("woff2");font-weight:400 900}
+@font-face{font-family:"SSerif";src:url(../../node_modules/@fontsource-variable/source-serif-4/files/source-serif-4-latin-opsz-normal.woff2) format("woff2");font-weight:200 900}
+@font-face{font-family:"SSerif";font-style:italic;src:url(../../node_modules/@fontsource-variable/source-serif-4/files/source-serif-4-latin-opsz-italic.woff2) format("woff2");font-weight:200 900}
+@font-face{font-family:"JBM";src:url(../../node_modules/@fontsource/jetbrains-mono/files/jetbrains-mono-latin-400-normal.woff2) format("woff2")}
+*{box-sizing:border-box}body{margin:0;height:100vh;overflow:hidden}
+:root{--desk:#0f1a1f;--desk2:#132229;--rail:#0c1519;--line:#24363e;--ink:#e7eef0;--ink2:#9fb3bb;--paper:#f3f4ef;--pink:#1b2a30;--ok:#53c39a;--rev:#e5b75b;--bad:#ef7a68;--sel:#8fd3e8}
+body{background:radial-gradient(1200px 700px at 70% 30%,#16262e 0%,var(--desk) 60%);color:var(--ink);font:15px/1.5 Schibsted;display:grid;grid-template-rows:52px 1fr}
+header{display:flex;align-items:center;gap:26px;padding:0 20px;border-bottom:1px solid var(--line);background:linear-gradient(#0d171b,#0f1a1f)}
+.brand{font:700 17px Schibsted;letter-spacing:.02em;display:flex;gap:8px;align-items:center}.brand i{width:18px;height:18px;border:2px solid var(--sel);border-radius:50%;display:inline-block;position:relative}.brand i:after{content:"";position:absolute;inset:4px;background:var(--sel);border-radius:50%}
+nav a{color:var(--ink2);margin-right:20px;font-weight:500}nav a.on{color:var(--ink);box-shadow:inset 0 -2px var(--sel);padding:16px 0}
+.mode{margin-left:auto;font-size:12px;color:var(--ink2);border:1px solid var(--line);border-radius:20px;padding:4px 10px}
+main{display:grid;grid-template-columns:64px minmax(0,1fr) 520px;min-height:0}
+.rail{border-right:1px solid var(--line);background:var(--rail);display:flex;flex-direction:column;align-items:center;gap:6px;padding:14px 0}
+.tick{width:26px;height:6px;border-radius:3px;background:#2a3d45}.tick.ok{background:var(--ok)}.tick.rev{background:var(--rev)}.tick.bad{background:var(--bad)}.tick.on{outline:2px solid var(--sel);outline-offset:2px}
+.case{padding:28px 40px;display:flex;flex-direction:column;gap:18px;min-height:0;position:relative}
+.ref{font:12px JBM;color:var(--sel)}.q{font:500 28px/1.25 SSerif;max-width:30ch;margin:4px 0 0}
+.scope{display:flex;gap:8px}.chip{font-size:12px;border:1px solid var(--line);border-radius:14px;padding:3px 10px;color:var(--ink2)}.chip b{color:var(--ink);font-weight:600}
+.answer{font:18px/1.75 SSerif;max-width:62ch}
+.claim{border-radius:4px;padding:1px 3px;cursor:pointer}.claim.ok{box-shadow:inset 0 -2px var(--ok)}.claim.sel{background:rgba(143,211,232,.16);box-shadow:inset 0 -2px var(--sel)}.claim.bad{box-shadow:inset 0 -2px var(--bad);text-decoration:underline wavy var(--bad) 1px;text-underline-offset:5px}
+.ladder{display:flex;gap:8px;flex-wrap:wrap}.rung{font-size:12px;padding:6px 10px;border-radius:6px;background:var(--pink);border:1px solid var(--line)}.rung b{display:block;font-size:11px;color:var(--ink2);font-weight:500}
+.rung.ok{border-color:#2f6b57}.rung.warn{border-color:#7a6430}
+.decide{margin-top:auto;display:flex;align-items:center;gap:12px;border-top:1px solid var(--line);padding-top:16px}
+.btn{font:600 13px Schibsted;padding:9px 16px;border-radius:8px;border:1px solid var(--line);color:var(--ink);background:transparent}.btn.p{background:var(--sel);color:#08242d;border:0}
+.seal{margin-left:auto;width:70px;height:70px;border-radius:50%;border:2px dashed #3c5560;display:grid;place-items:center;font-size:10px;color:var(--ink2);text-align:center}
+.bench{position:relative;padding:26px 26px 26px 10px;min-height:0}
+.page{background:var(--paper);color:#1d2326;border-radius:3px;box-shadow:0 30px 60px -20px #000c,0 0 0 1px #0002;padding:26px 30px;transform:rotate(.6deg);font:14px/1.6 SSerif;height:calc(100% - 40px)}
+.page h4{font:600 12px Schibsted;color:#5b6a70;margin:0 0 10px;letter-spacing:.02em}.page p{margin:0 0 12px}.hl{background:linear-gradient(transparent 0,rgba(143,211,232,.55) 0);outline:2px solid #4bb4d3;outline-offset:2px;border-radius:2px}
+.meta{position:absolute;bottom:34px;left:40px;right:40px;display:flex;justify-content:space-between;font:11px JBM;color:#5b6a70}
+svg.thread{position:absolute;inset:0;pointer-events:none;overflow:visible}
+</style></head><body>
+<header><span class="brand"><i></i>Attest</span><nav><a>Workspaces</a><a>Knowledge</a><a>Intake</a><a class="on">Response Studio</a><a>Delivery</a></nav><span class="mode">● Private mode — nothing leaves this Mac</span></header>
+<main><aside class="rail"><span class="tick ok"></span><span class="tick ok"></span><span class="tick rev"></span><span class="tick on bad"></span><span class="tick"></span><span class="tick"></span><span class="tick ok"></span><span class="tick"></span><span class="tick rev"></span><span class="tick"></span><span class="tick"></span><span class="tick"></span></aside>
+<section class="case"><div><div class="ref">C.4 · Security controls · Short answer · 4 of 30</div><h1 class="q">How long are audit logs retained for Team workspaces?</h1></div>
+<div class="scope"><span class="chip">Product <b>Quillmere Canvas</b></span><span class="chip">Tier <b>Team</b></span><span class="chip">Region <b>any</b></span></div>
+<div class="answer"><span class="claim ok sel" id="c1">Team workspaces retain audit logs for 30 days.</span> <span class="claim bad">Logs can be streamed to your SIEM in real time.</span></div>
+<div class="ladder"><div class="rung ok"><b>Scope</b>Team ✓</div><div class="rung ok"><b>Value</b>30 days ✓</div><div class="rung ok"><b>Polarity</b>stated ✓</div><div class="rung ok"><b>Condition</b>none ✓</div><div class="rung ok"><b>Authority</b>approved spec</div><div class="rung warn"><b>Review by</b>2027-02 ·</div></div>
+<div class="decide"><button class="btn">Edit answer</button><button class="btn">Request changes</button><button class="btn p">Approve revision 3</button><div class="seal">NOT<br>REVIEWED</div></div></section>
+<aside class="bench"><div class="page" id="pg"><h4>Plan comparison 2026 — page 1 — approved specification</h4><p>Starter workspaces do not include audit logs.</p><p><span class="hl" id="ev">Team workspaces retain audit logs for 30 days.</span></p><p>Enterprise workspaces retain audit logs for 365 days.</p><p>Enterprise workspaces can stream audit events to a customer SIEM via webhook.</p></div><div class="meta"><span>plan-comparison-2026.pdf · rev 1</span><span>p. 1 · effective 2026-01</span></div></aside>
+<svg class="thread" viewBox="0 0 1440 900" style="position:fixed;inset:0;width:100vw;height:100vh"><path d="M555 330 C 780 330, 820 205, 985 205" stroke="#8fd3e8" stroke-width="2" fill="none"/><circle cx="555" cy="330" r="4" fill="#8fd3e8"/><circle cx="985" cy="205" r="4" fill="#8fd3e8"/></svg>
+</main></body></html>
