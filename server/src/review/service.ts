@@ -156,6 +156,8 @@ export function presentRevision(ctx: Ctx, workspaceId: string, r: AnswerRevision
       ord: l.ord, passageId: l.passage_id, documentId: l.document_id, revisionId: l.revision_id, documentName: l.document_name, loc: pj<SourceLoc>(l.loc, {}),
       quote: l.quote, role: l.role, removed: items[i]!.removed, authority: items[i]!.authority, expired: items[i]!.expired, scope: items[i]!.scope,
     })),
+    claimLinks: ctx.db.all<{ claim_index: number; evidence_ord: number; decision: string; note: string; reviewer: string; at: string }>('SELECT * FROM claim_links WHERE answer_revision_id = ?', r.id)
+      .map((l) => ({ claim: l.claim_index, evidenceOrd: l.evidence_ord, decision: l.decision, note: l.note, reviewer: l.reviewer, at: l.at })),
     decisions: decisions.map((d) => ({ id: d.id, decision: d.decision, reviewer: d.reviewer, note: d.note, acknowledged: pj<string[]>(d.acknowledged, []), at: d.at, revokedAt: d.revoked_at, revokedReason: d.revoked_reason, hashMatches: d.text_hash === r.text_hash })),
   };
 }
@@ -337,4 +339,17 @@ export function useLibraryEntry(ctx: Ctx, workspaceId: string, questionId: strin
   const view = saveRevision(ctx, workspaceId, questionId, { text: l.answerText, yesNo: l.yesNo, origin: 'library', evidence, needsConfirmation: l.status === 'needs_review' ? [`Library answer needs review: ${l.staleReason ?? 'its evidence changed'}`] : [] });
   audit(ctx.db, { workspaceId, action: 'library.reused', entityType: 'library_entry', entityId: l.id, detail: { question: questionId } });
   return view;
+}
+
+/** A reviewer confirms or rejects one claim-to-evidence link. Recorded for audit; it never changes the deterministic label. */
+export function recordClaimLink(ctx: Ctx, workspaceId: string, revisionId: string, claimIndex: number, input: { evidenceOrd: number; decision: 'confirmed' | 'rejected'; note?: string }) {
+  const r = ctx.db.get<AnswerRevisionRow>('SELECT * FROM answer_revisions WHERE id = ? AND workspace_id = ?', revisionId, workspaceId);
+  if (!r) throw notFound('Answer revision');
+  if (!ctx.db.get('SELECT 1 FROM evidence_links WHERE answer_revision_id = ? AND ord = ?', revisionId, input.evidenceOrd)) throw badRequest('That evidence is not linked to this revision.');
+  const ws = requireWorkspace(ctx, workspaceId);
+  ctx.db.run(`INSERT INTO claim_links (answer_revision_id, claim_index, evidence_ord, decision, note, reviewer, at) VALUES (?, ?, ?, ?, ?, ?, ?)
+    ON CONFLICT(answer_revision_id, claim_index, evidence_ord) DO UPDATE SET decision = excluded.decision, note = excluded.note, reviewer = excluded.reviewer, at = excluded.at`,
+    revisionId, claimIndex, input.evidenceOrd, input.decision, (input.note ?? '').slice(0, 500), ws.reviewer_name || 'local user', nowIso());
+  audit(ctx.db, { workspaceId, action: `claim_link.${input.decision}`, entityType: 'answer_revision', entityId: revisionId, detail: { claim: claimIndex, evidence: input.evidenceOrd } });
+  return presentRevision(ctx, workspaceId, r);
 }

@@ -213,6 +213,7 @@ export async function ingestJob(ctx: Ctx, job: JobContext) {
     db.run('UPDATE documents SET current_revision_id = ?, updated_at = ? WHERE id = ?', revisionId, nowIso(), doc.id);
     const fresh = getDocument(ctx, doc.workspace_id, doc.id);
     const freshRev = db.get<RevisionRow>('SELECT * FROM document_revisions WHERE id = ?', revisionId)!;
+    if (doc.role === 'questionnaire') job.progress(0.85, 'Extracting questions');
     for (const h of parsedHooks) h(ctx, fresh, freshRev, parsed);
     if (hadPrevious && doc.role === 'knowledge') evidenceChanged(ctx, doc.workspace_id, doc.id, `Source "${doc.name}" was replaced by revision ${now.revno}.`);
     audit(db, { workspaceId: doc.workspace_id, actor: 'system', action: 'document.parsed', entityType: 'document', entityId: doc.id, detail: { revision: now.revno, segments: parsed.segments.length, warnings: parsed.warnings.length } });
@@ -349,4 +350,27 @@ export function passageText(ctx: Ctx, passage: { revision_id: string; seg_start:
     .all<{ text: string }>('SELECT text FROM segments WHERE revision_id = ? AND ord BETWEEN ? AND ? ORDER BY ord', passage.revision_id, passage.seg_start, passage.seg_end)
     .map((s) => s.text)
     .join('\n');
+}
+
+/** Segment-level comparison of two revisions of the same document (extracted text, not visual layout). */
+export function compareRevisions(ctx: Ctx, workspaceId: string, a: string, b: string) {
+  const ra = ctx.db.get<RevisionRow>('SELECT * FROM document_revisions WHERE id = ? AND workspace_id = ?', a, workspaceId);
+  const rb = ctx.db.get<RevisionRow>('SELECT * FROM document_revisions WHERE id = ? AND workspace_id = ?', b, workspaceId);
+  if (!ra || !rb || ra.document_id !== rb.document_id) throw notFound('Revision');
+  const seg = (id: string) => ctx.db.all<{ text: string; loc: string }>('SELECT text, loc FROM segments WHERE revision_id = ? ORDER BY ord LIMIT 3000', id).map((x) => x.text);
+  const A = seg(a), B = seg(b);
+  const n = A.length, m = B.length;
+  if (n * m > 4_000_000) return { truncated: true, ops: [] as { op: string; text: string }[], from: ra.revno, to: rb.revno };
+  const dp: Uint32Array[] = Array.from({ length: n + 1 }, () => new Uint32Array(m + 1));
+  for (let i = n - 1; i >= 0; i--) for (let k = m - 1; k >= 0; k--) dp[i]![k] = A[i] === B[k] ? dp[i + 1]![k + 1]! + 1 : Math.max(dp[i + 1]![k]!, dp[i]![k + 1]!);
+  const ops: { op: 'same' | 'add' | 'del'; text: string }[] = [];
+  let i = 0, k = 0;
+  while (i < n && k < m) {
+    if (A[i] === B[k]) { ops.push({ op: 'same', text: A[i]! }); i++; k++; }
+    else if (dp[i + 1]![k]! >= dp[i]![k + 1]!) ops.push({ op: 'del', text: A[i++]! });
+    else ops.push({ op: 'add', text: B[k++]! });
+  }
+  while (i < n) ops.push({ op: 'del', text: A[i++]! });
+  while (k < m) ops.push({ op: 'add', text: B[k++]! });
+  return { truncated: false, from: ra.revno, to: rb.revno, ops, changed: ops.filter((o) => o.op !== 'same').length };
 }

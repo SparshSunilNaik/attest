@@ -86,7 +86,7 @@ export function createApp(ctx: Ctx) {
   }));
 
   /* ------------------------------ Workspaces ------------------------------ */
-  const wsBody = z.object({ name: z.string().max(120), description: optStr, products: z.array(z.string().max(80)).max(20).optional(), reviewerName: z.string().max(80).optional() });
+  const wsBody = z.object({ name: z.string().max(120), description: optStr, products: z.array(z.string().max(80)).max(20).optional(), tiers: z.array(z.string().max(60)).max(20).optional(), regions: z.array(z.string().max(60)).max(20).optional(), reviewerName: z.string().max(80).optional() });
   api.get('/workspaces', (c) => c.json(W.listWorkspaces(ctx)));
   api.post('/workspaces', async (c) => c.json(W.createWorkspace(ctx, await body(c, wsBody)), 201));
   api.post('/workspaces/sample', async (c) => c.json(await loadSampleCompany(ctx), 201));
@@ -156,8 +156,15 @@ export function createApp(ctx: Ctx) {
   api.get('/workspaces/:ws/search', async (c) => {
     const q = (c.req.query('q') ?? '').slice(0, 1000);
     W.getWorkspace(ctx, c.req.param('ws'));
-    return c.json(await search(ctx, c.req.param('ws'), q, { limit: Number(c.req.query('limit') ?? 12) || 12, scope: c.req.query('scope') || null, includeSuperseded: c.req.query('superseded') === '1' }));
+    const date = (v: string | undefined) => (v && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : null);
+    return c.json(await search(ctx, c.req.param('ws'), q, {
+      limit: Number(c.req.query('limit') ?? 12) || 12, scope: c.req.query('scope') || null, includeSuperseded: c.req.query('superseded') === '1',
+      authorities: (c.req.query('authority') ?? '').split(',').filter((a) => D.AUTHORITIES.includes(a as D.Authority)),
+      documentId: c.req.query('document') || null, effectiveFrom: date(c.req.query('from')), effectiveTo: date(c.req.query('to')), tier: c.req.query('tier')?.slice(0, 60) || null,
+    }));
   });
+  api.get('/workspaces/:ws/revisions/:a/compare/:b', (c) => c.json(D.compareRevisions(ctx, c.req.param('ws'), c.req.param('a'), c.req.param('b'))));
+  api.get('/activity', (c) => c.json(W.recentActivity(ctx, Math.min(40, Number(c.req.query('limit') ?? 12) || 12))));
   api.get('/workspaces/:ws/jobs', (c) => { W.getWorkspace(ctx, c.req.param('ws')); return c.json(ctx.jobs.list(c.req.param('ws')).map(presentJob)); });
   api.post('/workspaces/:ws/jobs/:id/cancel', (c) => {
     const job = ctx.jobs.get(c.req.param('id'));
@@ -166,7 +173,7 @@ export function createApp(ctx: Ctx) {
   });
 
   /* ------------------------------ Projects & intake ------------------------------ */
-  const projBody = z.object({ name: z.string().max(200), client: z.string().max(200).optional(), productScope: nullableStr, dueDate: nullableStr });
+  const projBody = z.object({ name: z.string().max(200), client: z.string().max(200).optional(), productScope: nullableStr, tierScope: nullableStr, regionScope: nullableStr, dueDate: nullableStr });
   api.get('/workspaces/:ws/projects', (c) => c.json(P.listProjects(ctx, c.req.param('ws'))));
   api.post('/workspaces/:ws/projects', async (c) => c.json(P.createProject(ctx, c.req.param('ws'), await body(c, projBody)), 201));
   api.get('/workspaces/:ws/projects/:p', (c) => c.json(P.presentProject(ctx, P.getProject(ctx, c.req.param('ws'), c.req.param('p')))));
@@ -185,7 +192,7 @@ export function createApp(ctx: Ctx) {
   });
   api.get('/workspaces/:ws/projects/:p/questions', (c) => c.json(P.listQuestions(ctx, c.req.param('ws'), c.req.param('p'), { includeRemoved: c.req.query('removed') === '1' })));
   api.post('/workspaces/:ws/projects/:p/questions', async (c) => {
-    const b = await body(c, z.object({ text: z.string().min(1).max(4000), afterQuestionId: z.string().max(40).nullable().optional(), ref: nullableStr, section: nullableStr, type: z.enum(['yes_no', 'short_text', 'long_text', 'multiple_choice', 'numeric', 'date']).optional() }));
+    const b = await body(c, z.object({ text: z.string().min(1).max(4000), afterQuestionId: z.string().max(40).nullable().optional(), ref: nullableStr, section: nullableStr, type: z.enum(['yes_no', 'short_text', 'long_text', 'multiple_choice', 'numeric', 'date', 'attachment']).optional() }));
     return c.json(P.addQuestion(ctx, c.req.param('ws'), c.req.param('p'), b), 201);
   });
   api.post('/workspaces/:ws/projects/:p/questions/merge', async (c) => {
@@ -194,7 +201,7 @@ export function createApp(ctx: Ctx) {
   });
   api.get('/workspaces/:ws/projects/:p/edits', (c) => c.json(P.questionEdits(ctx, c.req.param('ws'), c.req.param('p'))));
   api.patch('/workspaces/:ws/questions/:q', async (c) => {
-    const b = await body(c, z.object({ text: z.string().max(4000).optional(), ref: nullableStr, section: nullableStr, type: z.enum(['yes_no', 'short_text', 'long_text', 'multiple_choice', 'numeric', 'date']).optional(), options: z.array(z.string().max(200)).max(30).optional(), required: z.boolean().nullable().optional(), notes: optStr }));
+    const b = await body(c, z.object({ text: z.string().max(4000).optional(), ref: nullableStr, section: nullableStr, type: z.enum(['yes_no', 'short_text', 'long_text', 'multiple_choice', 'numeric', 'date', 'attachment']).optional(), options: z.array(z.string().max(200)).max(30).optional(), required: z.boolean().nullable().optional(), notes: optStr, explanationRequired: z.boolean().optional(), conditionalOn: nullableStr, scope: z.object({ product: nullableStr, tier: nullableStr, region: nullableStr }).optional() }));
     return c.json(P.updateQuestion(ctx, c.req.param('ws'), c.req.param('q'), b));
   });
   api.post('/workspaces/:ws/questions/:q/remove', (c) => c.json(P.removeQuestion(ctx, c.req.param('ws'), c.req.param('q'))));
@@ -227,6 +234,10 @@ export function createApp(ctx: Ctx) {
     return c.json(R.saveRevision(ctx, ws, q.id, { text: b.text, yesNo: b.yesNo ?? null, origin: 'manual', evidence: [...carried, ...added], parentRevisionId: b.parentRevisionId ?? null }));
   });
   api.get('/workspaces/:ws/answers/:id', (c) => c.json(R.revisionDetail(ctx, c.req.param('ws'), c.req.param('id'))));
+  api.post('/workspaces/:ws/answers/:id/claims/:idx/links', async (c) => {
+    const b = await body(c, z.object({ evidenceOrd: z.number().int().positive(), decision: z.enum(['confirmed', 'rejected']), note: z.string().max(500).optional() }));
+    return c.json(R.recordClaimLink(ctx, c.req.param('ws'), c.req.param('id'), Number(c.req.param('idx')), b));
+  });
   api.post('/workspaces/:ws/questions/:q/submit', (c) => c.json(R.submitForReview(ctx, c.req.param('ws'), c.req.param('q'))));
   api.post('/workspaces/:ws/questions/:q/decision', async (c) => {
     const b = await body(c, z.object({ revisionId: z.string().max(40), textHash: z.string().length(64), decision: z.enum(['approved', 'revision_requested']), note: z.string().max(2000).optional(), acknowledge: z.array(z.string().max(60)).max(20).optional() }));

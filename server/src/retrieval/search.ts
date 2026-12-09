@@ -9,6 +9,15 @@ export const RRF_K = 60;
 
 export interface SearchOptions {
   limit?: number;
+  /** Only these authorities (e.g. approved_policy). */
+  authorities?: string[];
+  /** Search within one source document. */
+  documentId?: string | null;
+  /** Effective-date window (YYYY-MM-DD, inclusive). Documents without a date are kept unless a bound excludes them explicitly. */
+  effectiveFrom?: string | null;
+  effectiveTo?: string | null;
+  /** Keep passages whose text or document scope names this tier (or that name no tier). */
+  tier?: string | null;
   /** Project product scope: documents scoped to a DIFFERENT product are excluded. */
   scope?: string | null;
   includeSuperseded?: boolean;
@@ -49,6 +58,7 @@ export interface SearchResult {
     semantic: { used: boolean; reason: string; candidates: number; model: string | null };
     excludedByScope: number;
     excludedSuperseded: number;
+    excludedByFilter: number;
     fusion: string;
     ms: number;
   };
@@ -84,9 +94,14 @@ export async function search(ctx: Ctx, workspaceId: string, query: string, opts:
   }
   let excludedByScope = 0;
   let excludedSuperseded = 0;
+  let excludedByFilter = 0;
   const keep = (r: CandRow) => {
     if (opts.scope && r.scope && r.scope !== opts.scope) { excludedByScope++; return false; }
     if (!opts.includeSuperseded && r.authority === 'superseded') { excludedSuperseded++; return false; }
+    if (opts.authorities?.length && !opts.authorities.includes(r.authority)) { excludedByFilter++; return false; }
+    if (opts.documentId && r.document_id !== opts.documentId) { excludedByFilter++; return false; }
+    if (opts.effectiveFrom && r.effective_date && r.effective_date < opts.effectiveFrom) { excludedByFilter++; return false; }
+    if (opts.effectiveTo && r.effective_date && r.effective_date > opts.effectiveTo) { excludedByFilter++; return false; }
     return true;
   };
   lexical = lexical.filter(keep).slice(0, pool);
@@ -138,14 +153,21 @@ export async function search(ctx: Ctx, workspaceId: string, query: string, opts:
   });
   // Deterministic ordering: fused score, then authority, then passage id.
   hits.sort((a, b) => b.fused - a.fused || AUTH_ORDER[a.authority] - AUTH_ORDER[b.authority] || a.passageId - b.passageId);
+  let tierFiltered = hits;
+  if (opts.tier) {
+    const t = opts.tier.toLowerCase();
+    const tierWords = /\b(starter|basic|essentials|standard|team|business|professional|pro|plus|premium|advanced|enterprise|platinum|gold|silver|bronze)\b/i;
+    tierFiltered = hits.filter((h) => h.text.toLowerCase().includes(t) || !tierWords.test(h.text));
+    excludedByFilter += hits.length - tierFiltered.length;
+  }
   return {
     query,
-    hits: hits.slice(0, limit),
+    hits: tierFiltered.slice(0, limit),
     diagnostics: {
       terms: built?.terms ?? [], expanded: built?.expanded ?? [], fts: built?.fts ?? null,
       lexicalCandidates: lexical.length,
       semantic: { used: sem.used, reason: sem.reason, candidates: semCount, model: sem.model },
-      excludedByScope, excludedSuperseded,
+      excludedByScope, excludedSuperseded, excludedByFilter,
       fusion: sem.used ? `Reciprocal rank fusion (k=${RRF_K}) of BM25 and cosine-similarity ranks` : 'BM25 only (semantic retrieval not active)',
       ms: Math.round(performance.now() - t0),
     },
