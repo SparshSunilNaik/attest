@@ -1,0 +1,3 @@
+#!/bin/sh
+# Repository-local hook (core.hooksPath=.githooks). See scripts/git/.
+exec node "$(git rev-parse --show-toplevel)/scripts/git/hook-pre-push.mjs" "$@"
