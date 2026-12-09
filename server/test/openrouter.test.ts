@@ -223,6 +223,47 @@ describe('connected mode with a mock transport', () => {
     expect(calls.length - n).toBe(2);
   });
 
+  it('runs a confirmed batch: nothing is sent while planning, changed requests are skipped, a rate limit pauses it', async () => {
+    await req('PUT', '/api/ai/settings', { openrouter: { model: 'acme/fictional-free:free', allowPaid: false, dailyRequestLimit: 1000, sessionBudgetUsd: 1 } });
+    const proj = (await req('POST', `/api/workspaces/${ws}/projects`, { name: 'Batch' })).body.id;
+    const qs: string[] = [];
+    for (const t of ['Is data encrypted at rest?', 'Which algorithm protects data at rest?', 'Is customer data encrypted?']) qs.push((await req('POST', `/api/workspaces/${ws}/projects/${proj}/questions`, { text: t })).body.id);
+    const before = calls.length;
+    const plan = (await req('POST', `/api/workspaces/${ws}/projects/${proj}/batches/plan`, { mode: 'model', filter: 'unanswered' })).body;
+    expect(calls.length).toBe(before); // planning never contacts the provider
+    expect(plan.questions).toBe(3);
+    expect(plan.estimate.requests).toBe(3);
+    expect(plan.blockers).toEqual([]);
+    expect(plan.estimate.sensitive).toBeGreaterThan(0);
+    const create = (extra: Record<string, unknown>) => req('POST', `/api/workspaces/${ws}/projects/${proj}/batches`, { mode: 'model', filter: 'unanswered', confirmHash: plan.confirmHash, ...extra });
+    expect((await create({})).body.error.code).toBe('sensitive_content');
+    expect(calls.length).toBe(before);
+    // First request succeeds; the second is rate limited twice (one retry), which pauses the batch.
+    const claim = { abstain: false, yes_no: 'yes', claims: [{ text: 'Customer data is encrypted at rest with AES-256.', evidence: ['E1'] }], needs_confirmation: [] };
+    const limited: Reply = () => ({ status: 429, body: JSON.stringify({ error: { code: 429, message: 'Rate limited' } }), headers: { 'retry-after': '0' } });
+    replies.push(ok(claim), limited, limited);
+    const b = (await create({ acknowledgeSensitive: true })).body;
+    await ctx.jobs.whenIdle();
+    let v = (await req('GET', `/api/workspaces/${ws}/batches/${b.id}`)).body;
+    expect(v.status).toBe('paused');
+    expect(v.pauseReason).toMatch(/Rate limited/);
+    expect(v.counts.done).toBe(1);
+    expect(v.counts.pending).toBe(2);
+    // While paused, one question's evidence-facing request changes (a new source): that item must be skipped, not sent.
+    expect((await req('PATCH', `/api/workspaces/${ws}/questions/${qs[2]}`, { text: 'Is customer data encrypted in transit?' })).status).toBe(200);
+    replies.push(ok(claim));
+    const sentBefore = calls.filter((c) => c.url.endsWith('/chat/completions')).length;
+    await req('POST', `/api/workspaces/${ws}/batches/${b.id}/resume`);
+    await ctx.jobs.whenIdle();
+    v = (await req('GET', `/api/workspaces/${ws}/batches/${b.id}`)).body;
+    expect(v.status).toBe('completed');
+    expect(v.counts.done).toBe(2);
+    expect(v.items.find((i: any) => i.questionId === qs[2]).status).toBe('skipped');
+    expect(v.items.find((i: any) => i.questionId === qs[2]).error).toMatch(/differ from the one you confirmed/);
+    expect(calls.filter((c) => c.url.endsWith('/chat/completions')).length).toBe(sentBefore + 1);
+    for (const id of qs.slice(0, 2)) expect((await req('GET', `/api/workspaces/${ws}/questions/${id}/answer`)).body.approved).toBe(false);
+  });
+
   it('every transport call used the fixed base URL', () => {
     expect(calls.length).toBeGreaterThan(5);
     for (const c of calls) expect(c.url.startsWith('https://openrouter.ai/api/v1/')).toBe(true);

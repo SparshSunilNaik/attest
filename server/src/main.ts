@@ -10,6 +10,7 @@ import { createApp } from './http/app.ts';
 import { ingestJob } from './services/documents.ts';
 import { extractJob } from './services/projects.ts';
 import { embedJob } from './retrieval/semantic.ts';
+import { batchJob } from './answer/batch.ts';
 import './review/service.ts';
 import { CredentialStore, type SecurityRunner } from './providers/credentials.ts';
 import { OpenRouterAdapter, type Transport } from './providers/openrouter.ts';
@@ -30,6 +31,9 @@ export function createContext(overrides: Partial<AttestConfig> = {}, extras: Con
   jobs.register('ingest', 'ingest', (job) => ingestJob(ctx, job));
   jobs.register('extract', 'ingest', (job) => extractJob(ctx, job.payload as { projectId: string; revisionId: string }));
   jobs.register('embed', 'model', (job) => embedJob(ctx, job));
+  // Batch drafting: evidence-only batches run beside imports; model batches share the single model lane.
+  jobs.register('batch_extractive', 'misc', (job) => batchJob(ctx, job));
+  jobs.register('batch_model', 'model', (job) => batchJob(ctx, job));
   return ctx;
 }
 

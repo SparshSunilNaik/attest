@@ -10,6 +10,7 @@ import * as P from '../services/projects.ts';
 import * as R from '../review/service.ts';
 import { search } from '../retrieval/search.ts';
 import { assessForQuestion, draftExtractive, draftWithModel, previewModelDraft } from '../answer/draft.ts';
+import { batchView, cancelBatch, createBatch, listBatches, pauseBatch, planBatch, resumeBatch, retryBatch } from '../answer/batch.ts';
 import { aiStatus, refreshCatalog, removeApiKey, setApiKey, updateAiSettings } from '../providers/service.ts';
 import { deliveryPreflight, createExport, exportFile, listExports, EXPORT_KINDS, EXPORT_POLICIES } from '../export/service.ts';
 import { createBackup, listBackups, verifyBackup } from '../backup/backup.ts';
@@ -220,6 +221,20 @@ export function createApp(ctx: Ctx) {
     if (b.mode === 'model') return c.json(await draftWithModel(ctx, c.req.param('ws'), c.req.param('q'), { signal: c.req.raw.signal, ...(b.previewHash ? { previewHash: b.previewHash } : {}), ...(b.acknowledgeSensitive ? { acknowledgeSensitive: true } : {}) }));
     return c.json(await draftExtractive(ctx, c.req.param('ws'), c.req.param('q')));
   });
+  const batchBody = z.object({ mode: z.enum(['extractive', 'model']), filter: z.enum(['unanswered', 'unapproved']) });
+  api.post('/workspaces/:ws/projects/:p/batches/plan', async (c) => {
+    const b = await body(c, batchBody);
+    const { _internal, ...plan } = await planBatch(ctx, c.req.param('ws'), c.req.param('p'), b.mode, b.filter);
+    void _internal;
+    return c.json(plan);
+  });
+  api.post('/workspaces/:ws/projects/:p/batches', async (c) => c.json(await createBatch(ctx, c.req.param('ws'), c.req.param('p'), await body(c, batchBody.extend({ confirmHash: z.string().length(64), acknowledgeSensitive: z.boolean().optional() }))), 201));
+  api.get('/workspaces/:ws/projects/:p/batches', (c) => c.json(listBatches(ctx, c.req.param('ws'), c.req.param('p'))));
+  api.get('/workspaces/:ws/batches/:id', (c) => c.json(batchView(ctx, c.req.param('ws'), c.req.param('id'))));
+  api.post('/workspaces/:ws/batches/:id/pause', (c) => c.json(pauseBatch(ctx, c.req.param('ws'), c.req.param('id'))));
+  api.post('/workspaces/:ws/batches/:id/resume', (c) => c.json(resumeBatch(ctx, c.req.param('ws'), c.req.param('id'))));
+  api.post('/workspaces/:ws/batches/:id/cancel', (c) => c.json(cancelBatch(ctx, c.req.param('ws'), c.req.param('id'))));
+  api.post('/workspaces/:ws/batches/:id/retry', (c) => c.json(retryBatch(ctx, c.req.param('ws'), c.req.param('id'))));
   api.post('/workspaces/:ws/questions/:q/draft/preview', async (c) => c.json(await previewModelDraft(ctx, c.req.param('ws'), c.req.param('q'))));
   api.post('/workspaces/:ws/questions/:q/revisions', async (c) => {
     const b = await body(c, z.object({
