@@ -1,4 +1,33 @@
-# Performance (observed)
+# Performance
+
+## Session 02 comparison (2026-12-10, Apple M4, Node 26.15)
+
+Same benchmark (`pnpm bench`, 18,152 passages) and the same machine as the Session 01 baseline. Peak RSS covers the whole benchmark process, including generating its test documents.
+
+| Measure | Session 01 | Session 02 | Change |
+| --- | --- | --- | --- |
+| Retrieval, 200 queries | p50 3.3 ms, p95 9.3 ms | p50 3.3 ms, p95 9.4 ms | unchanged |
+| Evidence assessment, 100 questions | 462 ms | 526 ms | +14% (structured propositions and scope checks) |
+| Draft from evidence, 500 questions | 2,948 ms | 3,353 ms | +14% (≈6.7 ms per question; structured claim verification) |
+| Studio: open a question (API) | p50 5 ms, p95 11 ms | p50 5.4 ms, p95 11.6 ms | unchanged within noise |
+| Write-back, 500 answers (with fidelity check) | 91 ms | 94 ms | unchanged |
+| 4 imports + 50 searches together | 396 ms (searches 223 ms) | 378 ms (searches 224 ms) | unchanged |
+| Benchmark peak RSS | ≈ 0.5 GB | 528 MB (process maximum 585 MB) | unchanged |
+| Server start to `/api/health` | ≈ 0.3 s | 0.22 s | faster |
+| Initial JavaScript | 324 KB (95 KB gzip) | **254 KB (79 KB gzip)** | −22%: pages are now loaded on demand |
+| CSS | 33 KB | 48 KB (10 KB gzip) | +45%: the new design system |
+
+**Loaded on demand.** Response Studio 61 KB, Knowledge 30 KB, Intake 27 KB, Settings 27 KB, Delivery 13 KB. The original-PDF viewer (pdf.js, 445 KB plus a 1.27 MB worker, 132 KB + 378 KB gzip) loads only when someone opens the Original PDF tab.
+
+**Streaming backups.** Backing up a data folder with 384 MB of incompressible files raised peak RSS by about 70 MB (334 → 405 MB) and took 5.6 s; verification took 0.34 s. Before Session 02 the whole archive was built in memory.
+
+**Batch drafting** runs one question at a time on its own job lane; evidence-only batches run beside imports, and model batches share the single model lane, so a batch never starves interactive search.
+
+**Not measured:** browser frame timing for the thread animation (it is a single SVG path drawn over 260 ms and redrawn on scroll with `requestAnimationFrame`), and any model latency (no model was run).
+
+---
+
+# Session 01 performance (historical)
 
 These are observed results from `pnpm bench` on 2026-12-10, on an Apple M4 MacBook Air (10 cores, 24 GB RAM) running macOS 27.2.1 and Node 26.15.0. Each figure comes from one run. The inputs are synthetic, fictional documents generated at run time.
 

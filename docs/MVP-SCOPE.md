@@ -1,4 +1,37 @@
-# MVP scope: Session 01
+# MVP scope
+
+## Session 02: Evidence Studio, intelligence reliability and OpenRouter readiness
+
+| Milestone | Status | Notes |
+| --- | --- | --- |
+| M9 Baseline and safety | Done | Baseline measurements, verified owner backup, checkpoint register; migrations validated on isolated owner copies only |
+| M10 Design system and shell | Done | Three rendered concepts, Evidence Studio selected (`docs/DESIGN-CONCEPTS.md`), tokens in `design-system/MASTER.md`; full-height shell, horizontal navigation, always-visible privacy pill |
+| M11 Knowledge Vault | Done | Document shelf with real opening text, list view, grouping; reader with page/sheet/section boundaries, find, revision compare; original PDF rendered locally (bundled pdf.js); contextual search inspector with filters and diagnostics |
+| M12 Intake and Response Studio | Done | Live job progress, section/type map, correction filters, per-question scope and constraints; claim spans, claim-to-evidence thread, verdict ladder, claim-link confirmation, approval disclosure |
+| M13 Delivery and Settings | Done | Package preview from the exporters' own text; AI and privacy settings; responsive behaviour from 1920×1080 to 320 px |
+| M14 Deterministic intelligence | Done, with stated accuracy | Structured propositions (scope, value, unit, polarity, modality, certification); scope-aware conflicts vs scope differences; answer types (attachment, explanation required, conditional, ambiguous) |
+| M15 OpenRouter readiness | Done against a **mock** only | Provider abstraction (none / Ollama / OpenRouter), Private and Connected modes with consent, key storage, outbound preview and redaction, spending limits, exact model IDs, catalogue on request |
+| M16 Independent evaluation | Done | Frozen before the first run; first-run results reported; now tuning evidence (`docs/EVALUATION.md`) |
+| M17 Embeddings architecture | Done against a mock | Per-workspace index pinned to provider, model and dimension; remote embeddings with separate consent; never automatic |
+| M18 Jobs and backups | Done | Durable batch drafting (pause, resume, cancel, retry, stale protection, request budgeting); streaming backups with hostile-archive tests |
+| M19 Licence | Done | `buffers@0.1.1` removed via an `unzipper` override; write-back fidelity unchanged (`docs/THIRD-PARTY-LICENCES.md`) |
+| M20 Security and performance | Done | Session 02 security regression suite; performance comparison (`docs/PERFORMANCE.md`) |
+| M21 Review and release | Done | Independent visual review (`docs/DESIGN-AUDIT.md`), documentation, verification, push |
+
+### Known limitations after Session 02
+
+1. **No real model has been run.** Local and OpenRouter drafting and embeddings are tested only with mocks. `docs/REAL-MODEL-ACCEPTANCE.md` lists what to check on the first real run.
+2. Evidence-state accuracy is about 78–90% (deterministic). Two adversarial region swaps in the independent set still pass.
+3. The independent set is now tuning evidence. A fresh set from new authors is needed for an honest generalisation figure.
+4. **No OCR.** Image-only PDFs are now reported as failed imports with guidance (never as indexed sources), and remain viewable.
+5. Secret detection before sending is pattern-based.
+6. Firefox browser tests still cannot run on this machine; real Safari with VoiceOver was not tested.
+7. Write-back into DOCX or PDF questionnaires is not supported.
+8. Remote semantic search sends each search query while a remote index is in use (disclosed in its consent).
+
+---
+
+# Session 01 scope (historical)
 
 **Goal.** One complete, local workflow: create a workspace, then import knowledge, then import a questionnaire, then extract questions, then retrieve evidence, then draft answers, then review, then export. It must work without any AI model.
 
@@ -37,8 +70,8 @@ Cloud hosting, multi-tenant use, billing, teams and invitations, SSO, Drive, Sha
 3. **Question type inference** is about 70–75% on DOCX, PDF and CSV. The type is easy to correct in Intake.
 4. **No model has been evaluated.** The model path is tested only against a mock server. Prompt-injection resistance with a real model is unknown.
 5. **No OCR.**
-6. **Licence issue:** the transitive `buffers@0.1.1` (via ExcelJS) declares no licence.
-7. Backups are built in memory, which is not suitable for data folders of several GB.
+6. ~~**Licence issue:** the transitive `buffers@0.1.1` (via ExcelJS) declares no licence.~~ Resolved in Session 02.
+7. ~~Backups are built in memory.~~ Streamed in Session 02.
 8. Firefox browser tests cannot run on this machine. Real Safari and VoiceOver were not tested.
 9. The approval reviewer is a per-workspace name. There are no user accounts; this is single-user by design.
 10. Write-back into DOCX or PDF questionnaires is not supported. Those questionnaires get a separate response document.

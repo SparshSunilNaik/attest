@@ -2,9 +2,9 @@
 
 **Every answer. Backed by evidence.**
 
-Attest is a local-first workspace for answering RFPs, RFIs and security or vendor due-diligence questionnaires from your company's own documents. For every answer it shows what evidence supports it, what is uncertain or conflicting, and whether a person approved that exact wording. It runs entirely on one computer. AI drafting through a local Ollama model is optional, and Attest is fully usable without it.
+Attest is a local-first workspace for answering RFPs, RFIs and security or vendor due-diligence questionnaires from your company's own documents. For every answer it shows what evidence supports it, what is uncertain or conflicting, and whether a person approved that exact wording. It runs on one computer. AI drafting is optional, and Attest is fully usable without it: drafts can come straight from quoted evidence, from a local Ollama model, or (only after you turn on Connected mode and confirm each request) from a model on OpenRouter.
 
-> Status: Session 01 local MVP, verified on macOS (Apple silicon). It is not commercially production-ready. See `docs/MVP-SCOPE.md` for what is and is not done.
+> Status: Session 02 (Evidence Studio), verified on macOS (Apple silicon). It is not commercially production-ready. See `docs/MVP-SCOPE.md` for what is and is not done.
 > Attest is proprietary software. No licence is granted.
 
 ## Quick start
@@ -33,21 +33,21 @@ Open http://127.0.0.1:4317 and choose **Open the sample company**. It creates th
 | Check Ollama availability (read-only, never pulls models) | `pnpm ollama:check` |
 | Seed the fictional demo company from the command line | `pnpm seed:demo` |
 | Unit and integration tests (Vitest) | `pnpm test` |
-| Evaluation harness (corpus) | `pnpm eval` · held-out: `pnpm eval --set holdout` |
-| Browser tests (Chromium + WebKit) | `pnpm test:e2e` (requires `pnpm exec playwright install chromium webkit` once) |
+| Evaluation harness (corpus) | `pnpm eval` · `pnpm eval --set holdout` · `pnpm eval --set independent` |
+| Browser tests (Chromium + WebKit) | `pnpm test:e2e` (requires `pnpm exec playwright install chromium webkit` once). OpenRouter is tested against a local mock server; no request leaves the machine. |
 | Performance benchmark | `pnpm bench` |
 | Create / verify a backup | `pnpm backup` · `node server/src/cli/backup.ts verify <file>` |
 | Restore a backup into an empty folder | `node server/src/cli/backup.ts restore <file> <empty-folder>` |
-| Dependency licence audit | `pnpm licences` |
+| Dependency licence audit | `pnpm run licences` |
 | Full verification gate (isolated worktree) | `pnpm verify` |
 
 ## Where data lives
 
-All private data stays in `~/Library/Application Support/Attest` on macOS, or in `ATTEST_DATA_DIR` if that is set. That includes the SQLite database (WAL), managed copies of imported files, exports and backups. Folders are created `0700` and files `0600`. **Data is not encrypted by Attest.** Use FileVault for disk encryption. Nothing is stored in the repository, and nothing leaves the machine. The server binds to `127.0.0.1` only.
+All private data stays in `~/Library/Application Support/Attest` on macOS, or in `ATTEST_DATA_DIR` if that is set. That includes the SQLite database (WAL), managed copies of imported files, exports and backups. Folders are created `0700` and files `0600`. **Data is not encrypted by Attest.** Use FileVault for disk encryption. Nothing is stored in the repository. The server binds to `127.0.0.1` only. In the default **Private mode** nothing leaves the machine; **Connected mode** (OpenRouter) is off until you enable it, and every request is previewed before it is sent. API keys are never stored in the data folder.
 
 ## Configuration (environment variables)
 
-`ATTEST_PORT` (default 4317) · `ATTEST_DATA_DIR` · `ATTEST_OLLAMA_URL` (default `http://127.0.0.1:11434`; loopback only) · `ATTEST_MAX_UPLOAD_MB` (default 40) · `ATTEST_TODAY` (fixed date for tests).
+`ATTEST_PORT` (default 4317) · `ATTEST_DATA_DIR` · `ATTEST_OLLAMA_URL` (default `http://127.0.0.1:11434`; loopback only) · `ATTEST_OPENROUTER_API_KEY` (optional; read at runtime, never stored) · `ATTEST_MAX_UPLOAD_MB` (default 40) · `ATTEST_TODAY` (fixed date for tests).
 
 ## Documentation
 
@@ -55,7 +55,10 @@ All private data stays in `~/Library/Application Support/Attest` on macOS, or in
 - `docs/COMPETITOR-LANDSCAPE.md`: Loopio, Responsive, Conveyor, Vanta, Inventive AI, AutoRFP.ai
 - `docs/MVP-SCOPE.md`: milestone coverage, deferred work, known limitations
 - `docs/ARCHITECTURE-DECISIONS.md`: architecture and the reasons for each choice
-- `docs/DESIGN.md`: three explored directions and the selected one
+- `docs/DESIGN.md`: Session 01 design; `docs/DESIGN-CONCEPTS.md`, `design-system/MASTER.md` and `docs/DESIGN-AUDIT.md`: the Session 02 Evidence Studio concepts, design system and independent review
+- `docs/OPENROUTER-RESEARCH.md`: the OpenRouter API as documented, and how Attest uses it
+- `docs/REAL-MODEL-ACCEPTANCE.md`: checklist for the first real-model run (not yet done)
+- `docs/SESSION-02-CHECKPOINTS.md`: Session 02 commits, verification and rollback notes
 - `docs/EVALUATION.md`: measured results, per capability
 - `docs/SECURITY-PRIVACY.md`: threat model and controls
 - `docs/PERFORMANCE.md`: observed benchmark results

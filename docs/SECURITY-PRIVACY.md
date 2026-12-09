@@ -4,11 +4,14 @@ Attest processes confidential company documents and security answers on one comp
 
 ## Data handling
 
-- **Local only.** The server binds to 127.0.0.1 and refuses any non-loopback interface. It makes no outbound connections apart from an optional Ollama on the same machine, which is validated as loopback. There is no telemetry, analytics, remote font loading or CDN.
+- **Local only by default.** The server binds to 127.0.0.1 and refuses any non-loopback interface. In the default **Private mode** it makes no outbound connections apart from an optional Ollama on the same machine, which is validated as loopback. There is no telemetry, analytics, remote font loading or CDN.
+- **Connected mode (optional, Session 02).** OpenRouter is the only remote service Attest can contact, at the fixed base URL `https://openrouter.ai/api/v1`, with redirects refused. Connected mode requires OpenRouter as the provider and acceptance of a versioned disclosure; switching provider or removing the key returns to Private mode. Each drafting request is shown in full before sending (passages, detected sensitive items, size, cost estimate) and is sent only with the exact preview hash. A batch is confirmed as a whole; every request it sends must equal the request shown at confirmation, otherwise that question is skipped. Remote embeddings need their own consent and are only started by a person. Company and client names are never sent; document names are omitted by default; detected secrets are redacted.
+- **API keys** are write-only: kept for the session in memory, in the macOS Keychain (written through `security -i` on stdin, never as a process argument) or read from `ATTEST_OPENROUTER_API_KEY`. A key is never written to the database, logs, audit events, exports or backups, never returned to the browser after saving, and is scrubbed from provider error messages.
+- **Spending.** Paid and unknown-price models are refused unless paid inference is allowed explicitly; a session budget and a daily request limit are enforced before each request; every request (and refusal) is recorded in a local usage ledger. Attest never falls back to a different model or provider.
 - **Storage.** Data lives in `~/Library/Application Support/Attest` or `ATTEST_DATA_DIR`. Directories are `0700` and files `0600`: the database, WAL, managed copies, exports and backups. Imported originals are stored content-addressed per workspace and are never modified.
 - **Encryption.** Attest does not encrypt data at rest. Protection relies on macOS account permissions and FileVault. The UI and README state this plainly.
 - **Deletion.** Deleting a source removes its revisions, segments, passages, index entries and managed file (if nothing else uses it). Answers that cited it keep a bounded quote for audit and go back to review. Deleting a workspace removes all of its rows, its managed files and its audit events.
-- **Backups** contain private data. They are written `0600` in the private folder and carry a SHA-256 manifest. Restore only ever writes into an empty folder.
+- **Backups** contain private data. They are streamed in bounded memory into a `.partial` file that is renamed only when complete (`0600`, private folder) and carry a SHA-256 manifest plus per-entry CRCs. Verification and restore stream each entry and refuse truncated, oversized, duplicate-path, traversal and bomb-like archives. Restore only ever writes into an empty folder. Keys are never in a backup because they never live in the data folder.
 - **Logs** contain the method, path and error class only. Document content and request bodies are never logged.
 
 ## Threats and controls
@@ -32,11 +35,19 @@ Attest processes confidential company documents and security answers on one comp
 | Cross-workspace leakage | Every query is scoped by workspace; evidence from another workspace is rejected when citing | `security.test.ts` |
 | Unsafe downloads | `Content-Disposition: attachment`, sanitised names, `nosniff`, `no-store` | `integrity.test.ts` |
 | Stale or forged approvals | Approval bound to revision id plus text hash; client must echo the hash; blockers acknowledged explicitly | `integrity.test.ts`, eval approval checks |
+| Silent remote transmission | Private mode by default; Connected mode needs the provider and a versioned disclosure; per-request preview hash; batch-level confirmed hashes; remote embeddings need separate consent and never extend automatically on import | `openrouter.test.ts`, `security-s02.test.ts`, `e2e/openrouter-mock.spec.ts` (all with a mock transport and external fetch blocked) |
+| Secrets sent to a provider | Pattern-based secret and personal-data detection; redaction before drafting **and** embedding (a test caught and fixed an embedding path that skipped redaction); sensitive findings must be acknowledged | `openrouter.test.ts` |
+| Credential leakage | Write-only key; never in DB, logs, audit, exports, backups or responses; scrubbed from errors; Keychain via stdin | `openrouter.test.ts`, `security-s02.test.ts` |
+| Runaway spending | No paid or unknown-price models unless allowed; session budget; daily request limit; batch plan checks the whole batch up front; systemic errors pause a batch | `openrouter.test.ts`, `batch.test.ts` |
+| Model output mixing / poisoned index | One semantic index per workspace pinned to provider, model and dimension; mismatches refused | `openrouter.test.ts` |
+| Hostile backup archives | Streaming reader with directory limits, CRC and declared-size enforcement during inflation | `backup-stream.test.ts` |
+| CSRF on new routes | Batch, embedding, AI, key, catalogue and claim-link writes all require the CSRF header and same origin | `security-s02.test.ts` |
 
 ## Known gaps
 
 - No authentication. Anyone who can use this macOS account, or reach its loopback port, can use Attest. There is a single local user by design.
 - No at-rest encryption beyond FileVault.
 - BM25 statistics are global across workspaces. Ranking scores can therefore be influenced, in principle, by another workspace's vocabulary. No content or identifiers cross workspaces.
-- Resistance to prompt injection has not been tested with a real model.
+- Resistance to prompt injection has not been tested with a real model. No real OpenRouter request was made in Session 02; provider-side behaviour (data-collection and zero-retention routing, actual billing) is documented from OpenRouter's documentation but not observed.
+- Secret detection is pattern-based and will miss some secrets; the preview exists so a person can check.
 - Not externally penetration-tested. No third-party security review.

@@ -93,8 +93,44 @@ Jobs are SQLite rows. On startup, `recover()` re-queues jobs that were running a
 
 ## ADR-11: Frontend
 
-React 19 with Vite 8 and Tailwind 4 design tokens; fonts are self-hosted through Fontsource. There are no external requests. Asset inlining is disabled so that `font-src 'self'` holds. A small hash router and a fetch layer refetch after writes. The workspaces are full-height grids with bounded scroll panes. Below 980 × 560 the layout falls back to normal page scrolling. See `docs/DESIGN.md`.
+React 19 with Vite 8 and Tailwind 4 design tokens; fonts are self-hosted through Fontsource. There are no external requests. Asset inlining is disabled so that `font-src 'self'` holds. A small hash router and a fetch layer refetch after writes. The workspaces are full-height grids with bounded scroll panes. Below 980 × 560 the layout falls back to normal page scrolling. See `docs/DESIGN.md`. (Superseded in Session 02 by ADR-19.)
 
 ## ADR-12: Dependencies
 
-Dependencies are pinned and resolved by pnpm (which enforces a minimum release age). The runtime dependencies are hono, @hono/node-server, zod, fflate, fast-xml-parser, pdfjs-dist, exceljs and docx. **Licence issue:** ExcelJS pulls `buffers@0.1.1` (through unzipper → binary), and that package declares no licence. Attest already has its own safe ZIP reader. Replacing ExcelJS's read path, and then the dependency, is a Session 02 item (see `docs/THIRD-PARTY-LICENCES.md`).
+Dependencies are pinned and resolved by pnpm (which enforces a minimum release age). The runtime dependencies are hono, @hono/node-server, zod, fflate, fast-xml-parser, pdfjs-dist, exceljs and docx. **Licence issue:** ExcelJS pulls `buffers@0.1.1` (through unzipper → binary), and that package declares no licence. Attest already has its own safe ZIP reader. Resolved in Session 02 by ADR-20 (see `docs/THIRD-PARTY-LICENCES.md`).
+
+---
+
+# Session 02 decisions
+
+## ADR-13: Structured propositions before lexical overlap
+
+Claims and evidence are parsed into propositions (predicate, subject, value, unit, comparator, polarity, modality, certification status, and product/tier/region scope) before any lexical comparison. A claim is "supported" only when a cited statement matches field by field and its scope applies (or is genuinely universal); a missing scope is **not** treated as universal. The lexical path remains as a fallback but can only support near-verbatim text, and inexact values are labelled weak. Capability matrices are read row by row per product column. Conflicts require the same predicate, subject, event and audience across different documents; the same fact differing by product, tier or region is reported as a **scope difference**, not a conflict. *Why:* the Session 01 lexical verifier passed adversarial claims that reused evidence wording for another product or tier. *Cost:* about 14% slower assessment (see `docs/PERFORMANCE.md`), and the vocabulary of predicates is hand-written, so unfamiliar phrasing falls back to conservative "not confirmed".
+
+## ADR-14: Provider abstraction with Private mode as the default
+
+Drafting has three providers: none (default), Ollama (local) and OpenRouter (remote), behind one interface. A separate **privacy mode** (Private by default, Connected on explicit consent) governs whether anything may leave the computer, independent of which provider is selected. OpenRouter requests are non-streaming, schema-constrained (`response_format: json_schema`, strict), routed with `data_collection: deny`, `zdr: true`, `require_parameters: true` and `allow_fallbacks: false`, use exact model IDs only (routers and aliases refused), never follow redirects, and retry a 429 at most once. Every request is previewed and sent only with the matching preview hash. *Why:* the brief requires that nothing be sent silently, and that local-to-remote or model fallbacks never happen without a person deciding. *Alternatives:* streaming (rejected: partial output cannot be verified before display); provider SDKs (rejected: a small fetch adapter with an injectable transport is easier to audit and to mock).
+
+## ADR-15: Credentials never touch the data folder
+
+API keys are held in process memory for the session, in the macOS Keychain (via `security -i` on stdin, so the key never appears in a process list), or read from an environment variable. They are never written to SQLite, logs, audit events, exports or backups, and are scrubbed from provider errors. *Why:* backups and the data folder are the most likely things to be copied or shared.
+
+## ADR-16: Durable batches with planned-against revisions
+
+Batch drafting stores a batch row and one item per question with the answer revision it was planned against. The job re-reads the batch between items (so pause and cancel take effect), skips any answer that changed, never touches approved answers, and after a crash retries an interrupted item only if its answer is untouched. OpenRouter batches store the per-question request hashes shown at confirmation and skip, rather than send, any request that would differ. *Why:* a long batch must not overwrite a person's edits or send text the person did not see.
+
+## ADR-17: One semantic index per workspace, pinned to model and dimension
+
+`embedding_indexes` records the provider, model and vector dimension; vectors are keyed by provider and model. Building with a different embedder is refused until the index is deleted; a vector of the wrong dimension stops the build. A remote index needs its own consent, is never extended automatically on import (it is marked stale instead), and uses the same redaction and spending limits as drafting. *Why:* mixing vectors from different models silently corrupts ranking, and silent remote indexing would transmit the whole vault.
+
+## ADR-18: Streaming backups
+
+Backups are written by a small streaming ZIP writer (Node zlib streams and the built-in CRC-32) into a `.partial` file renamed on completion, and read back by offset with per-entry CRC, declared-size and SHA-256 checks. No ZIP64: entries and archives are limited to 4 GiB, which is stated in the error. *Why:* building the archive in memory did not scale to large data folders. *Alternative:* fflate's streaming API (rejected to keep exact control of limits and back-pressure on both sides).
+
+## ADR-19: Evidence Studio interface
+
+The interface is a dark desk with documents as lit paper; one signal colour marks selection, the claim-to-evidence thread and approval. The thread is an SVG overlay measured from the DOM, drawn only for a real evidence link, routed through the gutter so it never crosses answer text, and hidden from assistive technology (the claim inspector states the same link in text). Every page grid has a single bounded row, so the document never scrolls at desktop and tablet sizes; panes scroll instead. Below 768 px wide or 600 px tall the layout falls back to normal page scrolling. Pages and the pdf.js viewer are loaded on demand. See `design-system/MASTER.md` and `docs/DESIGN-CONCEPTS.md`.
+
+## ADR-20: Dependency licence remediation by override
+
+`buffers@0.1.1` (no declared licence) reached Attest only through ExcelJS's `unzipper@0.10`, which serves a streaming reader Attest never calls. `pnpm-workspace.yaml` overrides `unzipper` to `0.12.3` (MIT), which no longer depends on `binary`/`buffers`. *Why:* replacing ExcelJS entirely would risk write-back fidelity for no functional gain; the override removes the unlicensed code with no behaviour change, verified by the write-back fidelity gate.

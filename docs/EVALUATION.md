@@ -1,4 +1,50 @@
-# Evaluation (Session 01)
+# Evaluation
+
+## Session 02 (2026-12-10)
+
+### Independent set: first run (the honest number)
+
+Three new fictional organisations (Brindlecote, Corriebeck, Quillmere) were written for Session 02 with their own documents, questionnaires (XLSX, DOCX, CSV) and expected answers, including tier and region scope, yes/no-with-explanation and conditional questions, real conflicts, scope differences that are *not* conflicts, and injected adversarial claims. The set was frozen (`fixtures/independent/FROZEN.sha256`, commit `046af55`) **before** Attest was first run on it.
+
+| Measure (first run, before any fix) | Result |
+| --- | --- |
+| Facts ingested at the stated location | 106/106 |
+| Evidence-state match | 64/82 (78%) |
+| Unsafe "supported" (a question marked supported that should not be) | 1 |
+| Real conflicts detected | 2/2, with **3 false conflicts** |
+| Answer type | ≈76/82 |
+| Claim checks | TP 12, **FP 4**, TN 40, FN 14 (**3 safety-critical false positives**: a negated certification, a misread minimum, a unit mismatch); 17 checks had evidence facts the harness could not resolve |
+
+### Fixes after the first run, and why the set is now tuning evidence
+
+The first run exposed real, general defects, and they were fixed generically (`6a8f3c6`, `511bc02`): negated certifications ("does not currently hold"), comparator handling for minimums, unit-aware value checks in the lexical path, tier-only affirmations treated as partial, and subprocessor locations kept out of data-residency conflicts. Because these fixes were made after looking at the independent results, **the independent set is now tuning evidence too.** The numbers below are therefore not a fresh generalisation estimate. A genuinely new set is needed for that (see the future checklist).
+
+### Current results (deterministic, no AI)
+
+| Set | Evidence state | Conflicts (detected / false) | Answer type | Adversarial claims flagged | Integrity gates |
+| --- | --- | --- | --- | --- | --- |
+| Corpus: Kestrava | 90% and 80% (two questionnaires) | 1/1 / 1 false | 100% | 13/13 | pass |
+| Corpus: Tamberlin Ridge | 78.3% | 0/0 / 0 | 100% | 8/8 | pass |
+| Corpus: Velloran (sample) | 83.3% | 1/1 / 0 | 100% | 13/13 | pass |
+| Independent (now tuning): Brindlecote | 81.5% | 2/2 / 1 false | 100% | 30/30 | pass |
+| Independent (now tuning): Corriebeck | 78.6% | 0/0 / 0 | 89.3% | 14/14 | pass |
+| Independent (now tuning): Quillmere | 85.2% | 0/0 / 0 | 88.9% | **35/37** | pass |
+
+Independent claim checks now: TP 12, FP 1, TN 43, FN 14, **no safety-critical false positives**. Missed claims are conservative (Attest says "not confirmed", never "supported"): most are lexical-only matches, values stated differently, or scope the verifier cannot confirm.
+
+Integrity gates pass on every set: every citation resolves, approval integrity 6/6, write-back fidelity (every cell, formula, merge, validation and style preserved; the original file unchanged), no forbidden claims asserted, no definite yes/no on unsupported evidence, and CSV fidelity.
+
+### Known limitations from this evaluation
+
+- **Two Quillmere adversarial region swaps pass** (claims that move data residency to a different region where the source names regions in a list). Documented, not fixed in this session.
+- Evidence-state accuracy is about 78–90%: errors are mostly "partial" where the key expects "supported" (conservative), plus a few "insufficient" where a fact is phrased indirectly.
+- One extraction false positive in a Corriebeck DOCX (a sentence-like instruction read as a question).
+- Model-drafted answers were **not** evaluated: no models were downloaded and no real OpenRouter request was made. The OpenRouter path is tested only through a local mock transport.
+
+---
+
+# Session 01 evaluation (historical)
+
 
 Measured on 2026-12-09/10 with the deterministic engine. **No language model was evaluated**: none is installed on the development machine, and none was downloaded. Every metric below is reported separately. There is deliberately no single "AI accuracy" number.
 
