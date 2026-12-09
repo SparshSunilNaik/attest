@@ -62,7 +62,9 @@ describe('propositions', () => {
     const up = extractPropositions('Meridian has a 99.9% monthly uptime target.', { lex })[0]!;
     expect(valueConsistent({ norm: 99.95, comparator: '=', unit: '%' }, up)).toBe(false);
     expect(valueConsistent({ norm: 99.9, comparator: '=', unit: '%' }, up)).toBe(true);
-    expect(extractPropositions('Support is available 24x7.', { lex }).every((p) => p.norm === null)).toBe(true);
+    const sup = extractPropositions('Support is available 24x7.', { lex });
+    expect(sup.every((p) => p.unit !== 'hours')).toBe(true); // coverage, not a 24-hour duration
+    expect(sup[0]!.value).toBe('24x7');
   });
 
   it('carries table-row scope to every cell', () => {
@@ -75,5 +77,21 @@ describe('propositions', () => {
 
   it('frames question predicates leniently (Session 01 miss: "For how many days are backups kept?")', () => {
     expect(frameQuestion('For how many days are backups kept?', lex).predicates).toContain('backup_retention');
+  });
+});
+
+describe('capability matrices and ambiguous scope', () => {
+  const lx = buildLexicon({ products: ['Velloran Meridian', 'Velloran Kite'] });
+  it('reads matrix rows per product column', () => {
+    const ps = extractPropositions('Capability: Single sign-on (SSO) | Velloran Meridian: SAML 2.0 and OpenID Connect single sign-on | Velloran Kite: Not supported; email and password sign-in only', { lex: lx });
+    const kite = ps.find((p) => p.scope.products.includes('Velloran Kite'))!;
+    const mer = ps.find((p) => p.scope.products.includes('Velloran Meridian'))!;
+    expect(kite.predicate).toBe('sso');
+    expect(kite.polarity).toBe('negative');
+    expect(mer.polarity).toBe('positive');
+  });
+  it('does not merge two products into one scope', () => {
+    const ps = extractPropositions('Velloran Meridian and Velloran Kite are our products; customer data is encrypted at rest with AES-256.', { lex: lx });
+    expect(ps.find((p) => p.predicate === 'encryption_at_rest')!.scopeExplicit).toBe(false);
   });
 });

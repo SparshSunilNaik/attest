@@ -3,6 +3,7 @@ import { j, pj } from '../db/index.ts';
 import { audit } from '../audit.ts';
 import type { SourceLoc } from '../ingest/types.ts';
 import { verifyAnswer, type EvidenceItem, type Verification } from '../answer/verify.ts';
+import { questionFrame } from '../answer/scope.ts';
 import type { SupportState } from '../answer/assess.ts';
 import { getQuestion, getProject, onQuestionChanged, presentQuestion, type QuestionRow, type ReviewState } from '../services/projects.ts';
 import { onEvidenceChanged, passageText, requireWorkspace } from '../services/documents.ts';
@@ -102,7 +103,8 @@ export function saveRevision(ctx: Ctx, workspaceId: string, questionId: string, 
   const prevConflicts = q.current_answer_id ? pj<{ conflicts?: { summary: string; severity: string }[] }>(ctx.db.get<{ verification: string }>('SELECT verification FROM answer_revisions WHERE id = ?', q.current_answer_id)?.verification, {}).conflicts : undefined;
   const conflicts = input.conflicts ?? prevConflicts ?? [];
   const items = evidenceItems(ctx, workspaceId, ev.map((e, i) => ({ ord: i + 1, passageId: e.passageId, documentId: e.documentId, documentName: e.documentName, quote: e.quote, role: e.role, removed: e.removed })));
-  const verification: Verification & { conflicts?: unknown } = { ...verifyAnswer({ text, yesNo, questionText: q.text, questionType: q.type, evidence: items, conflicts }), conflicts };
+  const { frame, lex } = questionFrame(ctx, workspaceId, q, getProject(ctx, workspaceId, q.project_id));
+  const verification: Verification & { conflicts?: unknown } = { ...verifyAnswer({ text, yesNo, questionText: q.text, questionType: q.type, evidence: items, conflicts, lex, questionScope: frame.scope }), conflicts };
   const ws = requireWorkspace(ctx, workspaceId);
   const id = newId('ans');
   const now = nowIso();

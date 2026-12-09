@@ -2,6 +2,7 @@ import type { Ctx } from '../context.ts';
 import { j, pj } from '../db/index.ts';
 import { audit } from '../audit.ts';
 import { buildPassages } from '../ingest/passages.ts';
+import { discoverTiers } from '../answer/propositions.ts';
 import { parseIsolated } from '../ingest/parse.ts';
 import { sanitizeFileName, sniffFormat } from '../ingest/sniff.ts';
 import { ParseError, type ParsedDoc, type SourceLoc } from '../ingest/types.ts';
@@ -206,7 +207,7 @@ export async function ingestJob(ctx: Ctx, job: JobContext) {
     db.run("UPDATE document_revisions SET parse_status = 'superseded' WHERE document_id = ? AND revno < ? AND parse_status IN ('parsed','pending','parsing')", doc.id, now.revno);
     db.run(
       "UPDATE document_revisions SET parse_status = 'parsed', parser = ?, warnings = ?, stats = ?, error = NULL WHERE id = ?",
-      parsed.parser, j(parsed.warnings), j({ ...parsed.stats, segments: parsed.segments.length }), revisionId,
+      parsed.parser, j(parsed.warnings), j({ ...parsed.stats, segments: parsed.segments.length, scopeTerms: discoverTiers(parsed.segments.map((sg) => sg.text).join('\n')).slice(0, 60) }), revisionId,
     );
     const hadPrevious = doc.current_revision_id && doc.current_revision_id !== revisionId;
     db.run('UPDATE documents SET current_revision_id = ?, updated_at = ? WHERE id = ?', revisionId, nowIso(), doc.id);

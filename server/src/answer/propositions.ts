@@ -49,19 +49,25 @@ export interface Lexicon {
 
 export const TIER_WORDS = ['Free', 'Starter', 'Basic', 'Essentials', 'Standard', 'Team', 'Teams', 'Business', 'Professional', 'Pro', 'Plus', 'Premium', 'Advanced', 'Growth', 'Scale', 'Enterprise', 'Platinum', 'Gold', 'Silver', 'Bronze', 'Elite', 'Ultimate', 'Core', 'Lite'];
 export const REGION_WORDS = ['EU', 'EEA', 'European Union', 'US', 'USA', 'United States', 'UK', 'United Kingdom', 'APAC', 'Asia-Pacific', 'Canada', 'Australia', 'India', 'Germany', 'Frankfurt', 'Ireland', 'Dublin', 'Netherlands', 'Amsterdam', 'France', 'Paris', 'London', 'Virginia', 'Oregon', 'Singapore', 'Sydney', 'Tokyo', 'Switzerland', 'Nordics', 'Sweden'];
-const TIER_NOUNS = 'customers?|workspaces?|plans?|tiers?|editions?|subscribers?|subscriptions?|accounts?|packages?|licen[cs]es?|support plans?|service tiers?|clients?|users?';
 
 const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const uniq = <T,>(a: T[]) => [...new Set(a)];
 
-/** Learn tier/plan names from text: capitalised words directly before a tier noun ("Enterprise customers", "Silver plan"). */
+/**
+ * Learn plan/tier names from text. Strong tier nouns ("plan", "tier", "edition", "package", "subscription") accept any
+ * capitalised name; weak nouns ("customers", "workspaces", "accounts") only accept known tier words, so phrases like
+ * "Affected customers" are not mistaken for a tier.
+ */
+const STRONG_TIER_NOUNS = 'plans?|tiers?|editions?|packages?|subscriptions?|support plans?|service tiers?|licen[cs]es?';
+const WEAK_TIER_NOUNS = 'customers?|workspaces?|subscribers?|accounts?|clients?|users?|support';
 export function discoverTiers(text: string): string[] {
   const out = new Set<string>();
-  const re = new RegExp(`\\b([A-Z][a-zA-Z0-9]{2,}(?: [A-Z][a-zA-Z0-9]{2,})?) (?:${TIER_NOUNS})\\b`, 'g');
-  for (const m of text.matchAll(re)) {
-    const name = m[1]!;
-    if (/^(The|This|All|Each|Every|Our|Your|Their|New|Existing|Some|Other|Customer|Client|End|Data|Admin|Enterprise Agreement)$/.test(name)) continue;
-    out.add(name);
+  const skip = /^(The|This|That|These|All|Each|Every|Any|Our|Your|Their|New|Existing|Some|Other|Customer|Client|End|Data|Admin|Affected|Paying|Current|Former|Selected|Eligible|Standard Contractual|Service|Support|Pricing|Price|Subscription|Product|Feature|Response|Monitoring|Coverage)$/;
+  for (const m of text.matchAll(new RegExp(`\\b([A-Z][a-zA-Z0-9]{2,}(?: [A-Z][a-zA-Z0-9]{2,})?) (?:${STRONG_TIER_NOUNS})\\b`, 'g'))) {
+    if (!skip.test(m[1]!) && !skip.test(m[1]!.split(' ')[0]!)) out.add(m[1]!);
+  }
+  for (const m of text.matchAll(new RegExp(`\\b([A-Z][a-zA-Z0-9]{2,}) (?:${WEAK_TIER_NOUNS})\\b`, 'g'))) {
+    if (TIER_WORDS.includes(m[1]!)) out.add(m[1]!);
   }
   for (const m of text.matchAll(/\b(?:tier|plan|edition|package)\s*:\s*([A-Z][\w-]+(?: [A-Z][\w-]+)?)/g)) out.add(m[1]!);
   return [...out];
@@ -103,7 +109,7 @@ export const PREDICATES: PredicateDef[] = [
   { id: 'retention', re: /\b(retain(ed|s)?|retention|kept for|stored for|held for)\b/i, value: 'duration' },
   { id: 'uptime', re: /\buptime\b|\bavailability (target|commitment|guarantee|sla)\b|\b\d{2}(\.\d+)?\s*%\s*(monthly |annual )?(uptime|availability)\b|\bservice level\b[^.]{0,40}%/i, value: 'percent' },
   { id: 'support_response', re: /\b(response|respond|acknowledge)\b[^.]{0,60}\b(P[1-4]|priority|severity|ticket|support|alert)\b|\b(P[1-4]|priority \d|severity \d)\b[^.]{0,60}\b(response|respond|within)\b/i, value: 'duration' },
-  { id: 'support_hours', re: /\bsupport (hours|is available|desk)\b|\b(service desk|helpdesk) hours\b|\b24\s*[x×\/]\s*7\b/i, value: 'none' },
+  { id: 'support_hours', re: /\bsupport (hours|is available|desk|covers|coverage)\b|\b(service desk|helpdesk) hours\b|\b24\s*[x×\/]\s*7\b|\b24 hours a day\b|\bround[- ]the[- ]clock\b/i, value: 'none' },
   { id: 'pentest', re: /penetration test|pen[\s-]?test/i, value: 'frequency' },
   { id: 'vuln_remediation', re: /\b(critical|high)\b[^.]{0,40}\b(vulnerabilit\w+|patch\w*)\b[^.]{0,40}\bwithin\b/i, value: 'duration' },
   { id: 'access_review', re: /\baccess reviews?\b/i, value: 'frequency' },
@@ -179,8 +185,9 @@ function polarityOf(clause: string): 'positive' | 'negative' {
 }
 
 const ADDON = /\badd-?ons?\b|\bfor an additional (fee|charge|cost)\b|\bat (additional|extra) (cost|charge)\b|\bpaid (option|extra|upgrade)\b|\bpurchased separately\b|\bsold separately\b|\bextra charge\b/i;
-const PLANNED = /\b(planned|roadmap|will (be|become|support|offer)|expected (in|by)|in progress|working towards?|scheduled (for|in)|targeted for|target date|pursuing|intend(s|ed)? to|aims? to|coming soon|preparing for|readiness)\b/i;
-const CONDITIONAL = /\b(if|when|provided that|subject to|upon request|on request|only (when|if|after|for customers who)|requires?|required|where (enabled|configured|purchased)|unless|once)\b/i;
+const PLANNED = /\b(planned|roadmap|will (be|become|support|offer)|expected (in|by)|in progress|working towards?|scheduled (for|in)|targeted for|target date|pursuing|intend(s|ed)? to|aims? to|coming soon|preparing for|readiness|under review|being reviewed|to be (determined|confirmed|decided)|not yet (decided|defined))\b/i;
+/** A condition on the CUSTOMER's side (purchase, enablement, request). "Access requires MFA" is a requirement, not a condition. */
+const CONDITIONAL = /\b(if|when|where|provided that|subject to|unless|only (when|if|after|for customers who))\b[^.;]{0,70}\b(purchas\w*|enabl\w*|configur\w*|request\w*|opt(s|ed)?[- ]in|subscrib\w*|upgrad\w*|chooses?|selects?|contract\w*|agreed|order\w*|bought|activat\w*|turn\w* on)\b|\b(upon|on) (written )?request\b|\bavailable on request\b|\bsubject to (a |an )?(separate|additional) (agreement|contract|fee)\b/i;
 const OPTIONAL = /\b(optional(ly)?|can be (enabled|configured|turned on)|may (enable|configure|choose))\b/i;
 
 function modalityOf(clause: string): { modality: Modality; condition: string | null } {
@@ -239,11 +246,40 @@ function clausesOf(text: string): { clause: string; sentence: string; rowScopeTe
 export interface ExtractOptions { lex: Lexicon; inheritedScope?: Scope | null }
 
 /** Extract propositions from a text (evidence passage or answer). Unknown values stay null. */
+/** A scope that names more than one product, tier or region is ambiguous for a single statement. */
+const multiScope = (s: Scope) => s.products.length > 1 || s.tiers.length > 1 || s.regions.length > 1;
+
+/**
+ * Capability matrix rows ("Capability: SSO | Meridian: SAML 2.0 | Kite: Not supported") become one proposition
+ * per scope column, so a value for one product never applies to another.
+ */
+function matrixPropositions(sentence: string, opts: ExtractOptions, emit: (clause: string, scope: Scope) => void): boolean {
+  if (!sentence.includes(' | ')) return false;
+  const cells = sentence.split(' | ').map((c) => { const m = /^([^:]{1,60}):\s*(.*)$/.exec(c); return m ? { head: m[1]!.trim(), val: m[2]!.trim() } : { head: '', val: c.trim() }; });
+  const scoped = cells.filter((c) => c.head && !scopeIsEmpty(scopeOf(c.head, opts.lex)) && !multiScope(scopeOf(c.head, opts.lex)));
+  if (scoped.length < 2) return false;
+  const subjectCells = cells.filter((c) => !scoped.includes(c));
+  const subject = subjectCells.map((c) => c.val).join(' ');
+  if (!PREDICATES.some((p) => p.re.test(subject))) return false;
+  for (const c of scoped) emit(`${subject}: ${c.val}`, scopeOf(c.head, opts.lex));
+  return true;
+}
+
 export function extractPropositions(text: string, opts: ExtractOptions): Proposition[] {
   const out: Proposition[] = [];
+  const handledRows = new Set<string>();
+  for (const sentence of splitSentences(text)) {
+    if (!sentence.includes(' | ')) continue;
+    const ok = matrixPropositions(sentence, opts, (clause, scope) => {
+      const negative = /^(no|none|not (supported|available|offered|included)|unavailable|n\/a)\b/i.test(clause.split(': ').pop() ?? '') || polarityOf(clause.split(': ').pop() ?? '') === 'negative';
+      for (const p of extractPropositions(clause, { lex: opts.lex, inheritedScope: null })) out.push({ ...p, text: clause, scope, scopeExplicit: true, polarity: negative ? 'negative' : p.polarity });
+    });
+    if (ok) handledRows.add(sentence);
+  }
   let lastSentence = '';
   let sentenceCert: PredicateDef | null = null;
   for (const { clause, sentence, rowScopeText } of clausesOf(text)) {
+    if (handledRows.has(sentence)) continue;
     // Clauses separated by ";" belong to the same statement; a full stop starts a new one.
     if (sentence !== lastSentence) { if (!lastSentence.trimEnd().endsWith(';')) sentenceCert = null; lastSentence = sentence; }
     let defs = PREDICATES.filter((p) => p.re.test(clause));
@@ -255,8 +291,14 @@ export function extractPropositions(text: string, opts: ExtractOptions): Proposi
     let scope = scopeOf(clause, opts.lex);
     let explicit = !scopeIsEmpty(scope);
     if (!explicit && rowScopeText) { scope = scopeOf(rowScopeText, opts.lex); explicit = !scopeIsEmpty(scope); }
-    if (!explicit) { scope = scopeOf(sentence, opts.lex); explicit = !scopeIsEmpty(scope); }
+    if (!explicit) {
+      const ss = scopeOf(sentence, opts.lex);
+      // A sentence naming several products or tiers does not tell us which one this clause is about.
+      if (!multiScope(ss)) { scope = ss; explicit = !scopeIsEmpty(scope); }
+    }
     if (!explicit && opts.inheritedScope) scope = { ...opts.inheritedScope };
+    // For data-location statements the region is the VALUE being stated, not the audience it applies to.
+    if (defs[0]!.id === 'residency' && scope.regions.length) { scope = { ...scope, regions: [] }; explicit = !scopeIsEmpty(scope); }
     const polarity = polarityOf(clause);
     const { modality, condition } = modalityOf(clause);
     const subject = subjectOf(clause);
@@ -307,6 +349,12 @@ export function extractPropositions(text: string, opts: ExtractOptions): Proposi
         break;
       }
       default:
+        if (def.id === 'support_hours') {
+          const h24 = /\b24\s*[x×\/]\s*7\b|\b24 hours a day,? (7|seven) days a week\b|\bround[- ]the[- ]clock\b|\b24\/7\/365\b/i.test(clause);
+          const bh = /\b\d{1,2}[:.]\d{2}\s*(to|-|–)\s*\d{1,2}[:.]\d{2}\b|\bbusiness hours\b|\bMonday to Friday\b/i.exec(clause);
+          out.push(h24 ? { ...base, value: '24x7', unit: 'coverage', norm: '24x7' } : bh ? { ...base, value: 'business hours', unit: 'coverage', norm: 'business hours' } : base);
+          break;
+        }
         out.push(base);
     }
   }
@@ -321,7 +369,7 @@ const QUESTION_TOPICS: [RegExp, string[]][] = [
   [/\b(notif\w*|inform\w*|tell us|alert us)\b[^?]*\b(breach|incident)|\b(breach|incident)\b[^?]*\b(notif\w*|inform\w*)/i, ['breach_notification']],
   [/\bbackups?\b[^?]*\b(kept|retain\w*|retention|stored|how long|for how many|overwritten)|\b(how long|retention)\b[^?]*\bbackups?/i, ['backup_retention']],
   [/\bbackups?\b[^?]*\b(how often|frequency|daily|hourly|taken|run)|\bhow often\b[^?]*\bbackups?/i, ['backup_frequency']],
-  [/\blogs?\b[^?]*\b(retain\w*|retention|kept|stored|how long)|\b(retain\w*|retention|how long)\b[^?]*\blogs?\b/i, ['log_retention']],
+  [/\blogs?\b[^?]*\b(retain\w*|retention|kept|how long)|\b(retain\w*|retention|how long)\b[^?]*\blogs?\b/i, ['log_retention']],
   [/\b(delet\w*|destroy\w*|purg\w*|return\w*|erase\w*)\b[^?]*\b(terminat\w*|exit|end|closure|cancel\w*|contract|engagement)/i, ['deletion', 'retention']],
   [/\b(retain\w*|retention|how long)\b/i, ['retention', 'deletion']],
   [/\buptime|availability|\bSLA\b|service level/i, ['uptime']],

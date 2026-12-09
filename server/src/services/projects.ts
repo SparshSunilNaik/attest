@@ -8,12 +8,12 @@ import { newId, nowIso } from '../util/ids.ts';
 import { importDocument, onDocumentParsed, requireWorkspace, type DocumentRow } from './documents.ts';
 
 export interface ProjectRow {
-  id: string; workspace_id: string; name: string; client: string; product_scope: string | null; due_date: string | null;
+  id: string; workspace_id: string; name: string; client: string; product_scope: string | null; tier_scope: string | null; region_scope: string | null; due_date: string | null;
   questionnaire_document_id: string | null; extraction: string; created_at: string; updated_at: string;
 }
 export interface QuestionRow {
   id: string; project_id: string; workspace_id: string; ord: number; ref: string | null; section: string | null; text: string; original_text: string | null;
-  type: QuestionType; options: string; required: number | null; answer_loc: string | null; source_loc: string | null; notes: string;
+  type: QuestionType; options: string; required: number | null; explanation_required: number; conditional_on: string | null; scope: string; answer_loc: string | null; source_loc: string | null; notes: string;
   origin: 'extracted' | 'manual' | 'split' | 'merged'; extraction: string; status: 'active' | 'removed'; current_answer_id: string | null;
   review_state: ReviewState; stale_reason: string | null; created_at: string; updated_at: string;
 }

@@ -1,5 +1,7 @@
 import { categoriesIn, categoryLabel, certStatus, coverage, figureIn, figures, keyTerms, QUALIFIERS, splitSentences } from './claims.ts';
 import type { SupportState } from './assess.ts';
+import { tokenize, stem } from '../retrieval/query.ts';
+import { buildLexicon, describeScope, emptyScope, extractPropositions, scopeFit, scopeIsEmpty, valueConsistent, type Lexicon, type Proposition, type Scope } from './propositions.ts';
 
 export interface EvidenceItem {
   ord: number;
@@ -11,17 +13,54 @@ export interface EvidenceItem {
   scope: string | null;
   text: string;
   role: 'cited' | 'conflict' | 'context';
+  heading?: string | null;
 }
 
 export type ClaimLabel = 'supported' | 'weak' | 'unsupported' | 'invalid_citation' | 'abstention';
+export type ReasonCode = 'ok' | 'near_verbatim' | 'lexical_only' | 'scope_mismatch' | 'scope_unverified' | 'value_mismatch' | 'value_unverified' | 'negated' | 'conditional_omitted'
+  | 'certification_unsupported' | 'no_matching_statement' | 'no_evidence' | 'weak_source' | 'invalid_citation' | 'abstention' | 'yes_no' | 'qualifier_dropped' | 'category_missing' | 'answers_other_scope';
+
+/** Machine-readable view of one structured statement in a claim, for the UI's claim inspector. */
+export interface PropView {
+  predicate: string;
+  subject: string | null;
+  value: string | null;
+  comparator: string;
+  polarity: string;
+  modality: string;
+  condition: string | null;
+  scope: string;
+  scopeExplicit: boolean;
+}
+
+export interface EvidenceCheck {
+  ord: number;
+  predicate: string;
+  statement: string;
+  scope: string;
+  fit: 'applies' | 'universal' | 'other_scope' | 'unstated';
+  value: boolean | null;
+  polarity: boolean;
+  modality: boolean;
+  cert: boolean | null;
+  passes: boolean;
+}
 
 export interface ClaimCheck {
   index: number;
   sentence: string;
   citations: number[];
   label: ClaimLabel;
+  reasonCode: ReasonCode;
   reasons: string[];
   categories: string[];
+  /** 'structured' when propositions were matched field by field; 'lexical' when only wording could be compared. */
+  method: 'structured' | 'lexical' | 'none';
+  props: PropView[];
+  checks: EvidenceCheck[];
+  /** Evidence ordinals that actually support this claim (empty when unsupported). */
+  supportedBy: number[];
+  limitations: string[];
 }
 
 export interface Warning {
@@ -41,83 +80,189 @@ export interface Verification {
 
 const ABSTAIN = /\b(confirmation (is )?(needed|required)|needs? confirmation|cannot (currently )?confirm|unable to confirm|not (able|possible) to confirm|to be confirmed|TBC|no (current )?evidence|requires? (human |further )?(review|confirmation)|sources disagree)\b/i;
 const CITE = /\[(\d{1,2})\]/g;
+const STRONG_AUTH = new Set(['approved_policy', 'approved_spec']);
+
+const view = (p: Proposition): PropView => ({
+  predicate: p.predicate, subject: p.subject, value: p.value === null ? null : `${p.value}${p.unit && p.unit !== 'frequency' && p.unit !== 'region' && p.unit !== 'tls' && p.unit !== '%' ? ` ${p.unit}` : p.unit === '%' ? '%' : ''}`,
+  comparator: p.comparator, polarity: p.polarity, modality: p.modality, condition: p.condition, scope: describeScope(p.scope), scopeExplicit: p.scopeExplicit,
+});
+
+const family = (p: string) => (p === 'retention' || p === 'deletion' ? 'retention*' : p);
+const samePredicate = (a: Proposition, b: Proposition) => a.predicate === b.predicate || (family(a.predicate) === family(b.predicate) && a.event === b.event);
+
+/** Certification claims: a "Type II" or "certified" claim needs evidence that the same thing was achieved. */
+function certOk(claim: Proposition, ev: Proposition): boolean | null {
+  if (!claim.predicate.startsWith('cert:')) return null;
+  const achieved = (c: Proposition) => c.cert === 'certified' || c.cert === 'type1' || c.cert === 'type2';
+  if (claim.polarity === 'negative' || claim.cert === 'not_certified' || claim.cert === 'planned' || claim.cert === 'in_progress') {
+    return ev.cert === claim.cert || (ev.polarity === 'negative' && claim.polarity === 'negative') || (!achieved(ev) && ev.cert !== null);
+  }
+  if (!achieved(ev)) return false;
+  if (claim.value === 'Type II' && !(ev.cert === 'type2' || ev.value === 'Type II')) return false;
+  if (claim.value === 'Type I' && ev.cert === 'type2') return true;
+  return true;
+}
+
+function checkProp(claim: Proposition, ev: Proposition, ord: number): EvidenceCheck {
+  // A claim about everyone ("all products", "all customers") needs evidence that is itself universal.
+  const evNamed = ev.scope.products.length + ev.scope.tiers.length + ev.scope.regions.length;
+  const fit = claim.scope.universal && !claim.scope.products.length && !claim.scope.tiers.length && !claim.scope.regions.length
+    ? (ev.scope.universal ? 'universal' : evNamed ? 'other_scope' : 'unstated')
+    : scopeIsEmpty(claim.scope) ? 'applies' : scopeFit(claim.scope, ev.scope);
+  const value = claim.norm === null ? null : ev.norm === null ? null : valueConsistent(claim, ev);
+  const polarity = claim.polarity === ev.polarity || (claim.predicate.startsWith('cert:') && certOk(claim, ev) === true);
+  const modality = !(claim.modality === 'unconditional' && ['addon', 'conditional', 'planned'].includes(ev.modality));
+  const cert = certOk(claim, ev);
+  const passes = (fit === 'applies' || fit === 'universal') && polarity && modality && value !== false && cert !== false && !(claim.norm !== null && ev.norm === null);
+  return { ord, predicate: ev.predicate, statement: ev.text.slice(0, 220), scope: describeScope(ev.scope), fit, value, polarity, modality, cert, passes };
+}
+
+function judgeProp(claim: Proposition, checks: EvidenceCheck[]): { label: ClaimLabel; code: ReasonCode; reason: string } {
+  if (!checks.length) return { label: 'unsupported', code: 'no_matching_statement', reason: `No cited passage makes a statement about ${claim.predicate.replace(/_/g, ' ')}` };
+  if (checks.some((c) => c.passes)) return { label: 'supported', code: 'ok', reason: `Matches a cited statement field by field (${claim.predicate.replace(/_/g, ' ')})` };
+  // Explain the most informative failure. Order: negation, scope, value, condition, certification, unverifiable.
+  const inScope = checks.filter((c) => c.fit === 'applies' || c.fit === 'universal');
+  if (inScope.some((c) => !c.polarity)) return { label: 'unsupported', code: 'negated', reason: 'The cited evidence states the opposite' };
+  if (checks.every((c) => c.fit === 'other_scope')) return { label: 'unsupported', code: 'scope_mismatch', reason: `The evidence applies to ${[...new Set(checks.map((c) => c.scope))].join('; ')}, not to ${describeScope(claim.scope)}` };
+  if (inScope.some((c) => c.value === false)) return { label: 'unsupported', code: 'value_mismatch', reason: `The value or unit differs from the evidence (${claim.value ?? '?'} ${claim.unit ?? ''} vs ${inScope.filter((c) => c.value === false).map((c) => c.statement.slice(0, 60)).join(' / ')})` };
+  if (inScope.some((c) => !c.modality)) return { label: 'unsupported', code: 'conditional_omitted', reason: 'The evidence makes this conditional (an add-on, a requirement or a plan); the answer states it unconditionally' };
+  if (inScope.some((c) => c.cert === false)) return { label: 'unsupported', code: 'certification_unsupported', reason: 'The evidence does not show this certification or report as achieved' };
+  if (checks.some((c) => c.fit === 'unstated' && c.polarity && c.modality && c.value !== false && c.cert !== false)) {
+    return { label: 'weak', code: 'scope_unverified', reason: `The evidence does not say whether it applies to ${describeScope(claim.scope)}; missing scope is not assumed universal` };
+  }
+  if (inScope.some((c) => c.value === null && claim.norm !== null)) return { label: 'weak', code: 'value_unverified', reason: 'The evidence discusses this but states no comparable value' };
+  return { label: 'unsupported', code: 'no_matching_statement', reason: 'No cited statement matches this claim' };
+}
+
+const RANK: Record<ClaimLabel, number> = { supported: 3, weak: 2, unsupported: 1, invalid_citation: 0, abstention: 4 };
+
+/** Near-verbatim: (almost) all content words present AND most word pairs appear in the same order in the evidence. */
+function nearVerbatim(sentence: string, evidence: string): boolean {
+  const s = tokenize(sentence).map(stem);
+  const e = tokenize(evidence).map(stem);
+  if (s.length < 3) return false;
+  const pairs = new Set<string>();
+  for (let i = 0; i < e.length - 1; i++) pairs.add(`${e[i]} ${e[i + 1]}`);
+  let hit = 0;
+  for (let i = 0; i < s.length - 1; i++) if (pairs.has(`${s[i]} ${s[i + 1]}`)) hit++;
+  return hit / Math.max(1, s.length - 1) >= 0.7;
+}
+
+export interface VerifyInput {
+  text: string;
+  yesNo: string | null;
+  questionText: string;
+  questionType: string;
+  evidence: EvidenceItem[];
+  conflicts?: { summary: string; severity: string }[];
+  lex?: Lexicon;
+  /** Scope the question asks about (product/tier/region); answers inherit it when they do not state one. */
+  questionScope?: Scope;
+}
 
 /**
- * Deterministic verification of an answer against its linked evidence. It checks citation validity,
- * lexical support, exact figures, high-risk categories and qualifiers. It cannot prove semantic truth;
- * results are explanatory flags for the human reviewer.
+ * Structured verification of an answer against its linked evidence. Statements about security controls,
+ * retention, residency, SLAs, recovery objectives, deadlines, capabilities, tiers and certifications are compared
+ * field by field (scope, polarity, condition, value and unit, certification status). Other sentences can only be
+ * "near-verbatim" or "shares wording". This is deterministic checking, not natural-language entailment.
  */
-export function verifyAnswer(input: { text: string; yesNo: string | null; questionText: string; questionType: string; evidence: EvidenceItem[]; conflicts?: { summary: string; severity: string }[] }): Verification {
+export function verifyAnswer(input: VerifyInput): Verification {
+  const lex = input.lex ?? buildLexicon({ texts: input.evidence.map((e) => e.text) });
+  const qScope = input.questionScope ?? emptyScope();
   const cited = input.evidence.filter((e) => e.role !== 'context');
   const byOrd = new Map(cited.map((e) => [e.ord, e]));
+  const evProps = new Map<number, Proposition[]>(cited.filter((e) => !e.removed).map((e) => [e.ord, extractPropositions(e.text, { lex, inheritedScope: e.scope ? { ...emptyScope(), products: [e.scope] } : null })]));
   const warnings: Warning[] = [];
   const claims: ClaimCheck[] = [];
-  const sentences = splitSentences(input.text);
+  const base = (index: number, sentence: string, citations: number[], categories: string[]): Omit<ClaimCheck, 'label' | 'reasonCode' | 'reasons'> => ({ index, sentence, citations, categories, method: 'none', props: [], checks: [], supportedBy: [], limitations: [] });
 
-  sentences.forEach((sentence, index) => {
+  splitSentences(input.text).forEach((sentence, index) => {
     const markers = [...sentence.matchAll(CITE)].map((m) => Number(m[1]));
     const plain = sentence.replace(CITE, '').trim();
-    const reasons: string[] = [];
     const cats = categoriesIn(plain);
-    if (!plain || /^(yes|no|n\/a|not applicable)[.!]?$/i.test(plain)) {
-      claims.push({ index, sentence, citations: markers, label: 'supported', reasons: ['Short yes/no statement; judged with the yes/no value below'], categories: [] });
+    if (!plain || /^(yes|no|n\/a|not applicable|partially)[.!]?$/i.test(plain)) {
+      claims.push({ ...base(index, sentence, markers, []), label: 'supported', reasonCode: 'yes_no', reasons: ['Short yes/no statement; judged with the yes/no value'] });
       return;
     }
-    // An abstention may quote the disagreeing figures ("sources disagree: A states 48 hours, B states 72 hours").
     if (ABSTAIN.test(plain) && (!figures(plain).length || /\b(disagree|conflict)/i.test(plain))) {
-      claims.push({ index, sentence, citations: markers, label: 'abstention', reasons: ['States that confirmation is needed'], categories: cats });
+      claims.push({ ...base(index, sentence, markers, cats), label: 'abstention', reasonCode: 'abstention', reasons: ['States that confirmation is needed'] });
       return;
     }
     const invalid = markers.filter((m) => !byOrd.has(m));
     if (invalid.length) {
-      claims.push({ index, sentence, citations: markers, label: 'invalid_citation', reasons: [`Citation ${invalid.map((m) => `[${m}]`).join(', ')} does not resolve to a linked source passage`], categories: cats });
+      claims.push({ ...base(index, sentence, markers, cats), label: 'invalid_citation', reasonCode: 'invalid_citation', reasons: [`Citation ${invalid.map((m) => `[${m}]`).join(', ')} does not resolve to a linked source passage`] });
       warnings.push({ code: 'invalid_citation', severity: 'blocker', message: `Sentence ${index + 1} cites a source that is not linked to this answer.`, claim: index });
       return;
     }
     const pool = markers.length ? markers.map((m) => byOrd.get(m)!) : cited.filter((e) => e.role === 'cited');
     const usable = pool.filter((e) => !e.removed);
     const evidenceText = usable.map((e) => e.text).join('\n');
-    let label: ClaimLabel;
+    const limitations: string[] = [];
+    if (!markers.length && usable.length) limitations.push('No citation marker: checked against all linked evidence.');
     if (!usable.length) {
-      label = 'unsupported';
-      reasons.push(pool.length ? 'The cited source has been deleted' : 'No evidence is linked to this answer');
+      claims.push({ ...base(index, sentence, markers, cats), label: 'unsupported', reasonCode: 'no_evidence', reasons: [pool.length ? 'The cited source has been deleted or replaced' : 'No evidence is linked to this answer'], limitations });
+      if (cats.length) warnings.push({ code: 'unsupported_commitment', severity: 'blocker', message: `Sentence ${index + 1} makes a ${cats.map(categoryLabel).join(' / ')} claim with no linked evidence.`, claim: index });
+      else warnings.push({ code: 'unsupported_claim', severity: 'caution', message: `Sentence ${index + 1} has no linked evidence.`, claim: index });
+      return;
+    }
+
+    // The answer speaks to the question's scope unless the sentence names its own.
+    const claimProps = extractPropositions(plain, { lex, inheritedScope: scopeIsEmpty(qScope) ? null : qScope });
+    let label: ClaimLabel;
+    let code: ReasonCode;
+    const reasons: string[] = [];
+    let method: ClaimCheck['method'];
+    const checks: EvidenceCheck[] = [];
+    const supportedBy = new Set<number>();
+
+    if (claimProps.length) {
+      method = 'structured';
+      let worst: { label: ClaimLabel; code: ReasonCode; reason: string } | null = null;
+      for (const cp of claimProps) {
+        const cs: EvidenceCheck[] = [];
+        for (const e of usable) for (const ep of evProps.get(e.ord) ?? []) if (samePredicate(cp, ep) && (!cp.subject || !ep.subject || cp.subject === ep.subject || ep.subject === 'customer data')) cs.push(checkProp(cp, ep, e.ord));
+        checks.push(...cs);
+        for (const c of cs) if (c.passes) supportedBy.add(c.ord);
+        const j = judgeProp(cp, cs);
+        if (!worst || RANK[j.label] < RANK[worst.label]) worst = j;
+      }
+      label = worst!.label; code = worst!.code; reasons.push(worst!.reason);
+      // An explicitly scoped statement that is not about the scope the question asks for is answering something else.
+      if (!scopeIsEmpty(qScope)) for (const cp of claimProps) if (cp.scopeExplicit && scopeFit(qScope, cp.scope) === 'other_scope') {
+        label = 'unsupported'; code = 'answers_other_scope';
+        reasons.push(`This statement is about ${describeScope(cp.scope)}, but the question asks about ${describeScope(qScope)}`);
+      }
+      if (cats.length && claimProps.every((p) => !p.predicate.startsWith('cert:')) && cats.some((c) => c.startsWith('soc') || c.startsWith('iso'))) {
+        label = 'unsupported'; code = 'certification_unsupported'; reasons.push('Mentions a certification that was not checked structurally');
+      }
     } else {
+      method = 'lexical';
       const terms = keyTerms(plain);
       const cov = coverage(terms, evidenceText);
-      label = cov >= 0.5 ? 'supported' : cov >= 0.25 ? 'weak' : 'unsupported';
-      reasons.push(`${Math.round(cov * 100)}% of the sentence's key terms appear in ${markers.length ? 'the cited' : 'the linked'} evidence`);
-      if (!markers.length) reasons.push('No citation marker; checked against all linked evidence');
-      for (const f of figures(plain)) {
-        if (!figureIn(f, evidenceText)) { label = 'unsupported'; reasons.push(`The figure "${f}" does not appear in the evidence`); }
-      }
-      for (const c of cats) {
-        if (!usable.some((e) => categoriesIn(e.text).includes(c))) { label = 'unsupported'; reasons.push(`Mentions ${categoryLabel(c)}, which the evidence does not mention`); }
-      }
-      const cs = certStatus(plain);
-      if (cs === 'positive') {
-        const evidenceStatuses = splitSentences(evidenceText).map(certStatus).filter(Boolean);
-        if (!evidenceStatuses.includes('positive')) { label = 'unsupported'; reasons.push('Claims a certification or attestation that the evidence does not state as achieved'); }
-        if (evidenceStatuses.includes('negative')) reasons.push('The evidence describes this certification as planned / not achieved');
-      }
+      reasons.push(`${Math.round(cov * 100)}% of the sentence's key terms appear in the evidence`);
+      if (nearVerbatim(plain, evidenceText) && cov >= 0.8) { label = 'supported'; code = 'near_verbatim'; reasons.push('Near-verbatim to a cited passage'); for (const e of usable) if (nearVerbatim(plain, e.text)) supportedBy.add(e.ord); }
+      else if (cov >= 0.5) { label = 'weak'; code = 'lexical_only'; reasons.push('Shares wording with the evidence; its meaning was not verified structurally'); }
+      else { label = 'unsupported'; code = 'no_matching_statement'; reasons.push('The evidence does not discuss this'); }
+      limitations.push('No structured statement recognised in this sentence: only wording could be compared.');
+      for (const f of figures(plain)) if (!figureIn(f, evidenceText)) { label = 'unsupported'; code = 'value_mismatch'; reasons.push(`The figure "${f}" does not appear in the evidence`); }
+      for (const c of cats) if (!usable.some((e) => categoriesIn(e.text).includes(c))) { label = 'unsupported'; code = 'category_missing'; reasons.push(`Mentions ${categoryLabel(c)}, which the evidence does not mention`); }
+      if (certStatus(plain) === 'positive' && !splitSentences(evidenceText).map(certStatus).includes('positive')) { label = 'unsupported'; code = 'certification_unsupported'; reasons.push('Claims a certification the evidence does not state as achieved'); }
       const evQualified = splitSentences(evidenceText).filter((s) => coverage(terms, s) >= 0.4 && QUALIFIERS.test(s));
-      if (evQualified.length && !QUALIFIERS.test(plain)) {
-        if (label === 'supported') label = 'weak';
-        reasons.push(`The evidence qualifies this ("${(evQualified[0]!.match(QUALIFIERS) ?? [''])[0]}"); the answer states it without the qualifier`);
-      }
-      if (label !== 'unsupported' && usable.every((e) => e.expired || e.authority === 'approved_response' || e.authority === 'superseded' || e.authority === 'unreviewed')) {
-        label = 'weak';
-        reasons.push('Only expired, superseded, unreviewed or historical-answer sources back this');
-      }
+      if (label === 'supported' && evQualified.length && !QUALIFIERS.test(plain)) { label = 'weak'; code = 'qualifier_dropped'; reasons.push(`The evidence qualifies this ("${(evQualified[0]!.match(QUALIFIERS) ?? [''])[0]}"); the answer drops the qualifier`); }
     }
-    if ((label === 'unsupported' || label === 'weak') && cats.length) {
-      warnings.push({ code: 'unsupported_commitment', severity: label === 'unsupported' ? 'blocker' : 'caution', message: `Sentence ${index + 1} makes a ${cats.map(categoryLabel).join(' / ')} claim that the evidence does not fully support.`, claim: index });
+    if (label === 'supported' && [...supportedBy].length && [...supportedBy].every((o) => { const e = byOrd.get(o)!; return e.expired || !STRONG_AUTH.has(e.authority); })) {
+      label = 'weak'; code = 'weak_source'; reasons.push('Only expired, superseded, unreviewed or historical-answer sources back this');
+    }
+    if (label === 'supported' && !supportedBy.size && method === 'lexical') for (const e of usable) supportedBy.add(e.ord);
+    if ((label === 'unsupported' || label === 'weak') && (cats.length || method === 'structured')) {
+      warnings.push({ code: 'unsupported_commitment', severity: label === 'unsupported' ? 'blocker' : 'caution', message: `Sentence ${index + 1}: ${reasons[reasons.length - 1]}.`, claim: index });
     } else if (label === 'unsupported') {
       warnings.push({ code: 'unsupported_claim', severity: 'caution', message: `Sentence ${index + 1} is not supported by the linked evidence.`, claim: index });
     }
-    claims.push({ index, sentence, citations: markers, label, reasons, categories: cats });
+    claims.push({ index, sentence, citations: markers, label, reasonCode: code, reasons, categories: cats, method, props: claimProps.map(view), checks: checks.slice(0, 12), supportedBy: [...supportedBy].sort((a, b) => a - b), limitations });
   });
 
-  const factual = claims.filter((c) => c.label !== 'abstention');
+  const factual = claims.filter((c) => c.label !== 'abstention' && c.reasonCode !== 'yes_no');
   const abstained = claims.some((c) => c.label === 'abstention');
   const removed = input.evidence.filter((e) => e.removed);
   if (removed.length) warnings.push({ code: 'source_removed', severity: 'caution', message: `${removed.length} linked source passage(s) were deleted or replaced; the stored quotes remain for audit.` });
@@ -132,7 +277,8 @@ export function verifyAnswer(input: { text: string; yesNo: string | null; questi
 
   let supportState: SupportState;
   if (conflicts.length && !mentionsConflict) supportState = 'conflicting';
-  else if (!factual.length || factual.every((c) => c.label === 'unsupported' || c.label === 'invalid_citation')) supportState = conflicts.length ? 'conflicting' : 'insufficient';
+  else if (!factual.length) supportState = conflicts.length ? 'conflicting' : abstained ? 'insufficient' : 'insufficient';
+  else if (factual.every((c) => c.label === 'unsupported' || c.label === 'invalid_citation')) supportState = 'insufficient';
   else if (factual.every((c) => c.label === 'supported') && !abstained) supportState = 'supported';
   else supportState = 'partial';
 
@@ -142,8 +288,9 @@ export function verifyAnswer(input: { text: string; yesNo: string | null; questi
       warnings.push({ code: 'yes_no_unsupported', severity: 'blocker', message: `A definite "${input.yesNo}" is selected, but the evidence is ${supportState}. Choose "Needs confirmation" or "Partially", or link evidence.` });
     }
   }
+  if (factual.some((c) => c.method === 'lexical')) warnings.push({ code: 'lexical_limitation', severity: 'info', message: 'Some sentences contain no recognised structured statement, so only their wording could be compared with the evidence.' });
   const counts = { supported: 0, weak: 0, unsupported: 0, invalid_citation: 0, abstention: 0 } as Record<ClaimLabel, number>;
   for (const c of claims) counts[c.label]++;
-  const summary = `${claims.length} statement(s): ${counts.supported} supported, ${counts.weak} weakly supported, ${counts.unsupported} unsupported${counts.invalid_citation ? `, ${counts.invalid_citation} with invalid citations` : ''}${counts.abstention ? `, ${counts.abstention} asking for confirmation` : ''}.`;
-  return { supportState, claims, warnings, summary, method: 'attest-deterministic-checks@1 (lexical overlap, exact figures, risk categories, qualifiers; not semantic proof)' };
+  const summary = `${claims.length} statement(s): ${counts.supported} supported, ${counts.weak} need review, ${counts.unsupported} unsupported${counts.invalid_citation ? `, ${counts.invalid_citation} with invalid citations` : ''}${counts.abstention ? `, ${counts.abstention} asking for confirmation` : ''}.`;
+  return { supportState, claims, warnings, summary, method: 'attest-structured-checks@2: scope, polarity, condition, value/unit, certification status; wording comparison where no structured statement is recognised. Deterministic, not natural-language entailment.' };
 }
