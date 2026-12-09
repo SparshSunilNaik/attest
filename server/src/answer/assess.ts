@@ -61,7 +61,7 @@ const TOPIC_LABEL: Record<string, string> = {
 const label = (p: string) => TOPIC_LABEL[p] ?? p.replace(/[_:]/g, ' ');
 export const fmtVal = (p: Proposition) => (p.predicate.startsWith('cert:') ? `${p.value ? p.value + ' ' : ''}${p.cert ?? (p.polarity === 'negative' ? 'not held' : 'mentioned')}` : p.value === null ? (p.polarity === 'negative' ? 'not offered' : p.modality !== 'unconditional' ? p.modality : 'offered') : `${p.comparator === '<=' ? 'within ' : p.comparator === '>=' ? 'at least ' : ''}${p.value}${p.unit && !['frequency', 'region', 'tls', '%'].includes(p.unit) ? ' ' + p.unit : p.unit === '%' ? '%' : ''}`);
 
-const sameSubject = (a: Proposition, b: Proposition) => !a.subject || !b.subject || a.subject === b.subject;
+const sameSubject = (a: Proposition, b: Proposition) => (a.subject === 'subprocessor' || b.subject === 'subprocessor' ? a.subject === b.subject : !a.subject || !b.subject || a.subject === b.subject);
 
 /** Statements about the same thing for the same audience that cannot both be true. */
 function contradicts(a: Proposition, b: Proposition): Conflict['kind'] | null {
@@ -239,13 +239,22 @@ export async function assessQuestion(ctx: Ctx, workspaceId: string, q: Pick<Ques
       reasons.push(`The supporting evidence applies only to ${[...new Set(strong.map((c) => c.scope))].join(', ')}; the project has no product scope, so confirm which product the client means.`);
     }
     // Several products in the workspace, but the evidence only affirms some of them: the answer depends on the product.
-    if (!wantsScope && lex.products.length > 1) {
+    if (!wantsScope) {
       const stmts = candidates.filter((c) => c.strength !== 'context' && STRONG_AUTH.has(c.authority) && !c.expired).flatMap((c) => (propsByPassage.get(c.passageId) ?? []).filter(matchesQuestion));
-      const affirmed = new Set(stmts.filter((p) => p.polarity === 'positive' && p.modality === 'unconditional').flatMap((p) => p.scope.products));
-      const universal = stmts.some((p) => p.scope.universal || (!p.scope.products.length && !p.scope.tiers.length && p.polarity === 'positive' && p.scopeExplicit));
-      if (affirmed.size && affirmed.size < lex.products.length && !universal) {
-        state = 'partial';
-        reasons.push(`The evidence affirms this for ${[...affirmed].join(', ')} only. Confirm which product the client means.`);
+      const positive = stmts.filter((p) => p.polarity === 'positive' && p.modality === 'unconditional');
+      // Only an explicitly universal statement ("all plans", "every customer") covers everyone; unscoped is not universal.
+      const universal = stmts.some((p) => p.scope.universal && p.polarity === 'positive');
+      for (const dim of ['products', 'tiers'] as const) {
+        const known = lex[dim].length;
+        const affirmed = new Set(positive.flatMap((p) => p.scope[dim]));
+        // Several products/tiers exist but the evidence only affirms some of them: the answer depends on which.
+        if (!universal && affirmed.size && (known > affirmed.size || positive.every((p) => p.scope[dim].length))) {
+          if (known > 1 || dim === 'tiers') {
+            state = 'partial';
+            reasons.push(`The evidence affirms this for ${[...affirmed].join(', ')}${dim === 'tiers' ? ' (tier)' : ''} only. Confirm which ${dim === 'tiers' ? 'tier or plan' : 'product'} the client means.`);
+            break;
+          }
+        }
       }
     }
     const narrowed = strong.flatMap((c) => c.qualification.statements).filter((st) => st.scope !== 'scope not stated' && st.scope !== 'all customers');
