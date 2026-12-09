@@ -35,7 +35,7 @@ describe('persistence, migrations, backup and restore', () => {
     ctx2.db.close();
 
     const b = await createBackup(env.ctx);
-    const check = verifyBackupFile(b.path, join(env.dir, 'tmp'));
+    const check = await verifyBackupFile(b.path, join(env.dir, 'tmp'));
     expect(check.ok).toBe(true);
     expect(check.integrity).toBe('ok');
 
@@ -47,14 +47,14 @@ describe('persistence, migrations, backup and restore', () => {
     void i;
     writeFileSync(bad, bytes);
     let tampered = false;
-    try { tampered = !verifyBackupFile(bad, join(env.dir, 'tmp')).ok; } catch { tampered = true; }
+    try { tampered = !(await verifyBackupFile(bad, join(env.dir, 'tmp'))).ok; } catch { tampered = true; }
     expect(tampered).toBe(true);
 
     // Restore into an empty folder and open it.
     const target = join(mkdtempSync(join(tmpdir(), 'attest-restore-')), 'data');
-    const r = restoreBackup(b.path, target);
+    const r = await restoreBackup(b.path, target);
     expect(r.ok).toBe(true);
-    expect(() => restoreBackup(b.path, target)).toThrow(/empty/);
+    await expect(restoreBackup(b.path, target)).rejects.toThrow(/empty/);
     const ctx3 = createContext({ dataDir: target, today: '2026-12-09' });
     expect(ctx3.db.get<{ n: number }>("SELECT COUNT(*) AS n FROM approvals WHERE decision = 'approved'")!.n).toBe(1);
     const rev = ctx3.db.get<{ blob_path: string }>('SELECT blob_path FROM document_revisions LIMIT 1')!;

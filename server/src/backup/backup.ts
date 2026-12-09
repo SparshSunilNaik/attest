@@ -1,14 +1,15 @@
-import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { chmodSync, createReadStream, existsSync, mkdirSync, readdirSync, renameSync, rmSync, statSync } from 'node:fs';
+import { open } from 'node:fs/promises';
+import { createHash } from 'node:crypto';
 import { basename, dirname, join, relative, resolve, sep } from 'node:path';
-import { zipSync, type Zippable } from 'fflate';
 import { DatabaseSync } from 'node:sqlite';
 import type { Ctx } from '../context.ts';
-import { listZip, readEntry, type ZipLimits } from '../ingest/safe-zip.ts';
+import { ZipFileReader, ZipStreamWriter, type ZipFileLimits } from './zipstream.ts';
 import { SCHEMA_VERSION } from '../db/migrations.ts';
 import { AppError, badRequest, notFound } from '../util/errors.ts';
-import { newId, sha256 } from '../util/ids.ts';
+import { newId } from '../util/ids.ts';
 
-const BACKUP_LIMITS: ZipLimits = { maxEntries: 200_000, maxEntryBytes: 2 * 1024 ** 3, maxTotalBytes: 8 * 1024 ** 3, maxRatio: 10_000 };
+const BACKUP_LIMITS: ZipFileLimits = { maxEntries: 200_000, maxEntryBytes: 2 * 1024 ** 3, maxTotalBytes: 8 * 1024 ** 3, maxRatio: 10_000 };
 
 export interface Manifest {
   format: 'attest-backup';
@@ -31,36 +32,58 @@ function walk(dir: string, base: string, out: string[] = []): string[] {
   return out;
 }
 
-/** Snapshot the whole local data store into one ZIP with a SHA-256 manifest. Contains private data: keep it private. */
-export async function createBackup(ctx: Ctx, outDir?: string) {
+/**
+ * Snapshot the whole local data store into one ZIP with a SHA-256 manifest, streaming every file so memory stays
+ * bounded. Written to a temporary ".partial" file and renamed only when complete; a failure or cancellation
+ * removes the partial file and the temporary database snapshot. Contains private data: keep it private.
+ * API keys are never in the data folder (session memory, Keychain or environment only), so never in a backup.
+ */
+export async function createBackup(ctx: Ctx, outDir?: string, signal?: AbortSignal) {
   const dataDir = ctx.config.dataDir;
   const tmp = join(dataDir, 'tmp', newId('bk'));
   mkdirSync(tmp, { recursive: true, mode: 0o700 });
+  const dir = outDir ? resolve(outDir) : join(dataDir, 'backups');
+  mkdirSync(dir, { recursive: true, mode: 0o700 });
+  const createdAt = new Date().toISOString();
+  const name = `attest-${createdAt.replace(/[:.]/g, '-')}.attest-backup.zip`;
+  const path = join(dir, name);
+  const partial = `${path}.partial`;
+  let fh: Awaited<ReturnType<typeof open>> | null = null;
   try {
     const snap = join(tmp, 'attest.sqlite');
     ctx.db.raw.exec(`VACUUM INTO '${snap.replace(/'/g, "''")}'`);
-    const files: Zippable = {};
-    const manifest: Manifest = { format: 'attest-backup', formatVersion: 1, createdAt: new Date().toISOString(), schemaVersion: SCHEMA_VERSION, files: [], counts: {} };
-    const add = (path: string, bytes: Uint8Array) => {
-      files[path] = [bytes, { level: path.endsWith('.sqlite') ? 6 : 1 }];
-      manifest.files.push({ path, sha256: sha256(bytes), size: bytes.byteLength });
+    const manifest: Manifest = { format: 'attest-backup', formatVersion: 1, createdAt, schemaVersion: SCHEMA_VERSION, files: [], counts: {} };
+    fh = await open(partial, 'wx', 0o600);
+    const zip = new ZipStreamWriter(fh, signal);
+    const add = async (entry: string, source: string, level: number) => {
+      const r = await zip.add(entry, source, level);
+      manifest.files.push({ path: entry, sha256: r.sha256, size: r.size });
     };
-    add('attest.sqlite', readFileSync(snap));
-    for (const rel of walk(join(dataDir, 'workspaces'), dataDir)) add(rel.split(sep).join('/'), readFileSync(join(dataDir, rel)));
-    for (const rel of walk(join(dataDir, 'exports'), dataDir)) add(rel.split(sep).join('/'), readFileSync(join(dataDir, rel)));
+    await add('attest.sqlite', snap, 6);
+    for (const rel of walk(join(dataDir, 'workspaces'), dataDir)) await add(rel.split(sep).join('/'), join(dataDir, rel), 1);
+    for (const rel of walk(join(dataDir, 'exports'), dataDir)) await add(rel.split(sep).join('/'), join(dataDir, rel), 1);
     for (const t of ['workspaces', 'documents', 'questions', 'answer_revisions', 'approvals', 'library_entries']) manifest.counts[t] = ctx.db.get<{ n: number }>(`SELECT COUNT(*) AS n FROM ${t}`)!.n;
-    files['manifest.json'] = [Buffer.from(JSON.stringify(manifest, null, 2)), { level: 6 }];
-    const zip = zipSync(files);
-    const dir = outDir ? resolve(outDir) : join(dataDir, 'backups');
-    mkdirSync(dir, { recursive: true, mode: 0o700 });
-    const name = `attest-${manifest.createdAt.replace(/[:.]/g, '-')}.attest-backup.zip`;
-    const path = join(dir, name);
-    writeFileSync(path, zip, { mode: 0o600 });
+    await zip.add('manifest.json', Buffer.from(JSON.stringify(manifest, null, 2)), 6);
+    const size = await zip.finish();
+    await fh.sync();
+    await fh.close();
+    fh = null;
+    renameSync(partial, path);
     chmodSync(path, 0o600);
-    return { name, path, size: zip.byteLength, sha256: sha256(zip), files: manifest.files.length, counts: manifest.counts };
+    return { name, path, size, sha256: await fileSha256(path), files: manifest.files.length, counts: manifest.counts };
+  } catch (e) {
+    if (fh) await fh.close().catch(() => undefined);
+    rmSync(partial, { force: true });
+    throw e;
   } finally {
     rmSync(tmp, { recursive: true, force: true });
   }
+}
+
+async function fileSha256(path: string) {
+  const h = createHash('sha256');
+  for await (const c of createReadStream(path, { highWaterMark: 1024 * 1024 })) h.update(c as Buffer);
+  return h.digest('hex');
 }
 
 export function listBackups(ctx: Ctx) {
@@ -76,59 +99,73 @@ function resolveBackup(ctx: Ctx, name: string): string {
   return path;
 }
 
-/** Verify every file hash and the database's integrity, without touching live data. */
-export function verifyBackupFile(path: string, scratchDir: string) {
-  const bytes = new Uint8Array(readFileSync(path));
-  const entries = listZip(bytes, BACKUP_LIMITS);
-  const byName = new Map(entries.map((e) => [e.name, e]));
-  const m = byName.get('manifest.json');
-  if (!m) throw new AppError(400, 'backup_invalid', 'The backup has no manifest.');
-  const manifest = JSON.parse(readEntry(bytes, m, BACKUP_LIMITS).toString('utf8')) as Manifest;
-  if (manifest.format !== 'attest-backup') throw new AppError(400, 'backup_invalid', 'Not an Attest backup.');
-  const problems: string[] = [];
-  for (const f of manifest.files) {
-    const e = byName.get(f.path);
-    if (!e) { problems.push(`Missing ${f.path}`); continue; }
-    if (sha256(readEntry(bytes, e, BACKUP_LIMITS)) !== f.sha256) problems.push(`Hash mismatch for ${f.path}`);
-  }
-  const extra = entries.filter((e) => e.name !== 'manifest.json' && !manifest.files.some((f) => f.path === e.name));
-  if (extra.length) problems.push(`${extra.length} unexpected file(s) in the archive`);
-  let integrity = 'not checked';
-  const dbEntry = byName.get('attest.sqlite');
-  if (dbEntry) {
+/** Verify every file hash, every entry's CRC and declared size, and the database's integrity, streaming each entry. */
+export async function verifyBackupFile(path: string, scratchDir: string, signal?: AbortSignal) {
+  const zip = await ZipFileReader.open(path, BACKUP_LIMITS);
+  try {
+    const byName = new Map(zip.entries.map((e) => [e.name, e]));
+    const m = byName.get('manifest.json');
+    if (!m) throw new AppError(400, 'backup_invalid', 'The backup has no manifest.');
+    let manifest: Manifest;
+    try { manifest = JSON.parse((await zip.readSmall(m)).toString('utf8')) as Manifest; } catch (e) { if (e instanceof AppError) throw e; throw new AppError(400, 'backup_invalid', 'The backup manifest is not valid JSON.'); }
+    if (manifest.format !== 'attest-backup' || !Array.isArray(manifest.files)) throw new AppError(400, 'backup_invalid', 'Not an Attest backup.');
+    const problems: string[] = [];
+    let integrity = 'not checked';
     mkdirSync(scratchDir, { recursive: true, mode: 0o700 });
-    const tmp = join(scratchDir, `${newId('verify')}.sqlite`);
-    writeFileSync(tmp, readEntry(bytes, dbEntry, BACKUP_LIMITS), { mode: 0o600 });
-    try {
-      const db = new DatabaseSync(tmp, { readOnly: true });
-      integrity = String((db.prepare('PRAGMA integrity_check').get() as { integrity_check: string }).integrity_check);
-      db.close();
-    } finally { rmSync(tmp, { force: true }); }
-    if (integrity !== 'ok') problems.push(`Database integrity check: ${integrity}`);
-  } else problems.push('Database file missing');
-  if (manifest.schemaVersion > SCHEMA_VERSION) problems.push(`Backup schema ${manifest.schemaVersion} is newer than this build (${SCHEMA_VERSION}).`);
-  return { ok: problems.length === 0, problems, files: manifest.files.length, schemaVersion: manifest.schemaVersion, createdAt: manifest.createdAt, counts: manifest.counts, integrity };
+    for (const f of manifest.files) {
+      const e = byName.get(f.path);
+      if (!e) { problems.push(`Missing ${f.path}`); continue; }
+      const h = createHash('sha256');
+      if (f.path === 'attest.sqlite') {
+        // Stream the database to a private scratch file and check it read-only.
+        const tmp = join(scratchDir, `${newId('verify')}.sqlite`);
+        const out = await open(tmp, 'wx', 0o600);
+        try {
+          let pos = 0;
+          try { await zip.stream(e, async (c) => { h.update(c); await out.write(c, 0, c.length, pos); pos += c.length; }, signal); } finally { await out.close(); }
+          if (h.digest('hex') !== f.sha256) problems.push('Hash mismatch for attest.sqlite');
+          else {
+            const db = new DatabaseSync(tmp, { readOnly: true });
+            try { integrity = String((db.prepare('PRAGMA integrity_check').get() as { integrity_check: string }).integrity_check); } finally { db.close(); }
+            if (integrity !== 'ok') problems.push(`Database integrity check: ${integrity}`);
+          }
+        } finally { rmSync(tmp, { force: true }); }
+        continue;
+      }
+      await zip.stream(e, (c) => { h.update(c); }, signal);
+      if (h.digest('hex') !== f.sha256) problems.push(`Hash mismatch for ${f.path}`);
+    }
+    if (!manifest.files.some((f) => f.path === 'attest.sqlite')) problems.push('Database file missing');
+    const extra = zip.entries.filter((e) => e.name !== 'manifest.json' && !manifest.files.some((f) => f.path === e.name));
+    if (extra.length) problems.push(`${extra.length} unexpected file(s) in the archive`);
+    if (manifest.schemaVersion > SCHEMA_VERSION) problems.push(`Backup schema ${manifest.schemaVersion} is newer than this build (${SCHEMA_VERSION}).`);
+    return { ok: problems.length === 0, problems, files: manifest.files.length, schemaVersion: manifest.schemaVersion, createdAt: manifest.createdAt, counts: manifest.counts, integrity };
+  } finally { await zip.close(); }
 }
 
 export async function verifyBackup(ctx: Ctx, name: string) {
-  return { name, ...verifyBackupFile(resolveBackup(ctx, name), join(ctx.config.dataDir, 'tmp')) };
+  return { name, ...(await verifyBackupFile(resolveBackup(ctx, name), join(ctx.config.dataDir, 'tmp'))) };
 }
 
-/** Restore into an EMPTY directory (never over live data). Verifies hashes first. */
-export function restoreBackup(path: string, targetDir: string) {
+/** Restore into an EMPTY directory (never over live data). Verifies everything first, then streams each file out. */
+export async function restoreBackup(path: string, targetDir: string) {
   const target = resolve(targetDir);
   if (existsSync(target) && readdirSync(target).length) throw new Error('The restore target must be an empty or new directory. Attest never restores over existing data.');
   mkdirSync(target, { recursive: true, mode: 0o700 });
-  const check = verifyBackupFile(path, join(target, 'tmp'));
+  const check = await verifyBackupFile(path, join(target, 'tmp'));
   if (!check.ok) throw new Error(`Backup verification failed: ${check.problems.join('; ')}`);
-  const bytes = new Uint8Array(readFileSync(path));
-  for (const e of listZip(bytes, BACKUP_LIMITS)) {
-    if (e.name === 'manifest.json' || e.name.endsWith('/')) continue;
-    const out = resolve(target, e.name);
-    if (!out.startsWith(target + sep)) throw new Error('Unsafe path in backup.');
-    mkdirSync(dirname(out), { recursive: true, mode: 0o700 });
-    writeFileSync(out, readEntry(bytes, e, BACKUP_LIMITS), { mode: 0o600 });
-  }
+  const zip = await ZipFileReader.open(path, BACKUP_LIMITS);
+  try {
+    for (const e of zip.entries) {
+      if (e.name === 'manifest.json' || e.name.endsWith('/')) continue;
+      const out = resolve(target, e.name);
+      if (!out.startsWith(target + sep)) throw new Error('Unsafe path in backup.');
+      mkdirSync(dirname(out), { recursive: true, mode: 0o700 });
+      const fh = await open(out, 'wx', 0o600);
+      let pos = 0;
+      try { await zip.stream(e, async (c) => { await fh.write(c, 0, c.length, pos); pos += c.length; }); } finally { await fh.close(); }
+    }
+  } finally { await zip.close(); }
   for (const d of ['exports', 'backups', 'tmp', 'workspaces']) mkdirSync(join(target, d), { recursive: true, mode: 0o700 });
   return { restoredTo: target, ...check, file: basename(path) };
 }
