@@ -20,5 +20,5 @@
     "jsx": "react-jsx",
     "types": ["node", "vite/client"]
   },
-  "include": ["server", "web", "eval", "bench", "fixtures/*.ts", "e2e", "vite.config.ts", "vitest.config.ts", "playwright.config.ts"]
+  "include": ["server", "web", "eval", "bench", "fixtures/*.ts", "scripts/*.ts", "e2e", "vite.config.ts", "vitest.config.ts", "playwright.config.ts"]
 }

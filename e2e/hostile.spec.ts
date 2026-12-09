@@ -3,7 +3,7 @@ import { openSample } from './helpers.ts';
 
 test('disguised and unsupported uploads are rejected with a clear message', async ({ page }) => {
   await openSample(page);
-  await page.getByRole('button', { name: 'Import', exact: true }).click();
+  await page.getByRole('button', { name: 'Import sources' }).click();
   await page.locator('dialog input[type=file]').setInputFiles([
     { name: 'policy.pdf', mimeType: 'application/pdf', buffer: Buffer.from('this is not a pdf') },
     { name: 'macro.xlsm', mimeType: 'application/octet-stream', buffer: Buffer.from('PK') },

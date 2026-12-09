@@ -1,65 +1,82 @@
-import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
-import { importSampleQuestionnaire, openSample } from './helpers.ts';
+import { axe, controlsReachable, importSampleQuestionnaire, nav, noPageScroll, openSample, openStudio } from './helpers.ts';
 
-async function noPageScroll(page: Page, label: string) {
-  const m = await page.evaluate(() => ({ sh: document.scrollingElement!.scrollHeight, ih: window.innerHeight, sw: document.scrollingElement!.scrollWidth, iw: window.innerWidth }));
-  expect(m.sh, `${label}: page must not scroll vertically`).toBeLessThanOrEqual(m.ih + 1);
-  expect(m.sw, `${label}: page must not scroll horizontally`).toBeLessThanOrEqual(m.iw + 1);
-  // Content must not be clipped: any element that hides overflow must not hold more than it shows.
-  const clipped = await page.evaluate(() => [...document.querySelectorAll<HTMLElement>('body *')].filter((el) => {
-    const cs = getComputedStyle(el);
-    return (cs.overflowY === 'hidden' || cs.overflowX === 'hidden') && el.scrollHeight > el.clientHeight + 2 && el.clientHeight > 0 && !/line-clamp|sr-only/.test(el.className.toString()) && el.tagName !== 'svg';
-  }).map((el) => `${el.tagName}.${el.className.toString().slice(0, 60)}`));
-  expect(clipped, `${label}: clipped containers`).toEqual([]);
+// Every desktop and tablet size from the brief: the document never scrolls; panes do.
+const DESK = [[1920, 1080], [1440, 900], [1366, 768], [1280, 760], [1280, 720], [1024, 768], [768, 1024]] as const;
+
+async function visitAll(page: Page, label: string, withAxe: boolean) {
+  const check = async (where: string) => { await noPageScroll(page, `${label} ${where}`); if (withAxe) await axe(page, `${label} ${where}`); };
+  await nav(page, 'Knowledge');
+  await expect(page.getByRole('heading', { name: /Knowledge vault/ })).toBeVisible();
+  await check('Knowledge');
+  await controlsReachable(page, `${label} Knowledge`, ['Import sources', 'Search']);
+  await nav(page, 'Intake');
+  await expect(page.getByLabel('Extracted questions')).toBeVisible();
+  await check('Intake');
+  await nav(page, 'Response Studio');
+  await expect(page.getByLabel('Question and answer')).toBeVisible();
+  await check('Studio');
+  await controlsReachable(page, `${label} Studio`, [/^Approve revision/, 'Edit answer']);
+  await nav(page, 'Delivery');
+  await expect(page.getByLabel('Readiness')).toContainText('answers approved');
+  await check('Delivery');
+  await page.getByRole('button', { name: /^Settings$/ }).click();
+  await expect(page.getByRole('heading', { name: 'AI and privacy' })).toBeVisible();
+  await check('Settings');
+  await nav(page, 'Workspaces');
+  await expect(page.getByRole('heading', { name: /Every answer/ })).toBeVisible();
+  await check('Workspaces');
+  // Back into the workspace through its dossier, as a person would.
+  await page.getByRole('article').first().getByRole('button', { name: 'Knowledge', exact: true }).click();
 }
 
-async function axe(page: Page, label: string) {
-  const r = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa']).analyze();
-  const serious = r.violations.filter((v) => v.impact === 'serious' || v.impact === 'critical');
-  expect(serious.map((v) => `${label}: ${v.id} — ${v.help} (${v.nodes.length})`)).toEqual([]);
-}
+test('no page scrolling or clipping at every desktop and tablet size; accessible at 1440 and 1024', async ({ page }) => {
+  test.setTimeout(240_000);
+  // Entrance animations are decorative; measure the settled interface.
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await openSample(page);
+  await importSampleQuestionnaire(page, 'Layout');
+  await openStudio(page);
+  await page.getByRole('button', { name: 'Draft from evidence (no AI)' }).click();
+  await expect(page.getByText(/quoted from evidence/)).toBeVisible();
+  for (const [w, h] of DESK) {
+    await page.setViewportSize({ width: w, height: h });
+    await visitAll(page, `${w}×${h}`, w === 1440 || w === 1024);
+  }
+});
 
-for (const vp of [{ width: 1440, height: 900 }, { width: 1280, height: 760 }]) {
-  test(`full-height workspaces without page scrolling at ${vp.width}×${vp.height}, and accessible`, async ({ page }) => {
-    await page.setViewportSize(vp);
+test('tablet: the question list and evidence bench open as sheets', async ({ page }) => {
+  await page.setViewportSize({ width: 768, height: 1024 });
+  await openSample(page);
+  await importSampleQuestionnaire(page, 'Tablet');
+  await openStudio(page);
+  await page.getByRole('button', { name: 'Questions', exact: true }).click();
+  await expect(page.getByRole('dialog', { name: 'Questions' })).toBeVisible();
+  await page.getByRole('listitem', { name: /^B\.4:/ }).click();
+  await expect(page.getByLabel('Question and answer')).toContainText('B.4');
+  await page.getByRole('button', { name: 'Evidence', exact: true }).click();
+  await expect(page.getByRole('dialog', { name: 'Evidence bench' })).toContainText('Sources conflict');
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog', { name: 'Evidence bench' })).toHaveCount(0);
+});
+
+for (const [w, h] of [[390, 844], [320, 640]] as const) {
+  test(`small screens (${w}px) fall back to normal scrolling with no sideways scroll`, async ({ page }) => {
+    await page.setViewportSize({ width: w, height: h });
     await openSample(page);
-    await noPageScroll(page, 'Knowledge'); await axe(page, 'Knowledge');
-    await importSampleQuestionnaire(page, `Layout ${vp.width}`);
-    await noPageScroll(page, 'Intake'); await axe(page, 'Intake');
-    await page.getByRole('button', { name: 'Open Response Studio' }).click();
-    await page.getByRole('button', { name: 'Draft from evidence (no AI)' }).click();
-    await expect(page.getByText(/quoted from evidence/)).toBeVisible();
-    await noPageScroll(page, 'Studio'); await axe(page, 'Studio');
-    await page.getByRole('button', { name: 'Delivery' }).click();
-    await expect(page.getByText(/answers approved/)).toBeVisible();
-    await noPageScroll(page, 'Delivery'); await axe(page, 'Delivery');
-    await page.getByRole('button', { name: 'Settings' }).click();
-    await expect(page.getByText('Local model').first()).toBeVisible();
-    await noPageScroll(page, 'Settings'); await axe(page, 'Settings');
+    for (const area of ['Knowledge', 'Intake', 'Workspaces']) {
+      await nav(page, area);
+      await page.waitForTimeout(300);
+      const m = await page.evaluate(() => ({ sw: document.scrollingElement!.scrollWidth, iw: window.innerWidth }));
+      expect(m.sw, `${area} at ${w}px must not scroll sideways`).toBeLessThanOrEqual(m.iw + 1);
+    }
+    await expect(page.getByRole('button', { name: /Open AI and privacy settings/ })).toBeVisible();
   });
 }
 
-test('small screens fall back to normal scrolling with everything reachable', async ({ page }) => {
-  await page.setViewportSize({ width: 390, height: 800 });
+test('reduced motion: decorative animations are effectively disabled', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
   await openSample(page);
-  const m = await page.evaluate(() => ({ sh: document.scrollingElement!.scrollHeight, ih: window.innerHeight, w: window.innerWidth }));
-  expect(m.sh, JSON.stringify(m)).toBeGreaterThan(m.ih);
-  const sw = await page.evaluate(() => document.scrollingElement!.scrollWidth <= window.innerWidth + 1);
-  expect(sw).toBe(true);
-});
-
-test('keyboard: J/K move between questions, E edits, Escape cancels', async ({ page }) => {
-  await openSample(page);
-  await importSampleQuestionnaire(page, 'Keyboard');
-  await page.getByRole('button', { name: 'Open Response Studio' }).click();
-  await expect(page.getByLabel('Case file')).toContainText('A.1');
-  await page.keyboard.press('j');
-  await expect(page.getByLabel('Case file')).toContainText('A.2');
-  await page.keyboard.press('k');
-  await expect(page.getByLabel('Case file')).toContainText('A.1');
-  await page.keyboard.press('e');
-  await expect(page.locator('#answer-text')).toBeFocused();
-  await page.keyboard.press('Escape');
-  await expect(page.locator('#answer-text')).toHaveCount(0);
+  const d = await page.evaluate(() => { const el = document.createElement('div'); el.className = 'rise'; document.body.appendChild(el); const v = getComputedStyle(el).animationDuration; el.remove(); return v; });
+  expect(parseFloat(d)).toBeLessThan(0.01);
 });

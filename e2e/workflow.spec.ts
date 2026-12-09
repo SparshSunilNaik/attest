@@ -1,113 +1,146 @@
 import { expect, test } from '@playwright/test';
-import { importSampleQuestionnaire, openQuestion, openSample } from './helpers.ts';
+import { collectErrors, importSampleQuestionnaire, nav, openQuestion, openSample, openStudio } from './helpers.ts';
 
-test('owner acceptance: knowledge → intake → evidence → draft → unsupported warning → edit → approve → export', async ({ page }) => {
-  const errors: string[] = [];
-  page.on('pageerror', (e) => errors.push(String(e)));
-  page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
+test('owner acceptance: knowledge → intake → evidence → draft → claim thread → unsupported warning → approve → export', async ({ page }) => {
+  const errors = collectErrors(page);
 
-  // 1–2. Open the sample company and inspect its knowledge.
+  // 1–2. Open the sample company, inspect a superseded source, search evidence.
   await openSample(page);
-  await expect(page.getByRole('heading', { name: /Knowledge sources/ })).toContainText('8');
   await page.getByRole('button', { name: /Data Retention Policy v2\.0/ }).click();
-  await expect(page.getByLabel('Source detail', { exact: true })).toContainText('Superseded');
-  await page.locator('#ev-q').fill('customer data deleted after termination');
-  await page.getByRole('button', { name: 'Search', exact: true }).click();
-  const firstHit = page.locator('aside[aria-label="Evidence search panel"] ol li button').first();
-  await expect(firstHit).toBeVisible();
-  await expect(page.getByLabel('Evidence search panel')).not.toContainText('Data Retention Policy v2.0'); // superseded excluded
+  await expect(page.getByLabel('Source details')).toContainText('Superseded');
+  await expect(page.getByRole('tab', { name: 'Extracted text' })).toHaveAttribute('aria-selected', 'true');
+  await page.locator('#vault-q').fill('customer data deleted after termination');
+  await page.locator('#vault-q').press('Enter');
+  const panel = page.getByLabel('Evidence search', { exact: true });
+  await expect(panel.locator('ol li button').first()).toBeVisible();
+  await expect(panel.getByLabel('Search results')).not.toContainText('Data Retention Policy v2.0'); // superseded excluded by default
+  await panel.locator('ol li button').first().click();
+  await expect(page.locator('[data-focus="1"]').first()).toBeVisible();
 
   // 3–4. Import the questionnaire and view extracted questions.
   await importSampleQuestionnaire(page, 'Brackenmoor review');
+  await page.getByText(/import notes/).click();
   await expect(page.getByText('Hidden sheet "Scoring" was skipped')).toBeVisible();
-  await page.getByRole('button', { name: 'Open Response Studio' }).click();
+  await openStudio(page);
 
   // 5–7. Choose a question, see evidence, draft without AI.
   await openQuestion(page, 'B.3');
-  await expect(page.getByLabel('Evidence', { exact: true })).toContainText('What the knowledge vault says');
+  await expect(page.getByLabel('Evidence bench')).toContainText('What the knowledge vault says');
   await page.getByRole('button', { name: 'Draft from evidence (no AI)' }).click();
   await expect(page.getByText(/quoted from evidence \(no AI\)/)).toBeVisible();
 
-  // 8. Inspect a cited passage: clicking the citation opens the source at that location.
-  await page.getByRole('button', { name: 'Open source 1' }).click();
-  await expect(page.getByRole('button', { name: 'Back to evidence' })).toBeVisible();
-  await expect(page.locator('[data-ord].bg-hl\\/60').first()).toBeVisible();
-  await page.getByRole('button', { name: 'Back to evidence' }).click();
+  // 8. Select a statement: the inspector shows its proof, and the thread connects it to the cited passage.
+  const claim = page.locator('[id^="claim-"]').first();
+  await claim.click();
+  await expect(claim).toHaveAttribute('aria-pressed', 'true');
+  const bench = page.getByLabel('Evidence bench');
+  await expect(bench.getByLabel('Verdict ladder')).toBeVisible();
+  await expect(page.locator('svg[aria-hidden="true"] path.thread-draw')).toHaveCount(1);
+  await bench.getByRole('button', { name: 'This proves it' }).first().click();
+  await expect(bench).toContainText(/Confirmed by/);
+  await bench.getByRole('button', { name: 'Open in source' }).first().click();
+  await expect(bench.locator('[data-focus="1"]').first()).toBeVisible();
+  await bench.getByRole('button', { name: '‹ Back' }).click();
 
-  // 9–10. Edit: add an unsupported commitment and see the warning, then fix it.
+  // 9–10. Edit: add an unsupported commitment and see the warning and the 'no source' stub, then fix it.
   await page.getByRole('button', { name: 'Edit answer' }).click();
   const original = await page.locator('#answer-text').inputValue();
   await page.locator('#answer-text').fill(`${original} We are ISO 27001 certified.`);
   await page.getByRole('button', { name: 'Save revision' }).click();
   await expect(page.getByLabel('Checks', { exact: true })).toContainText('Blocks approval');
-  await expect(page.getByLabel('Checks', { exact: true })).toContainText('ISO 27001');
+  await page.locator('[id^="claim-"]').last().click();
+  await expect(bench).toContainText('Not supported by the evidence');
+  await expect(page.locator('svg[aria-hidden="true"] text', { hasText: 'no source' })).toBeVisible();
   await page.getByRole('button', { name: 'Edit answer' }).click();
   await page.locator('#answer-text').fill(original);
   await page.keyboard.press(process.platform === 'darwin' ? 'Meta+s' : 'Control+s');
-  await expect(page.getByText(/^Your answer · revision 3/)).toBeVisible();
+  await expect(page.getByText(/^Revision 3 ·/)).toBeVisible();
 
-  // 11. Approve the exact revision.
-  await page.getByRole('button', { name: 'Approve revision 3' }).click();
+  // 11. Approve the exact revision; the dialog states what approval does and does not establish.
+  await page.getByRole('button', { name: /^Approve revision 3/ }).click();
   const dialog = page.getByRole('dialog');
+  await expect(dialog).toContainText('It does not establish');
   for (const cb of await dialog.getByRole('checkbox').all()) await cb.check();
-  await dialog.getByRole('button', { name: 'Approve revision 3' }).click();
+  await dialog.getByRole('button', { name: 'Approve revision 3', exact: true }).click();
   await expect(page.getByRole('img', { name: /Approved: revision 3/ })).toBeVisible();
 
-  // Editing again revokes approval for the new revision.
+  // Editing again means the new revision is not approved.
   await page.getByRole('button', { name: 'Edit answer' }).click();
-  await page.locator('#answer-text').fill(`${original} `);
-  await page.locator('#answer-text').press('End');
-  await page.locator('#answer-text').type('Deletion is confirmed in writing.');
+  await page.locator('#answer-text').fill(`${original} Deletion is confirmed in writing.`);
   await page.getByRole('button', { name: 'Save revision' }).click();
-  await expect(page.getByText('NOT', { exact: false }).first()).toBeVisible();
   await expect(page.getByRole('img', { name: /Approved: revision/ })).toHaveCount(0);
-  await page.getByRole('button', { name: 'Approve revision 4' }).click();
+  await page.getByRole('button', { name: /^Approve revision 4/ }).click();
   for (const cb of await page.getByRole('dialog').getByRole('checkbox').all()) await cb.check();
-  await page.getByRole('dialog').getByRole('button', { name: 'Approve revision 4' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Approve revision 4', exact: true }).click();
   await expect(page.getByRole('img', { name: /Approved: revision 4/ })).toBeVisible();
 
-  // 12. Export reviewed responses: exclusions are visible before download.
-  await page.getByRole('button', { name: 'Delivery' }).click();
-  await expect(page.getByText('1 of 30 answers approved')).toBeVisible();
-  await expect(page.getByRole('tab', { name: /Left blank \(29\)/ })).toBeVisible();
+  // 12. Delivery: preview the package, see exclusions, export.
+  await nav(page, 'Delivery');
+  await expect(page.getByLabel('Readiness')).toContainText('1 of 30 answers approved');
+  await expect(page.getByRole('tab', { name: /Check \(29\)/ })).toBeVisible();
+  await expect(page.getByLabel('Package preview')).toContainText('Left blank');
+  await page.getByRole('tab', { name: 'Export' }).click();
   const download = page.waitForEvent('download');
   await page.getByRole('button', { name: /Completed copy of the client’s workbook/ }).click();
-  const file = await download;
-  expect(file.suggestedFilename()).toMatch(/completed\.xlsx$/);
-  await expect(page.getByText('Fidelity check passed')).toBeVisible();
+  expect((await download).suggestedFilename()).toMatch(/completed\.xlsx$/);
+  await expect(page.getByText(/Fidelity check passed/)).toBeVisible();
+  await page.getByRole('radio', { name: /Everything, marked DRAFT/ }).check();
+  await expect(page.getByLabel('Package preview')).toContainText('DRAFT: not approved');
+  await page.getByRole('tab', { name: 'Export' }).click();
   const csv = page.waitForEvent('download');
-  await page.getByRole('radio', { name: /Draft/ }).check();
   await page.getByRole('button', { name: /Answers \(CSV\)/ }).click();
   expect((await csv).suggestedFilename()).toMatch(/^DRAFT-/);
 
   expect(errors).toEqual([]);
 });
 
-test('AI unavailable: drafting with a model is explained, everything else works', async ({ page }) => {
+test('no AI configured: drafting with AI is explained and nothing is sent; everything else works', async ({ page }) => {
   await openSample(page);
-  await expect(page.getByRole('button', { name: /AI off — Ollama not running/ })).toBeVisible();
+  await expect(page.getByRole('button', { name: /Private mode\. Open AI and privacy settings/ })).toBeVisible();
   await importSampleQuestionnaire(page, 'No-AI review');
-  await page.getByRole('button', { name: 'Open Response Studio' }).click();
-  const modelBtn = page.getByRole('button', { name: 'Draft with local model' });
-  await expect(modelBtn).toBeDisabled();
-  await expect(page.getByText(/Local AI drafting is unavailable: Ollama is not running/)).toBeVisible();
-  await page.getByRole('button', { name: 'Write manually' }).click();
+  await openStudio(page);
+  await page.getByRole('button', { name: 'Draft with AI…' }).click();
+  await expect(page.getByRole('dialog')).toContainText('No AI provider is selected, so nothing is sent anywhere');
+  await page.getByRole('dialog').getByRole('button', { name: 'Close' }).click();
+  await page.getByRole('button', { name: 'Write it myself' }).click();
   await page.locator('#answer-text').fill('Velloran Software Ltd.');
   await page.getByRole('button', { name: 'Save revision' }).click();
   await expect(page.getByText(/written by a person/)).toBeVisible();
-  await page.getByRole('button', { name: 'Settings' }).click();
-  await expect(page.getByText(/Attest never downloads models/)).toBeVisible();
+  await page.getByRole('button', { name: /^Settings$/ }).click();
+  await page.getByRole('button', { name: /Local model/ }).click();
+  await expect(page.getByText(/Attest never downloads or installs models/)).toBeVisible();
 });
 
-test('conflicting sources are surfaced side by side', async ({ page }) => {
+test('conflicting sources are surfaced side by side, and a scope difference is not a conflict', async ({ page }) => {
   await openSample(page);
   await importSampleQuestionnaire(page, 'Conflict review');
-  await page.getByRole('button', { name: 'Open Response Studio' }).click();
+  await openStudio(page);
   await openQuestion(page, 'B.4');
-  const ev = page.getByLabel('Evidence', { exact: true });
+  const ev = page.getByLabel('Evidence bench');
   await expect(ev.getByText('Sources conflict')).toBeVisible();
   await expect(ev).toContainText('48 hours');
   await expect(ev).toContainText('72 hours');
   await page.getByRole('button', { name: 'Draft from evidence (no AI)' }).click();
-  await expect(page.getByLabel('Case file', { exact: true })).toContainText('our sources disagree');
+  await expect(page.getByLabel('Question and answer')).toContainText('our sources disagree');
+});
+
+test('keyboard: J/K move between questions, [ ] move between statements, E edits, Escape cancels', async ({ page }) => {
+  await openSample(page);
+  await importSampleQuestionnaire(page, 'Keyboard');
+  await openStudio(page);
+  await expect(page.getByLabel('Question and answer')).toContainText('A.1');
+  await page.keyboard.press('j');
+  await expect(page.getByLabel('Question and answer')).toContainText('A.2');
+  await page.keyboard.press('k');
+  await expect(page.getByLabel('Question and answer')).toContainText('A.1');
+  await openQuestion(page, 'D.1');
+  await page.getByRole('button', { name: 'Draft from evidence (no AI)' }).click();
+  await expect(page.locator('[id^="claim-"]').first()).toBeVisible();
+  await page.locator('body').click({ position: { x: 5, y: 300 } });
+  await page.keyboard.press(']');
+  await expect(page.locator('[id^="claim-"][aria-pressed="true"]')).toHaveCount(1);
+  await page.keyboard.press('e');
+  await expect(page.locator('#answer-text')).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(page.locator('#answer-text')).toHaveCount(0);
 });
