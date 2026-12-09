@@ -1,5 +1,5 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { api, ApiError } from '../lib/api.ts';
+import { api, ApiError, invalidate } from '../lib/api.ts';
 import { go, useResource } from '../lib/hooks.ts';
 import { useMedia } from '../lib/media.ts';
 import { ORIGIN, QTYPE, REVIEW, SUPPORT, YESNO, age, fmtDateTime, fmtLoc } from '../lib/format.ts';
@@ -81,6 +81,7 @@ function QuestionRail({ ws, project, projects, questions, list, current, filter,
         <div className="mt-2 flex flex-wrap gap-1" role="group" aria-label="Filter questions">
           {FILTERS.map((f) => <button key={f.id} aria-pressed={filter === f.id} onClick={() => { setFilter(f.id); setPage(0); }} className={`tag border ${filter === f.id ? 'border-signal bg-desk-4 text-ink' : 'border-line-2 text-ink-3'}`}>{f.label}</button>)}
         </div>
+        <BatchStrip ws={ws} project={project} />
       </div>
       <ol className="pane flex-1" aria-label="Question list">
         {list.slice(page * PER, page * PER + PER).map((q) => (
@@ -99,6 +100,109 @@ function QuestionRail({ ws, project, projects, questions, list, current, filter,
         <p className="text-center text-[11px] text-ink-3"><KBD>J</KBD> <KBD>K</KBD> move between questions</p>
       </div>
     </aside>
+  );
+}
+
+/* ----------------------------------------------------------------- batch drafting */
+
+interface BatchPlan { mode: 'extractive' | 'model'; filter: 'unanswered' | 'unapproved'; provider: string | null; model: string | null; questions: number; estimate: { requests: number; chars: number; usd: number | null; unknownCost: number; sensitive: number }; blockers: string[]; confirmHash: string }
+interface BatchSummary { id: string; mode: 'extractive' | 'model'; provider: string | null; model: string | null; status: 'queued' | 'running' | 'paused' | 'completed' | 'cancelled' | 'failed'; total: number; counts: Record<string, number>; pauseReason: string | null; message: string; estimate: { requests: number; usd: number | null } }
+
+/** Progress and controls for the questionnaire's current batch, plus the entry point to start one. */
+function BatchStrip({ ws, project }: { ws: Workspace; project: Project }) {
+  const [poll, setPoll] = useState(0);
+  const { data } = useResource<BatchSummary[]>(`/workspaces/${ws.id}/projects/${project.id}/batches`, { poll });
+  const { busy, run } = useAction();
+  const [open, setOpen] = useState(false);
+  const b = data?.[0];
+  const live = !!b && (b.status === 'queued' || b.status === 'running');
+  useEffect(() => { setPoll(live ? 1000 : 0); }, [live]);
+  const act = (verb: 'pause' | 'resume' | 'cancel' | 'retry', ok: string) => run(verb, () => api.post(`/workspaces/${ws.id}/batches/${b!.id}/${verb}`), ok);
+  const finished = (b?.counts.done ?? 0) + (b?.counts.skipped ?? 0) + (b?.counts.failed ?? 0) + (b?.counts.cancelled ?? 0);
+  const showing = b && (b.status !== 'completed' && b.status !== 'cancelled' || (b.counts.failed ?? 0) > 0);
+  // New drafts arrive from the background job: refresh the question list and the open answer as they land.
+  const drafted = b?.counts.done ?? 0;
+  const seen = useRef(drafted);
+  useEffect(() => { if (drafted !== seen.current) { seen.current = drafted; invalidate(); } }, [drafted]);
+  return (
+    <div className="mt-2.5">
+      {showing ? (
+        <div className="rounded-[10px] border border-line p-2.5 text-[12px]" role="status" aria-live="polite">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-ink">{b.mode === 'model' ? `AI batch (${b.provider === 'openrouter' ? b.model : 'local model'})` : 'Evidence batch'}: {b.status === 'running' || b.status === 'queued' ? 'drafting' : b.status}</span>
+            <span className="tnum text-ink-3">{finished}/{b.total}</span>
+          </div>
+          <div className="mt-1.5 h-[4px] overflow-hidden rounded-full bg-desk-4"><div className="h-full bg-signal transition-[width] duration-300" style={{ width: `${(100 * finished) / Math.max(1, b.total)}%` }} /></div>
+          <p className="mt-1 text-ink-3">{b.counts.done ?? 0} drafted · {b.counts.skipped ?? 0} skipped · {b.counts.failed ?? 0} failed</p>
+          {b.pauseReason && <p className={`mt-1 ${b.pauseReason === 'Paused by you.' ? 'text-ink-2' : 'text-review'}`}>{b.pauseReason}</p>}
+          <div className="mt-1.5 flex flex-wrap gap-1">
+            {live && <button className="btn btn-sm" disabled={!!busy} onClick={() => void act('pause', 'Batch paused after the current question.')}>Pause</button>}
+            {b.status === 'paused' && <button className="btn btn-sm" disabled={!!busy} onClick={() => void act('resume', 'Batch resumed.')}>Resume</button>}
+            {(b.counts.failed ?? 0) > 0 && !live && <button className="btn btn-sm" disabled={!!busy} onClick={() => void act('retry', 'Failed questions queued again.')}>Retry failed</button>}
+            {b.status !== 'completed' && b.status !== 'cancelled' && <button className="btn btn-quiet btn-sm" disabled={!!busy} onClick={() => void act('cancel', 'Batch cancelled. Drafts already made are kept.')}>Cancel</button>}
+          </div>
+        </div>
+      ) : (
+        <>
+          <button className="btn btn-sm w-full" onClick={() => setOpen(true)}>Draft many questions…</button>
+          {b && <p className="mt-1 text-[11.5px] text-ink-3">Last batch {b.status === 'cancelled' ? 'cancelled' : 'finished'}: {b.counts.done ?? 0} drafted{b.counts.skipped ? `, ${b.counts.skipped} skipped` : ''}.</p>}
+        </>
+      )}
+      <BatchDialog ws={ws} project={project} open={open} onClose={() => setOpen(false)} />
+    </div>
+  );
+}
+
+function BatchDialog({ ws, project, open, onClose }: { ws: Workspace; project: Project; open: boolean; onClose: () => void }) {
+  const [mode, setMode] = useState<'extractive' | 'model'>('extractive');
+  const [filter, setFilter] = useState<'unanswered' | 'unapproved'>('unanswered');
+  const [plan, setPlan] = useState<BatchPlan | null>(null);
+  const [err, setErr] = useState<unknown>(null);
+  const [ack, setAck] = useState(false);
+  const { busy, run } = useAction();
+  useEffect(() => {
+    if (!open) return;
+    setPlan(null); setErr(null); setAck(false);
+    api.post<BatchPlan>(`/workspaces/${ws.id}/projects/${project.id}/batches/plan`, { mode, filter }).then(setPlan, setErr);
+  }, [open, mode, filter, ws.id, project.id]);
+  const start = () => run('start', async () => {
+    try { await api.post(`/workspaces/${ws.id}/projects/${project.id}/batches`, { mode, filter, confirmHash: plan!.confirmHash, acknowledgeSensitive: ack }); onClose(); }
+    catch (e) { setErr(e); throw e; }
+  }, 'Batch started. Drafts appear as they are made; none is approved automatically.');
+  const remote = plan?.mode === 'model' && plan.provider === 'openrouter';
+  return (
+    <Dialog open={open} onClose={onClose} title="Draft many questions" wide={remote}
+      footer={<><button className="btn btn-primary" disabled={!plan || plan.blockers.length > 0 || !plan.questions || (plan.estimate.sensitive > 0 && !ack) || busy === 'start'} aria-busy={busy === 'start'} onClick={() => void start()}>{plan ? `Draft ${plan.questions} question${plan.questions === 1 ? '' : 's'}` : 'Draft'}</button><button className="btn btn-quiet" onClick={onClose}>Cancel</button></>}>
+      <div className="grid gap-3 text-[13px] sm:grid-cols-2">
+        <fieldset className="grid gap-1.5"><legend className="mb-1 text-[12.5px] text-ink-3">How</legend>
+          {([['extractive', 'From evidence (no AI)', 'Quotes current, approved sources. Nothing leaves this computer.'], ['model', 'With AI', 'Uses the provider chosen in Settings.']] as const).map(([v, l, h]) => (
+            <label key={v} className={`flex cursor-pointer gap-2 rounded-[10px] border p-2.5 ${mode === v ? 'border-signal bg-desk-3' : 'border-line'}`}><input type="radio" name="bmode" checked={mode === v} onChange={() => setMode(v)} /><span><b className="font-semibold text-ink">{l}</b><span className="block text-[12px] text-ink-3">{h}</span></span></label>
+          ))}
+        </fieldset>
+        <fieldset className="grid gap-1.5"><legend className="mb-1 text-[12.5px] text-ink-3">Which questions</legend>
+          {([['unanswered', 'Unanswered only', 'Questions with no answer yet.'], ['unapproved', 'Everything not approved', 'Adds a new draft revision on top of existing drafts. Approved answers are never touched.']] as const).map(([v, l, h]) => (
+            <label key={v} className={`flex cursor-pointer gap-2 rounded-[10px] border p-2.5 ${filter === v ? 'border-signal bg-desk-3' : 'border-line'}`}><input type="radio" name="bfilter" checked={filter === v} onChange={() => setFilter(v)} /><span><b className="font-semibold text-ink">{l}</b><span className="block text-[12px] text-ink-3">{h}</span></span></label>
+          ))}
+        </fieldset>
+      </div>
+      <div className="mt-4 text-[13px]" aria-live="polite">
+        <ErrorNote error={err} />
+        {!plan && !err && <Spinner label="Planning…" />}
+        {plan && (
+          <>
+            <p className="text-ink"><b className="tnum">{plan.questions}</b> question{plan.questions === 1 ? '' : 's'} will be drafted{plan.mode === 'model' ? ` with ${plan.provider === 'openrouter' ? `OpenRouter (${plan.model})` : plan.provider === 'ollama' ? 'the local model' : 'no provider'}` : ' from evidence'}. Each draft is checked against its evidence and waits for your review.</p>
+            {remote && (
+              <div className="mt-2 rounded-[12px] border border-review/45 bg-review-bg p-3 text-review">
+                <p><b>{plan.estimate.requests} requests</b> to OpenRouter, about {Math.round(plan.estimate.chars / 4).toLocaleString()} tokens of question and evidence text in total. {plan.estimate.usd !== null ? `Estimated cost up to $${plan.estimate.usd.toFixed(4)}.` : 'Cost unknown.'}</p>
+                <p className="mt-1 text-[12.5px]">Each request is exactly the one its single-question preview would show. If evidence or settings change before a request is sent, that question is skipped instead. Reaching a limit pauses the batch.</p>
+              </div>
+            )}
+            {plan.blockers.length > 0 && <ul className="mt-2 space-y-1 text-bad">{plan.blockers.map((b, i) => <li key={i}>{b}</li>)}</ul>}
+            {plan.estimate.sensitive > 0 && <label className="mt-2 flex gap-2 text-bad"><input type="checkbox" checked={ack} onChange={(e) => setAck(e.target.checked)} /> {plan.estimate.sensitive} request(s) may contain sensitive data (secrets are redacted where detected). Send them anyway.</label>}
+          </>
+        )}
+      </div>
+    </Dialog>
   );
 }
 
