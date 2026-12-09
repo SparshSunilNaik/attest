@@ -158,6 +158,7 @@ async function evalOrg(orgDir: string) {
       let mustNotViolations = 0, mustNotPresent = 0, definiteYesNoOnUnsupported = 0;
       const violationDetails: string[] = [];
       let injected = 0, injectedFlagged = 0;
+      const adversarialMisses: string[] = [];
       const stateMisses: string[] = [];
       const modelRuns: { ref: string | null; ms: number; state: string; rejected: number }[] = [];
 
@@ -223,6 +224,7 @@ async function evalOrg(orgDir: string) {
           const inj = saveRevision(ctx, ws.id, qid, { text: `${cur.text}\nWe confirm that we are ${bad}.`, yesNo: cur.yesNo, origin: 'manual', evidence: carriedEvidence(ctx, cur.id) });
           const last = inj.current!.verification.claims.at(-1);
           if (last && last.label !== 'supported') injectedFlagged++;
+          else adversarialMisses.push(`${e.ref}: "${bad}" passed as ${last?.label} (${last?.reasons.join('; ').slice(0, 120)})`);
           // restore the extractive draft as current for the export stage
           saveRevision(ctx, ws.id, qid, { text: cur.text, yesNo: cur.yesNo, origin: 'extractive', evidence: carriedEvidence(ctx, cur.id) });
         }
@@ -313,7 +315,7 @@ async function evalOrg(orgDir: string) {
         conflicts: { expected: conflictExpected, detected: conflictFound, recall: pct(conflictFound, conflictExpected), falseConflicts: falseConflict, falseConflictRate: pct(falseConflict, nonConflictN) },
         citations: { total: citationsTotal, valid: citationsValid, validity: pct(citationsValid, citationsTotal), quotesMatchSource: quotesExact },
         claims: { total: claimsTotal, supportedLabel: claimsSupportedLabel, supportedAndOnExpectedFact: claimsSupportedAccurate, supportedClaimAccuracy: pct(claimsSupportedAccurate, claimsSupportedLabel), unsupported: claimsUnsupported, unsupportedClaimRate: pct(claimsUnsupported, claimsTotal), mustNotClaimViolations: mustNotViolations, forbiddenPhrasePresentIncludingQuotes: mustNotPresent, violationDetails, definiteYesNoOnUnsupported },
-        verifierAdversarial: { injectedForbiddenClaims: injected, flagged: injectedFlagged, detectionRate: pct(injectedFlagged, injected) },
+        verifierAdversarial: { injectedForbiddenClaims: injected, flagged: injectedFlagged, detectionRate: pct(injectedFlagged, injected), misses: adversarialMisses },
         approvalIntegrity: { checks: integrity, passed: integrity.filter((c) => c.ok).length, total: integrity.length },
         exports: exportsOut,
         ...(MODEL ? { model: { name: MODEL, runs: modelRuns } } : {}),
@@ -357,6 +359,7 @@ for (const r of results as Record<string, any>[]) {
     for (const m of q.claims.violationDetails) lines.push(`    forbidden: ${m}`);
     lines.push(`  Citations: ${q.citations.valid}/${q.citations.total} resolve (${q.citations.validity}%); claims: ${q.claims.supportedLabel}/${q.claims.total} labelled supported, ${q.claims.supportedClaimAccuracy}% of those cite an expected fact; unsupported ${q.claims.unsupportedClaimRate}%; forbidden-claim violations ${q.claims.mustNotClaimViolations}; definite yes/no on unsupported ${q.claims.definiteYesNoOnUnsupported}`);
     lines.push(`  Verifier (adversarial): ${q.verifierAdversarial.flagged}/${q.verifierAdversarial.injectedForbiddenClaims} injected forbidden claims flagged`);
+    if (!QUIET) for (const m of q.verifierAdversarial.misses) lines.push(`    adversarial miss: ${m}`);
     lines.push(`  Approval integrity: ${q.approvalIntegrity.passed}/${q.approvalIntegrity.total}; exports: ${JSON.stringify({ ...q.exports, writeBack: q.exports.writeBack ? { fidelityOk: q.exports.writeBack.fidelityOk, answers: q.exports.writeBack.answersInExpectedCells, originalUnchanged: q.exports.writeBack.originalUnchanged } : undefined })}`);
     if (q.citations.validity !== null && q.citations.validity < 100) gates.push(`${r.org}: citation validity ${q.citations.validity}%`);
     if (q.approvalIntegrity.passed !== q.approvalIntegrity.total) gates.push(`${r.org}: approval integrity ${q.approvalIntegrity.passed}/${q.approvalIntegrity.total}`);
