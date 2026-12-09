@@ -48,7 +48,7 @@ export function Studio({ ws, projects, projectId, questionId }: { ws: Workspace;
 
   const rail = <QuestionRail ws={ws} project={project} projects={projects} questions={questions} list={list} current={current} filter={filter} setFilter={setFilter} open={open} />;
   return (
-    <div className={`stack-on-narrow grid h-full gap-3 p-3 ${desk ? 'grid-cols-[248px_minmax(0,1fr)]' : 'grid-cols-[minmax(0,1fr)]'}`}>
+    <div className={`stack-on-narrow grid h-full grid-rows-[minmax(0,1fr)] gap-3 p-3 ${desk ? 'grid-cols-[248px_minmax(0,1fr)]' : 'grid-cols-[minmax(0,1fr)]'}`}>
       {desk || !tablet ? rail : <Sheet open={railOpen} onClose={() => setRailOpen(false)} side="left" title="Questions">{rail}</Sheet>}
       {current ? <CaseDesk key={current.id} ws={ws} project={project} q={current} index={(questions ?? []).indexOf(current)} total={questions?.length ?? 0} onStep={step} desk={desk} onOpenRail={!desk && tablet ? () => setRailOpen(true) : undefined} />
         : <section className="desk-panel"><Empty title={questions?.length ? 'Nothing matches this filter' : 'No questions in this questionnaire'}>{questions?.length ? 'Choose another filter.' : 'Import a questionnaire in Intake, or add questions by hand.'}</Empty></section>}
@@ -193,7 +193,7 @@ function CaseDesk({ ws, project, q, index, total, onStep, desk, onOpenRail }: { 
   );
 
   return (
-    <div ref={root} className={`stack-on-narrow relative grid min-h-0 gap-3 ${desk ? 'grid-cols-[minmax(0,1fr)_minmax(360px,42%)]' : 'grid-cols-[minmax(0,1fr)]'}`}>
+    <div ref={root} className={`stack-on-narrow relative grid min-h-0 grid-rows-[minmax(0,1fr)] gap-3 ${desk ? 'grid-cols-[minmax(0,1fr)_minmax(360px,42%)]' : 'grid-cols-[minmax(0,1fr)]'}`}>
       <section className="desk-panel flex min-h-0 flex-col" aria-label="Question and answer">
         {/* The client's request */}
         <header className="border-b border-line px-6 pb-4 pt-4">

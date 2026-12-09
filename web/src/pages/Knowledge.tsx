@@ -157,7 +157,7 @@ function Reader({ ws, docId, focus, onSearchWithin }: { ws: Workspace; docId: st
   const rev = focus && d.revisions.some((r) => r.id === focus.revisionId) ? focus.revisionId : d.currentRevisionId;
   const latest = d.revisions[0];
   return (
-    <div className="stack-on-narrow grid h-full grid-cols-[300px_minmax(0,1fr)]">
+    <div className="stack-on-narrow grid h-full grid-cols-[300px_minmax(0,1fr)] grid-rows-[minmax(0,1fr)]">
       <aside className="pane border-r border-line px-5 py-4" tabIndex={0} aria-label="Source details">
         <h2 className="doc text-[21px] leading-snug text-ink">{d.name}</h2>
         <div className="mt-2"><AuthorityTag authority={d.authority} expired={d.expired} /></div>

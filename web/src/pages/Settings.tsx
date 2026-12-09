@@ -16,7 +16,7 @@ const SECTIONS: { id: Section; label: string; hint: string }[] = [
 export function Settings({ workspace }: { workspace: Workspace | null }) {
   const [section, setSection] = useLocalPref<Section>('settings.section', 'ai');
   return (
-    <div className="stack-on-narrow grid h-full grid-cols-[minmax(0,1fr)] gap-3 p-3 md:grid-cols-[230px_minmax(0,1fr)]">
+    <div className="stack-on-narrow grid h-full grid-cols-[minmax(0,1fr)] grid-rows-[minmax(0,1fr)] gap-3 p-3 md:grid-cols-[230px_minmax(0,1fr)]">
       <nav className="desk-panel p-2" aria-label="Settings sections">
         <h1 className="px-3 pb-2 pt-2 text-[15px] font-semibold">Settings</h1>
         <ul className="space-y-0.5">

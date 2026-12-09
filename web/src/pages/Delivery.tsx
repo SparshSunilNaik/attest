@@ -41,7 +41,7 @@ export function Delivery({ ws, projects, projectId }: { ws: Workspace; projects:
   const approved = pre?.counts.approved ?? 0;
 
   return (
-    <div className="stack-on-narrow grid h-full grid-cols-[minmax(0,1fr)] gap-3 p-3 md:grid-cols-[320px_minmax(0,1fr)] xl:grid-cols-[360px_minmax(0,1fr)]">
+    <div className="stack-on-narrow grid h-full grid-cols-[minmax(0,1fr)] grid-rows-[minmax(0,1fr)] gap-3 p-3 md:grid-cols-[320px_minmax(0,1fr)] xl:grid-cols-[360px_minmax(0,1fr)]">
       <aside className="desk-panel flex min-h-0 flex-col" aria-label="Readiness">
         <div className="border-b border-line p-4">
           <label className="sr-only" htmlFor="del-proj">Questionnaire</label>

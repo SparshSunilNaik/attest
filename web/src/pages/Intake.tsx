@@ -20,7 +20,7 @@ const TYPE_TONE: Record<QType, string> = { yes_no: '#8fd3e8', short_text: '#9fb7
 export function Intake({ ws, projects, projectId }: { ws: Workspace; projects: Project[] | null; projectId: string | null }) {
   const project = projects?.find((p) => p.id === projectId) ?? null;
   return (
-    <div className="stack-on-narrow grid h-full grid-cols-[minmax(0,1fr)] gap-3 p-3 lg:grid-cols-[260px_minmax(0,1fr)]">
+    <div className="stack-on-narrow grid h-full grid-cols-[minmax(0,1fr)] grid-rows-[auto_minmax(0,1fr)] gap-3 p-3 lg:grid-cols-[260px_minmax(0,1fr)] lg:grid-rows-[minmax(0,1fr)]">
       <ProjectList ws={ws} projects={projects} selected={project?.id ?? null} />
       {project ? <ProjectQuestions key={project.id} ws={ws} project={project} /> : (
         <section className="desk-panel"><Empty title="Choose or create a questionnaire">A questionnaire holds one client’s questions, your answers and the exports. Create one, then import the client’s file.</Empty></section>
@@ -34,7 +34,7 @@ function ProjectList({ ws, projects, selected }: { ws: Workspace; projects: Proj
   const [creating, setCreating] = useState(false);
   const [f, setF] = useState({ name: '', client: '', productScope: '', tierScope: '', regionScope: '', dueDate: '' });
   return (
-    <aside className="desk-panel flex min-h-0 flex-col" aria-label="Questionnaires">
+    <aside className="desk-panel flex max-h-[42dvh] min-h-0 flex-col overflow-y-auto lg:max-h-none" aria-label="Questionnaires">
       <div className="flex items-center justify-between border-b border-line px-4 py-3">
         <h1 className="text-[14.5px] font-semibold">Questionnaires</h1>
         <button className="btn btn-sm" onClick={() => setCreating(!creating)} aria-expanded={creating}>{creating ? 'Cancel' : 'New'}</button>
@@ -150,7 +150,7 @@ function ProjectQuestions({ ws, project }: { ws: Workspace; project: Project }) 
   const inspector = current ? <QuestionInspector key={current.id} ws={ws} project={project} q={current} onClose={() => setSel(null)} /> : <SkippedList ws={ws} project={project} onAdd={(text) => setAddOpen({ text })} />;
 
   return (
-    <div className={`stack-on-narrow grid min-h-0 gap-3 ${wide ? 'grid-cols-[minmax(0,1fr)_360px]' : 'grid-cols-[minmax(0,1fr)]'}`}>
+    <div className={`stack-on-narrow grid min-h-0 grid-rows-[minmax(0,1fr)] gap-3 ${wide ? 'grid-cols-[minmax(0,1fr)_360px]' : 'grid-cols-[minmax(0,1fr)]'}`}>
       <section className="desk-panel flex min-h-0 flex-col" aria-label="Extracted questions">
         <header className="border-b border-line px-5 py-4">
           <div className="flex flex-wrap items-start justify-between gap-3">

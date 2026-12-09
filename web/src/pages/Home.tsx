@@ -95,7 +95,7 @@ export function Home({ workspaces, missing }: { workspaces: Workspace[] | null; 
   }, 'Sample company created. Its documents are being indexed.');
 
   return (
-    <div className="stack-on-narrow grid h-full grid-cols-[minmax(0,1fr)_minmax(300px,360px)] gap-4 p-4 lg:gap-5 lg:p-5">
+    <div className="stack-on-narrow grid h-full grid-cols-[minmax(0,1fr)_minmax(300px,360px)] grid-rows-[minmax(0,1fr)] gap-4 p-4 lg:gap-5 lg:p-5">
       <section className="flex min-h-0 flex-col gap-4" aria-label="Workspaces">
         <header className="flex flex-wrap items-end justify-between gap-3 px-1">
           <div>
@@ -114,7 +114,7 @@ export function Home({ workspaces, missing }: { workspaces: Workspace[] | null; 
             <div className="flex gap-2"><button className="btn btn-primary" onClick={() => setCreating(true)}>Create a workspace</button><button className="btn" onClick={() => void sample()} disabled={busy === 'sample'}>{busy === 'sample' ? 'Creating…' : 'Open the sample company'}</button></div>
           </div>
         )}
-        <div className={`grid min-h-0 flex-1 grid-cols-1 content-start gap-4 ${list.length > 1 ? 'xl:grid-cols-2' : ''}`}>
+        <div className={`pane -mx-1 grid min-h-0 flex-1 grid-cols-1 content-start gap-4 px-1 pb-1 ${list.length > 1 ? 'xl:grid-cols-2' : ''}`} tabIndex={list.length ? 0 : -1} aria-label="Workspace list">
           {list.slice(page * PER, page * PER + PER).map((w) => <Dossier key={w.id} w={w} />)}
         </div>
       </section>
