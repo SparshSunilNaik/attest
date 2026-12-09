@@ -89,6 +89,8 @@ function DocSheet({ ws, d }: { ws: Workspace; d: Doc }) {
       <span className="doc mt-2 line-clamp-2 text-[15.5px] font-semibold leading-snug text-paper-ink">{d.name}</span>
       {d.parseStatus === 'parsed' ? (
         <span className="mt-1.5 line-clamp-4 text-[12.5px] leading-snug text-paper-ink-2" title="Extracted text">{d.preview?.heading ? <b className="font-semibold">{d.preview.heading} — </b> : null}{d.preview?.text || 'No extractable text.'}</span>
+      ) : d.parseStatus === 'failed' && /no text/i.test(d.error ?? '') ? (
+        <span className="mt-2 text-[12.5px] leading-snug text-[#7a5512]"><b className="font-semibold">{d.format === 'pdf' ? 'Scanned PDF: no text layer.' : 'No extractable text.'}</b> Nothing was indexed, so it cannot be used as evidence. Open it to see the original and what to do.</span>
       ) : d.parseStatus === 'failed' ? <span className="mt-2 text-[12.5px] text-[#9b2f21]">Import failed: {d.error}</span> : <span className="mt-2"><span className="inline-flex items-center gap-2 text-[12.5px] text-paper-ink-2"><span className="h-3 w-3 animate-spin rounded-full border-2 border-paper-line border-t-[#3fa6c4]" />Indexing…</span></span>}
       <span className="mt-auto flex flex-wrap items-center gap-1.5 pt-2 text-[11px] text-paper-ink-2">
         <AuthorityTag authority={d.authority} expired={d.expired} onPaper />
@@ -156,6 +158,10 @@ function Reader({ ws, docId, focus, onSearchWithin }: { ws: Workspace; docId: st
   if (!d) return <div className="p-6"><Spinner label="Opening source…" /></div>;
   const rev = focus && d.revisions.some((r) => r.id === focus.revisionId) ? focus.revisionId : d.currentRevisionId;
   const latest = d.revisions[0];
+  // A revision with no extractable text (for example a scanned PDF) is shown as such, never as indexed evidence.
+  const noText = !!latest && latest.parseStatus === 'failed' && /no text/i.test(latest.error ?? '');
+  const original = rev ?? latest?.id ?? null;
+  const view = noText && !rev && d.format === 'pdf' ? 'original' : mode;
   return (
     <div className="stack-on-narrow grid h-full grid-cols-[300px_minmax(0,1fr)] grid-rows-[minmax(0,1fr)]">
       <aside className="pane border-r border-line px-5 py-4" tabIndex={0} aria-label="Source details">
@@ -169,14 +175,29 @@ function Reader({ ws, docId, focus, onSearchWithin }: { ws: Workspace; docId: st
           <dt className="text-ink-3">Passages</dt><dd className="tnum">{d.passages}</dd>
           <dt className="text-ink-3">Cited by</dt><dd className="tnum">{d.dependentAnswers} current answer{d.dependentAnswers === 1 ? '' : 's'}</dd>
         </dl>
-        {latest && latest.parseStatus !== 'parsed' && latest.parseStatus !== 'superseded' && (
+        {noText && (
+          <div className="mt-3 rounded-[10px] border border-review/40 bg-review-bg p-3 text-[12.5px] text-review" role="status">
+            <p className="font-semibold">Revision {latest!.revno} has no text Attest can read</p>
+            <p className="mt-1">{latest!.error}</p>
+            <p className="mt-2 font-semibold">What you can do</p>
+            <ul className="mt-0.5 list-disc space-y-0.5 pl-4">
+              <li>Export a text-based PDF from the original document (Word, Google Docs, your policy tool) and use Replace file.</li>
+              <li>Or run text recognition on the scan yourself, then import the recognised copy.</li>
+              {rev && <li>Until then, the previous readable revision stays in use as evidence.</li>}
+            </ul>
+          </div>
+        )}
+        {latest && !noText && latest.parseStatus !== 'parsed' && latest.parseStatus !== 'superseded' && (
           <p className={`mt-3 text-[13px] ${latest.parseStatus === 'failed' ? 'text-bad' : 'text-review'}`} role="status">{latest.parseStatus === 'failed' ? `Revision ${latest.revno} could not be imported: ${latest.error}` : `Revision ${latest.revno} is being indexed…`}</p>
         )}
-        {d.warnings.length > 0 && <ul className="mt-3 space-y-1.5 rounded-[10px] border border-review/35 bg-review-bg p-3 text-[12.5px] text-review">{d.warnings.map((w, i) => <li key={i}>{w}</li>)}</ul>}
+        {(() => {
+          const notes = d.warnings.filter((w) => !(noText && /No usable text layer/.test(w)));
+          return notes.length > 0 && <ul className="mt-3 space-y-1.5 rounded-[10px] border border-review/35 bg-review-bg p-3 text-[12.5px] text-review">{notes.map((w, i) => <li key={i}>{w}</li>)}</ul>;
+        })()}
         <div className="mt-4 flex flex-wrap gap-2">
           <button className="btn btn-sm" onClick={() => setEdit(true)}>Edit details…</button>
           <button className="btn btn-sm" disabled={busy === 'replace'} onClick={() => replaceRef.current?.click()}>Replace file…</button>
-          <a className="btn btn-sm" href={`/api/workspaces/${ws.id}/revisions/${d.currentRevisionId}/original`} download>Download original</a>
+          {original && <a className="btn btn-sm" href={`/api/workspaces/${ws.id}/revisions/${original}/original`} download>Download original</a>}
           <input ref={replaceRef} type="file" className="hidden" accept=".pdf,.docx,.xlsx,.csv,.txt,.md" onChange={(e) => {
             const f = e.target.files?.[0];
             if (f) void run('replace', () => api.upload(`/workspaces/${ws.id}/documents`, f, { replaceDocumentId: d.id }), 'New revision imported. Answers that cite this source will need review again.');
@@ -200,13 +221,15 @@ function Reader({ ws, docId, focus, onSearchWithin }: { ws: Workspace; docId: st
       </aside>
       <section className="flex min-h-0 flex-col" aria-label="Document">
         <div className="flex items-center gap-1 border-b border-line px-3 pt-2" role="tablist" aria-label="Document view">
-          <button role="tab" aria-selected={mode === 'text'} className={`px-3 pb-2 text-[13px] ${mode === 'text' ? 'font-semibold text-ink shadow-[inset_0_-2px_var(--color-signal)]' : 'text-ink-3'}`} onClick={() => setMode('text')}>Extracted text</button>
-          {d.format === 'pdf' && <button role="tab" aria-selected={mode === 'original'} className={`px-3 pb-2 text-[13px] ${mode === 'original' ? 'font-semibold text-ink shadow-[inset_0_-2px_var(--color-signal)]' : 'text-ink-3'}`} onClick={() => setMode('original')}>Original PDF</button>}
+          <button role="tab" aria-selected={view === 'text'} className={`px-3 pb-2 text-[13px] ${view === 'text' ? 'font-semibold text-ink shadow-[inset_0_-2px_var(--color-signal)]' : 'text-ink-3'}`} onClick={() => setMode('text')}>Extracted text</button>
+          {d.format === 'pdf' && <button role="tab" aria-selected={view === 'original'} className={`px-3 pb-2 text-[13px] ${view === 'original' ? 'font-semibold text-ink shadow-[inset_0_-2px_var(--color-signal)]' : 'text-ink-3'}`} onClick={() => setMode('original')}>Original PDF</button>}
           <button className="btn btn-quiet btn-sm mb-1.5 ml-auto" onClick={() => onSearchWithin(d.name.split(/\s+/).slice(0, 2).join(' '))}>Search within this source…</button>
         </div>
         <div className="min-h-0 flex-1">
-          {mode === 'original' && rev ? <Suspense fallback={<div className="p-4"><Spinner label="Loading viewer…" /></div>}><PdfOriginal wsId={ws.id} revisionId={rev} /></Suspense>
-            : rev ? <PaperReader wsId={ws.id} revisionId={rev} focus={focus && focus.revisionId === rev ? focus : null} /> : <Empty title="No text yet">This source has not been indexed yet.</Empty>}
+          {view === 'original' && original ? <Suspense fallback={<div className="p-4"><Spinner label="Loading viewer…" /></div>}><PdfOriginal wsId={ws.id} revisionId={original} /></Suspense>
+            : rev ? <PaperReader wsId={ws.id} revisionId={rev} focus={focus && focus.revisionId === rev ? focus : null} />
+            : noText ? <Empty title="No extracted text">This file has no text layer, so there is nothing to search or cite.{d.format === 'pdf' ? ' The Original PDF tab shows the scan itself.' : ''}</Empty>
+            : <Empty title="No text yet">This source has not been indexed yet.</Empty>}
         </div>
       </section>
       <EditDialog ws={ws} doc={d} open={edit} onClose={() => setEdit(false)} />

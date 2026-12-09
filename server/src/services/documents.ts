@@ -172,6 +172,20 @@ export async function ingestJob(ctx: Ctx, job: JobContext) {
     if (status === 'cancelled') return;
     throw e;
   }
+  // A file with no extractable text is NOT a successful import: nothing could be indexed, so it must never look
+  // like usable evidence. The revision is marked failed with a specific explanation (the original stays viewable),
+  // and an older readable revision of the same document is left in place.
+  if (!parsed.segments.length) {
+    const scanned = !!parsed.stats.ocrNeeded;
+    const message = scanned
+      ? 'This PDF has no text layer; it looks scanned or image-only. Attest does not run OCR, so nothing was indexed and it cannot be used as evidence. Import a text-based PDF exported from the original document, or a copy you have run text recognition on.'
+      : 'No text could be extracted from this file, so nothing was indexed and it cannot be used as evidence.';
+    db.run("UPDATE document_revisions SET parse_status = 'failed', parser = ?, warnings = ?, stats = ?, error = ? WHERE id = ? AND parse_status = 'parsing'",
+      parsed.parser, j(parsed.warnings), j({ ...parsed.stats, segments: 0, noText: true, ocrNeeded: scanned }), message, revisionId);
+    audit(db, { workspaceId: rev.workspace_id, actor: 'system', action: 'document.no_text', entityType: 'document', entityId: rev.document_id, detail: { revision: rev.revno, scanned } });
+    job.progress(1, scanned ? 'No text layer (scanned PDF)' : 'No extractable text');
+    return;
+  }
   job.progress(0.7, 'Indexing');
 
   const committed = db.tx(() => {
