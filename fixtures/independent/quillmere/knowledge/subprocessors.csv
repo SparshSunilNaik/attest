@@ -1,0 +1,5 @@
+Subprocessor,Service,Country,Tiers
+Northgale Compute GmbH,Hosts EU-region Enterprise workspaces in Frankfurt (Germany),Germany,Enterprise
+Westbrae Cloud Inc.,Hosts all Starter and Team workspaces in Oregon (United States),United States,Starter; Team
+Westbrae Cloud Inc.,Hosts US-region Enterprise workspaces in Oregon (United States),United States,Enterprise
+Postlark Mail Ltd,Sends transactional email notifications,Ireland,All tiers

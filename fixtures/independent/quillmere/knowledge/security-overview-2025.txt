@@ -1,0 +1,15 @@
+QUILLMERE LABS LTD - SECURITY OVERVIEW (2025 EDITION)
+Status: Approved
+Effective: 2025-03-01
+Review by: 2026-03-01
+
+1. Access
+Idle sessions are signed out after 60 minutes.
+Multi-factor authentication is available on every tier.
+
+2. Testing
+An external penetration test is performed every six months.
+Findings rated high or critical are fixed within 30 days.
+
+3. Backups
+Workspace backups are purged 35 days after workspace deletion.

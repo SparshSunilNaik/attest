@@ -1,0 +1,17 @@
+CORRIEBECK ANALYTICS - CLIENT DATA HANDLING PROCEDURES
+Status: Approved
+Effective: 2026-03-15
+Review by: 2027-03-15
+
+Storage
+Client data is stored only in our cloud provider's London region.
+Client data is not transferred outside the United Kingdom.
+
+Subprocessors
+We use two subprocessors for client personal data:
+- Fernlow Hosting Ltd provides cloud infrastructure in London, United Kingdom.
+- Pellbrook Transfer Ltd provides secure file transfer from Manchester, United Kingdom.
+
+Retention
+Client datasets are deleted within 30 days of project close.
+Deletion is confirmed to the client in writing.

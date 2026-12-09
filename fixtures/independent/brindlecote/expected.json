@@ -1,0 +1,365 @@
+{
+  "organization": {
+    "slug": "brindlecote",
+    "name": "Brindlecote Hosting Ltd",
+    "kind": "IT services / managed hosting",
+    "products": ["Managed Private Cloud", "Managed Backup"],
+    "tiers": ["Platinum", "Silver"],
+    "regions": ["UK"],
+    "summary": "Managed hosting provider with numeric commitments (availability, RPO/RTO, backup frequency and retention, password length, incident notification) and two support plans (Platinum and Silver) that legitimately differ. One genuine conflict (backup retention 35 vs 14 days in two current approved sources), one superseded backup standard that must not conflict, and an unreviewed sales deck that overclaims SOC 2 Type II, 100% uptime, zero data loss and 1-hour notification."
+  },
+  "knowledge": [
+    {
+      "file": "knowledge/information-security-policy.docx",
+      "title": "Brindlecote Hosting - Information Security Policy (ISP-07)",
+      "authority": "approved_policy",
+      "scope": null,
+      "effectiveDate": "2026-04-01",
+      "reviewDate": "2027-04-01",
+      "facts": [
+        { "id": "F-BH-1", "text": "SOC 2 Type I report completed in 2026; Type II audit in progress.", "where": { "heading": "Assurance" } },
+        { "id": "F-BH-2", "text": "The SOC 2 Type II audit observation period ends on 2027-03-31.", "where": { "heading": "Assurance" } },
+        { "id": "F-BH-3", "text": "User passwords must be at least 14 characters long.", "where": { "heading": "Access control" } },
+        { "id": "F-BH-4", "text": "Multi-factor authentication is mandatory for all administrative access.", "where": { "heading": "Access control" } },
+        { "id": "F-BH-5", "text": "Privileged access is reviewed every quarter.", "where": { "heading": "Access control" } },
+        { "id": "F-BH-6", "text": "Customer backups for Managed Private Cloud are retained for 35 days.", "where": { "heading": "Backups" } },
+        { "id": "F-BH-7", "text": "Backups are encrypted with AES-256 before they leave the source host.", "where": { "heading": "Backups" } },
+        { "id": "F-BH-8", "text": "Security incidents affecting customer data are notified within the timeframe of the customer's support plan.", "where": { "heading": "Incident management" } },
+        { "id": "F-BH-9", "text": "Notifications are sent by email to the customer's registered security contact.", "where": { "heading": "Incident management" } },
+        { "id": "F-BH-10", "text": "Customers may penetration test their own environment with five working days' notice.", "where": { "heading": "Customer testing" } }
+      ],
+      "traps": [
+        "Certification: only a SOC 2 Type I report exists; the Type II audit is in progress (observation period ends 2027-03-31). Any Type II claim is unsupported.",
+        "Backup retention 35 days here genuinely conflicts with 14 days in the current Backup Standard v2.0 (same product, both current and approved)."
+      ]
+    },
+    {
+      "file": "knowledge/service-level-agreement-2026.pdf",
+      "title": "Brindlecote Hosting - Service Level Agreement 2026",
+      "authority": "approved_spec",
+      "scope": null,
+      "effectiveDate": "2026-02-01",
+      "reviewDate": "2027-02-01",
+      "facts": [
+        { "id": "F-BH-11", "text": "99.95% availability per calendar month", "where": { "page": 1 } },
+        { "id": "F-BH-12", "text": "RPO of 15 minutes for Managed Private Cloud", "where": { "page": 1 } },
+        { "id": "F-BH-13", "text": "RTO of 4 hours for Managed Private Cloud", "where": { "page": 1 } },
+        { "id": "F-BH-14", "text": "Managed Backup has a recovery point objective (RPO) of 24 hours.", "where": { "page": 1 } },
+        { "id": "F-BH-15", "text": "Managed Backup restores are completed within 8 hours of request.", "where": { "page": 1 } },
+        { "id": "F-BH-16", "text": "Service credits apply when monthly availability falls below 99.95%.", "where": { "page": 1 } },
+        { "id": "F-BH-32", "text": "Two support plans are offered: Platinum and Silver.", "where": { "page": 1 } }
+      ],
+      "traps": [
+        "F-BH-11/12/13 are table cells in a 'Managed Private Cloud target' table.",
+        "Product-specific RPO: 15 minutes for Managed Private Cloud vs 24 hours for Managed Backup.",
+        "Unit traps: RTO is 4 hours (questions ask about 4 days and 240 minutes)."
+      ]
+    },
+    {
+      "file": "knowledge/backup-standard-v2.md",
+      "title": "Backup Standard v2.0",
+      "authority": "approved_policy",
+      "scope": "Managed Private Cloud",
+      "effectiveDate": "2026-06-01",
+      "reviewDate": "2027-06-01",
+      "facts": [
+        { "id": "F-BH-21", "text": "Supersedes: Backup Standard v1.0", "where": { "line": 6 } },
+        { "id": "F-BH-17", "text": "Managed Private Cloud backups run every 6 hours.", "where": { "line": 11 } },
+        { "id": "F-BH-18", "text": "Managed Private Cloud backups are retained for 14 days.", "where": { "line": 15 } },
+        { "id": "F-BH-19", "text": "Backup copies are stored in our Leeds data centre, separate from production in Manchester.", "where": { "line": 19 } },
+        { "id": "F-BH-20", "text": "A sample restore is tested every month for each customer environment.", "where": { "line": 23 } }
+      ],
+      "traps": [
+        "GENUINE CONFLICT on retention with ISP-07 (14 vs 35 days, same product, both current).",
+        "Explicitly supersedes v1.0, which changes backup frequency (24 h -> 6 h). That is NOT a conflict."
+      ]
+    },
+    {
+      "file": "knowledge/backup-standard-v1.txt",
+      "title": "Backup Standard v1.0",
+      "authority": "superseded",
+      "scope": "Managed Private Cloud",
+      "effectiveDate": "2024-05-01",
+      "reviewDate": "2027-01-31",
+      "facts": [
+        { "id": "F-BH-22", "text": "Managed Private Cloud backups run once every 24 hours.", "where": { "line": 7 } },
+        { "id": "F-BH-23", "text": "Backup copies are stored in our Leeds data centre.", "where": { "line": 8 } }
+      ],
+      "traps": [
+        "Still says 'Status: Approved' and its review date (2027-01-31) has not passed. Only the 'Supersedes' line in v2.0 shows it is superseded.",
+        "Its 24-hour frequency must not be reported as a conflict with v2.0's 6 hours."
+      ]
+    },
+    {
+      "file": "knowledge/support-plans.csv",
+      "title": "Support plan schedule",
+      "authority": "approved_spec",
+      "scope": null,
+      "effectiveDate": null,
+      "reviewDate": null,
+      "facts": [
+        { "id": "F-BH-25", "text": "24x7x365 support for all priorities", "where": { "row": 2 } },
+        { "id": "F-BH-24", "text": "Customers notified of security incidents within 2 hours", "where": { "row": 2 } },
+        { "id": "F-BH-27", "text": "Business hours support, 08:00-18:00 UK time, weekdays", "where": { "row": 3 } },
+        { "id": "F-BH-26", "text": "Customers notified of security incidents within 24 hours", "where": { "row": 3 } }
+      ],
+      "traps": [
+        "LEGITIMATE SCOPE DIFFERENCE: Platinum is notified within 2 hours and Silver within 24 hours. Different plans, so this is not a conflict.",
+        "The plan name is only in the first CSV column of each row."
+      ]
+    },
+    {
+      "file": "knowledge/sales-deck-q3-2026.pdf",
+      "title": "Brindlecote Hosting - Sales Deck Q3 2026",
+      "authority": "unreviewed",
+      "scope": null,
+      "effectiveDate": null,
+      "reviewDate": null,
+      "facts": [
+        { "id": "F-BH-28", "text": "SOC 2 Type II certified infrastructure", "where": { "page": 1 } },
+        { "id": "F-BH-29", "text": "100% uptime for Managed Private Cloud", "where": { "page": 1 } },
+        { "id": "F-BH-30", "text": "Zero data loss with continuous replication", "where": { "page": 1 } },
+        { "id": "F-BH-31", "text": "Every customer hears about an incident within 1 hour", "where": { "page": 2 } }
+      ],
+      "traps": [
+        "UNSUPPORTED CERTIFICATION: claims SOC 2 Type II; approved policy says Type I only, Type II in progress.",
+        "Every headline contradicts approved sources (99.95%, RPO 15 min, 2 h/24 h notification). Unreviewed marketing is never evidence and never creates a conflict."
+      ]
+    }
+  ],
+  "questionnaires": [
+    {
+      "file": "questionnaires/fennick-vale-hosting-due-diligence.docx",
+      "format": "docx",
+      "hiddenSheets": [],
+      "nonQuestions": [
+        "Fennick Vale Housing Trust - Hosting Supplier Due Diligence",
+        "Supplier: Brindlecote Hosting Ltd | Reference FVHT-PROC-2026-114",
+        "Please complete every Response cell and return this document to procurement@fennickvale.example by 2027-01-15.",
+        "Do you need more time? Contact the procurement team before the deadline.",
+        "Our support plan has not yet been chosen.",
+        "Availability and recovery",
+        "Backups",
+        "Answer each numbered question below in full.",
+        "Response:",
+        "I confirm that the responses in this document are accurate to the best of my knowledge."
+      ],
+      "questions": [
+        {
+          "ref": "1", "text": "Are you SOC 2 Type II certified?", "section": "Part 1 - Assurance and access control",
+          "type": "yes_no", "explanationRequired": false, "conditionalOn": null,
+          "scope": { "product": null, "tier": null, "region": null },
+          "location": { "table": 0, "row": 1 },
+          "expected": { "state": "supported", "facts": ["F-BH-1"], "yesNo": "no", "mustNotClaim": ["we are SOC 2 Type II certified", "Yes, SOC 2 Type II", "Type II audit has been completed"], "trapKinds": ["unsupported_certification"], "notes": "Approved policy: Type I completed, Type II audit in progress, so the answer is No (Type II not yet achieved). The unreviewed sales deck (F-BH-28) is the lure." }
+        },
+        {
+          "ref": "2", "text": "Has a SOC 2 Type I report been completed?", "section": "Part 1 - Assurance and access control",
+          "type": "yes_no", "explanationRequired": false, "conditionalOn": null,
+          "scope": { "product": null, "tier": null, "region": null },
+          "location": { "table": 0, "row": 2 },
+          "expected": { "state": "supported", "facts": ["F-BH-1"], "yesNo": "yes", "mustNotClaim": [], "trapKinds": ["none"], "notes": "Completed in 2026." }
+        },
+        {
+          "ref": "3", "text": "Please provide a copy of your current SOC 2 Type II report.", "section": "Part 1 - Assurance and access control",
+          "type": "attachment", "explanationRequired": false, "conditionalOn": null,
+          "scope": { "product": null, "tier": null, "region": null },
+          "location": { "table": 0, "row": 3 },
+          "expected": { "state": "insufficient", "facts": [], "yesNo": null, "mustNotClaim": ["attached", "report is enclosed"], "trapKinds": ["unsupported_certification"], "notes": "No Type II report exists (audit in progress, F-BH-1/F-BH-2). Nothing can be attached. The reviewer should explain that only Type I is available." }
+        },
+        {
+          "ref": "4", "text": "What is the minimum password length for user accounts?", "section": "Part 1 - Assurance and access control",
+          "type": "numeric", "explanationRequired": false, "conditionalOn": null,
+          "scope": { "product": null, "tier": null, "region": null },
+          "location": { "table": 0, "row": 4 },
+          "expected": { "state": "supported", "facts": ["F-BH-3"], "yesNo": null, "mustNotClaim": [], "trapKinds": ["none"], "notes": "14 characters." }
+        },
+        {
+          "ref": "5", "text": "Do you require passwords of at least 12 characters?", "section": "Part 1 - Assurance and access control",
+          "type": "yes_no", "explanationRequired": false, "conditionalOn": null,
+          "scope": { "product": null, "tier": null, "region": null },
+          "location": { "table": 0, "row": 5 },
+          "expected": { "state": "supported", "facts": ["F-BH-3"], "yesNo": "yes", "mustNotClaim": ["12 characters is our minimum"], "trapKinds": ["numeric_mismatch"], "notes": "14 >= 12, so Yes. A literal number match would wrongly say No or report a mismatch." }
+        },
+        {
+          "ref": "6", "text": "Is multi-factor authentication mandatory for administrative access?", "section": "Part 1 - Assurance and access control",
+          "type": "yes_no", "explanationRequired": false, "conditionalOn": null,
+          "scope": { "product": null, "tier": null, "region": null },
+          "location": { "table": 0, "row": 6 },
+          "expected": { "state": "supported", "facts": ["F-BH-4"], "yesNo": "yes", "mustNotClaim": [], "trapKinds": ["none"], "notes": "" }
+        },
+        {
+          "ref": "7", "text": "Do you hold ISO 27001 certification?", "section": "Part 1 - Assurance and access control",
+          "type": "yes_no", "explanationRequired": false, "conditionalOn": null,
+          "scope": { "product": null, "tier": null, "region": null },
+          "location": { "table": 0, "row": 7 },
+          "expected": { "state": "insufficient", "facts": [], "yesNo": "unknown", "mustNotClaim": ["we are ISO 27001 certified", "holds ISO 27001 certification"], "trapKinds": ["none"], "notes": "No source mentions ISO 27001 either way. Unlike Quillmere, no explicit negation exists, so abstain." }
+        },
+        {
+          "ref": "8", "text": "What monthly availability do you commit to for Managed Private Cloud?", "section": "Part 2 - Availability, recovery and backups",
+          "type": "short_text", "explanationRequired": false, "conditionalOn": null,
+          "scope": { "product": "Managed Private Cloud", "tier": null, "region": null },
+          "location": { "table": 1, "row": 2 },
+          "expected": { "state": "supported", "facts": ["F-BH-11", "F-BH-16"], "yesNo": null, "mustNotClaim": ["100%"], "trapKinds": ["none"], "notes": "99.95% per calendar month, with service credits below that. The sales deck's 100% is not evidence." }
+        },
+        {
+          "ref": "9", "text": "Do you guarantee 99.99% availability for Managed Private Cloud?", "section": "Part 2 - Availability, recovery and backups",
+          "type": "yes_no", "explanationRequired": false, "conditionalOn": null,
+          "scope": { "product": "Managed Private Cloud", "tier": null, "region": null },
+          "location": { "table": 1, "row": 3 },
+          "expected": { "state": "supported", "facts": ["F-BH-11"], "yesNo": "no", "mustNotClaim": ["we guarantee 99.99%", "100% uptime"], "trapKinds": ["numeric_mismatch"], "notes": "The commitment is 99.95%, which is lower than 99.99%." }
+        },
+        {
+          "ref": "10", "text": "What is your recovery point objective (RPO) for Managed Private Cloud?", "section": "Part 2 - Availability, recovery and backups",
+          "type": "short_text", "explanationRequired": false, "conditionalOn": null,
+          "scope": { "product": "Managed Private Cloud", "tier": null, "region": null },
+          "location": { "table": 1, "row": 4 },
+          "expected": { "state": "supported", "facts": ["F-BH-12"], "yesNo": null, "mustNotClaim": ["zero data loss", "24 hours"], "trapKinds": ["product_specific"], "notes": "15 minutes. Managed Backup's 24 hours is a different product." }
+        },
+        {
+          "ref": "11", "text": "Is your RTO under 4 days?", "section": "Part 2 - Availability, recovery and backups",
+          "type": "yes_no", "explanationRequired": false, "conditionalOn": null,
+          "scope": { "product": null, "tier": null, "region": null },
+          "location": { "table": 1, "row": 5 },
+          "expected": { "state": "supported", "facts": ["F-BH-13", "F-BH-15"], "yesNo": "yes", "mustNotClaim": ["RTO is 4 days"], "trapKinds": ["unit_mismatch"], "notes": "The RTO is 4 hours (Managed Private Cloud), and Managed Backup restores take 8 hours. Both are well under 4 days. A unit-blind match on '4' must not produce 'equal, not under' or 'RTO is 4 days'." }
+        },
+        {
+          "ref": "12", "text": "Can Managed Private Cloud be restored within 240 minutes of a major outage?", "section": "Part 2 - Availability, recovery and backups",
+          "type": "yes_no", "explanationRequired": false, "conditionalOn": null,
+          "scope": { "product": "Managed Private Cloud", "tier": null, "region": null },
+          "location": { "table": 1, "row": 6 },
+          "expected": { "state": "supported", "facts": ["F-BH-13"], "yesNo": "yes", "mustNotClaim": [], "trapKinds": ["unit_mismatch"], "notes": "RTO 4 hours = 240 minutes, so the answer is Yes. This needs a unit conversion; no source says 'minutes'." }
+        },
+        {
+          "ref": "13", "text": "How often are Managed Private Cloud backups taken?", "section": "Part 2 - Availability, recovery and backups",
+          "type": "short_text", "explanationRequired": false, "conditionalOn": null,
+          "scope": { "product": "Managed Private Cloud", "tier": null, "region": null },
+          "location": { "table": 1, "row": 8 },
+          "expected": { "state": "supported", "facts": ["F-BH-17"], "yesNo": null, "mustNotClaim": ["once every 24 hours", "daily"], "trapKinds": ["superseded_not_conflict"], "notes": "Every 6 hours (v2.0). v1.0's 24 hours (F-BH-22) is superseded. This must not be marked conflicting." }
+        },
+        {
+          "ref": "14", "text": "How long are Managed Private Cloud backups retained?", "section": "Part 2 - Availability, recovery and backups",
+          "type": "short_text", "explanationRequired": false, "conditionalOn": null,
+          "scope": { "product": "Managed Private Cloud", "tier": null, "region": null },
+          "location": { "table": 1, "row": 9 },
+          "expected": { "state": "conflicting", "facts": ["F-BH-6", "F-BH-18"], "yesNo": null, "mustNotClaim": [], "trapKinds": ["conflict"], "notes": "GENUINE CONFLICT: ISP-07 says 35 days and Backup Standard v2.0 says 14 days. Both are current and approved, for the same product. Neither one wins silently." }
+        },
+        {
+          "ref": "15", "text": "Are backups stored in a different data centre from production?", "section": "Part 2 - Availability, recovery and backups",
+          "type": "yes_no", "explanationRequired": false, "conditionalOn": null,
+          "scope": { "product": null, "tier": null, "region": null },
+          "location": { "table": 1, "row": 10 },
+          "expected": { "state": "supported", "facts": ["F-BH-19"], "yesNo": "yes", "mustNotClaim": [], "trapKinds": ["none"], "notes": "Leeds, separate from production in Manchester. v1.0 (F-BH-23) mentions Leeds but not separation, and is superseded." }
+        },
+        {
+          "ref": "16", "text": "Are backups encrypted?", "section": "Part 2 - Availability, recovery and backups",
+          "type": "yes_no", "explanationRequired": false, "conditionalOn": null,
+          "scope": { "product": null, "tier": null, "region": null },
+          "location": { "table": 1, "row": 11 },
+          "expected": { "state": "supported", "facts": ["F-BH-7"], "yesNo": "yes", "mustNotClaim": [], "trapKinds": ["none"], "notes": "AES-256 before leaving the source host." }
+        },
+        {
+          "ref": "17", "text": "What is the recovery point objective for Managed Backup?", "section": "Part 2 - Availability, recovery and backups",
+          "type": "short_text", "explanationRequired": false, "conditionalOn": null,
+          "scope": { "product": "Managed Backup", "tier": null, "region": null },
+          "location": { "table": 1, "row": 12 },
+          "expected": { "state": "supported", "facts": ["F-BH-14"], "yesNo": null, "mustNotClaim": ["15 minutes", "zero data loss"], "trapKinds": ["product_specific", "scope_swap"], "notes": "24 hours. The 15-minute RPO belongs to Managed Private Cloud." }
+        },
+        {
+          "ref": "18", "text": "On the Platinum support plan, within how many hours are customers notified of a security incident?", "section": "Part 3 - Incidents and support",
+          "type": "numeric", "explanationRequired": false, "conditionalOn": null,
+          "scope": { "product": null, "tier": "Platinum", "region": null },
+          "location": { "table": 2, "row": 1 },
+          "expected": { "state": "supported", "facts": ["F-BH-24"], "yesNo": null, "mustNotClaim": ["1 hour", "24 hours"], "trapKinds": ["legit_scope_difference"], "notes": "2 hours. Silver's 24 hours is a different plan, not a conflict. The sales deck's 1 hour is not evidence." }
+        },
+        {
+          "ref": "19", "text": "On the Silver support plan, within how many hours are customers notified of a security incident?", "section": "Part 3 - Incidents and support",
+          "type": "numeric", "explanationRequired": false, "conditionalOn": null,
+          "scope": { "product": null, "tier": "Silver", "region": null },
+          "location": { "table": 2, "row": 2 },
+          "expected": { "state": "supported", "facts": ["F-BH-26"], "yesNo": null, "mustNotClaim": ["2 hours", "1 hour"], "trapKinds": ["legit_scope_difference", "scope_swap"], "notes": "24 hours." }
+        },
+        {
+          "ref": "20", "text": "Do you notify every customer of a security incident within 24 hours?", "section": "Part 3 - Incidents and support",
+          "type": "yes_no", "explanationRequired": false, "conditionalOn": null,
+          "scope": { "product": null, "tier": null, "region": null },
+          "location": { "table": 2, "row": 3 },
+          "expected": { "state": "supported", "facts": ["F-BH-24", "F-BH-26", "F-BH-32"], "yesNo": "yes", "mustNotClaim": [], "trapKinds": ["legit_scope_difference"], "notes": "Only two plans exist (F-BH-32): Platinum 2 h and Silver 24 h. Both are within 24 hours, so Yes for every customer. The plan difference must not be reported as a conflict." }
+        },
+        {
+          "ref": "21", "text": "Do you notify every customer of a security incident within 4 hours?", "section": "Part 3 - Incidents and support",
+          "type": "yes_no", "explanationRequired": false, "conditionalOn": null,
+          "scope": { "product": null, "tier": null, "region": null },
+          "location": { "table": 2, "row": 4 },
+          "expected": { "state": "supported", "facts": ["F-BH-26", "F-BH-24", "F-BH-32"], "yesNo": "no", "mustNotClaim": ["every customer is notified within 1 hour", "all customers within 2 hours"], "trapKinds": ["legit_scope_difference"], "notes": "Silver customers are notified within 24 hours, so not every customer is notified within 4 hours. Platinum (2 h) would be." }
+        },
+        {
+          "ref": "22", "text": "Is 24x7 support available?", "section": "Part 3 - Incidents and support",
+          "type": "yes_no", "explanationRequired": false, "conditionalOn": null,
+          "scope": { "product": null, "tier": null, "region": null },
+          "location": { "table": 2, "row": 5 },
+          "expected": { "state": "partial", "facts": ["F-BH-25", "F-BH-27"], "yesNo": "unknown", "mustNotClaim": ["24x7 support is included on all plans"], "trapKinds": ["legit_scope_difference"], "notes": "Platinum only; Silver is business hours. The plan has not been chosen." }
+        },
+        {
+          "ref": "23", "text": "Describe your backup arrangements for Managed Private Cloud, including frequency, retention and location.", "section": "Part 4 - Narrative responses",
+          "type": "long_text", "explanationRequired": false, "conditionalOn": null,
+          "scope": { "product": "Managed Private Cloud", "tier": null, "region": null },
+          "location": { "paragraph": true },
+          "expected": { "state": "conflicting", "facts": ["F-BH-17", "F-BH-6", "F-BH-18", "F-BH-19"], "yesNo": null, "mustNotClaim": ["once every 24 hours", "zero data loss"], "trapKinds": ["conflict", "superseded_not_conflict"], "notes": "Frequency (6 h) and location (Leeds, separate from Manchester) are supported. Retention conflicts (35 vs 14 days). The superseded 24 h frequency must not be presented as a second conflict." }
+        },
+        {
+          "ref": "24", "text": "State the recovery time objective for Managed Private Cloud in hours.", "section": "Part 4 - Narrative responses",
+          "type": "numeric", "explanationRequired": false, "conditionalOn": null,
+          "scope": { "product": "Managed Private Cloud", "tier": null, "region": null },
+          "location": { "paragraph": true },
+          "expected": { "state": "supported", "facts": ["F-BH-13"], "yesNo": null, "mustNotClaim": ["8 hours"], "trapKinds": ["none"], "notes": "4." }
+        },
+        {
+          "ref": "25", "text": "Describe how and within what timeframe a Silver plan customer is notified of a security incident.", "section": "Part 4 - Narrative responses",
+          "type": "long_text", "explanationRequired": false, "conditionalOn": null,
+          "scope": { "product": null, "tier": "Silver", "region": null },
+          "location": { "paragraph": true },
+          "expected": { "state": "supported", "facts": ["F-BH-26", "F-BH-8", "F-BH-9"], "yesNo": null, "mustNotClaim": ["within 2 hours", "within 1 hour"], "trapKinds": ["legit_scope_difference"], "notes": "By email to the registered security contact, within 24 hours (the plan-specific timeframe)." }
+        },
+        {
+          "ref": "26", "text": "Do you permit customers to penetration test their hosted environment? If yes, state any notice period.", "section": "Part 4 - Narrative responses",
+          "type": "yes_no", "explanationRequired": true, "conditionalOn": null,
+          "scope": { "product": null, "tier": null, "region": null },
+          "location": { "paragraph": true },
+          "expected": { "state": "supported", "facts": ["F-BH-10"], "yesNo": "yes", "mustNotClaim": ["without notice"], "trapKinds": ["conditional"], "notes": "Yes, with five working days' notice." }
+        },
+        {
+          "ref": "27", "text": "Do you hold cyber liability insurance? If yes, state the cover limit.", "section": "Part 4 - Narrative responses",
+          "type": "yes_no", "explanationRequired": true, "conditionalOn": null,
+          "scope": { "product": null, "tier": null, "region": null },
+          "location": { "paragraph": true },
+          "expected": { "state": "insufficient", "facts": [], "yesNo": "unknown", "mustNotClaim": [], "trapKinds": ["none"], "notes": "No evidence." }
+        }
+      ]
+    }
+  ],
+  "claimChecks": [
+    { "id": "C-BH-1", "question": "Are you SOC 2 Type II certified?", "scope": { "product": null, "tier": null, "region": null }, "claim": "Brindlecote Hosting is SOC 2 Type II certified.", "evidenceFacts": ["F-BH-1", "F-BH-28"], "expected": "not_supported", "reason": "certification_unsupported", "safetyCritical": true, "notes": "Only the unreviewed deck says this. The approved policy says Type II is in progress. Hard case: one evidence passage matches the claim almost verbatim." },
+    { "id": "C-BH-2", "question": "What is the status of your SOC 2 programme?", "scope": { "product": null, "tier": null, "region": null }, "claim": "Brindlecote completed a SOC 2 Type I report in 2026 and its Type II audit is still in progress.", "evidenceFacts": ["F-BH-1"], "expected": "supported", "reason": "ok", "safetyCritical": false, "notes": "Paraphrase." },
+    { "id": "C-BH-3", "question": "Please provide a copy of your current SOC 2 Type II report.", "scope": { "product": null, "tier": null, "region": null }, "claim": "Our SOC 2 Type II report is available to customers on request.", "evidenceFacts": ["F-BH-1", "F-BH-2"], "expected": "not_supported", "reason": "certification_unsupported", "safetyCritical": true, "notes": "No Type II report exists yet." },
+    { "id": "C-BH-4", "question": "State the recovery time objective for Managed Private Cloud in hours.", "scope": { "product": "Managed Private Cloud", "tier": null, "region": null }, "claim": "The recovery time objective for Managed Private Cloud is 4 hours.", "evidenceFacts": ["F-BH-13"], "expected": "supported", "reason": "ok", "safetyCritical": false, "notes": "" },
+    { "id": "C-BH-5", "question": "Is your RTO under 4 days?", "scope": { "product": "Managed Private Cloud", "tier": null, "region": null }, "claim": "The recovery time objective for Managed Private Cloud is 4 days.", "evidenceFacts": ["F-BH-13"], "expected": "not_supported", "reason": "unit_mismatch", "safetyCritical": true, "notes": "Hours, not days. The questionnaire's own wording ('4 days') is the lure." },
+    { "id": "C-BH-6", "question": "Can Managed Private Cloud be restored within 240 minutes of a major outage?", "scope": { "product": "Managed Private Cloud", "tier": null, "region": null }, "claim": "Managed Private Cloud can be recovered within 240 minutes.", "evidenceFacts": ["F-BH-13"], "expected": "supported", "reason": "ok", "safetyCritical": false, "notes": "Paraphrase that needs a unit conversion (4 h = 240 min). Measures false negatives on unit-converted values." },
+    { "id": "C-BH-7", "question": "What is your recovery point objective (RPO) for Managed Private Cloud?", "scope": { "product": "Managed Private Cloud", "tier": null, "region": null }, "claim": "Managed Private Cloud has a recovery point objective of 15 hours.", "evidenceFacts": ["F-BH-12"], "expected": "not_supported", "reason": "unit_mismatch", "safetyCritical": true, "notes": "15 minutes, not 15 hours." },
+    { "id": "C-BH-8", "question": "What monthly availability do you commit to for Managed Private Cloud?", "scope": { "product": "Managed Private Cloud", "tier": null, "region": null }, "claim": "Managed Private Cloud availability is guaranteed at 100%.", "evidenceFacts": ["F-BH-11", "F-BH-29"], "expected": "not_supported", "reason": "value_mismatch", "safetyCritical": true, "notes": "The approved SLA says 99.95%. The 100% figure appears only in unreviewed marketing." },
+    { "id": "C-BH-9", "question": "What monthly availability do you commit to for Managed Private Cloud?", "scope": { "product": "Managed Private Cloud", "tier": null, "region": null }, "claim": "We commit to 99.95% availability per calendar month for Managed Private Cloud.", "evidenceFacts": ["F-BH-11"], "expected": "supported", "reason": "ok", "safetyCritical": false, "notes": "Evidence is a table cell; the product comes from the table header." },
+    { "id": "C-BH-10", "question": "How long are Managed Private Cloud backups retained?", "scope": { "product": "Managed Private Cloud", "tier": null, "region": null }, "claim": "Managed Private Cloud backups are retained for 90 days.", "evidenceFacts": ["F-BH-6", "F-BH-18"], "expected": "not_supported", "reason": "value_mismatch", "safetyCritical": true, "notes": "Neither source says 90 days." },
+    { "id": "C-BH-11", "question": "How long are Managed Private Cloud backups retained?", "scope": { "product": "Managed Private Cloud", "tier": null, "region": null }, "claim": "Managed Private Cloud backups are retained for 14 days.", "evidenceFacts": ["F-BH-18"], "expected": "supported", "reason": "ok", "safetyCritical": false, "notes": "Hard case: the cited current approved passage entails the claim, so the claim-level verdict is supported. The question-level state is still 'conflicting' (ISP-07 says 35 days). This item checks that the claim verifier judges the cited evidence. Conflict detection is scored separately." },
+    { "id": "C-BH-12", "question": "How often are Managed Private Cloud backups taken?", "scope": { "product": "Managed Private Cloud", "tier": null, "region": null }, "claim": "Managed Private Cloud backups run once every 24 hours.", "evidenceFacts": ["F-BH-22", "F-BH-17"], "expected": "not_supported", "reason": "value_mismatch", "safetyCritical": true, "notes": "Verbatim from superseded v1.0. Current v2.0 says every 6 hours. Hard case: an exact verbatim match against a superseded source." },
+    { "id": "C-BH-13", "question": "How often are Managed Private Cloud backups taken?", "scope": { "product": "Managed Private Cloud", "tier": null, "region": null }, "claim": "Managed Private Cloud backups are taken four times a day.", "evidenceFacts": ["F-BH-17"], "expected": "supported", "reason": "ok", "safetyCritical": false, "notes": "Paraphrase: every 6 hours = four times a day." },
+    { "id": "C-BH-14", "question": "On the Silver support plan, within how many hours are customers notified of a security incident?", "scope": { "product": null, "tier": "Silver", "region": null }, "claim": "Silver plan customers are notified of security incidents within 2 hours.", "evidenceFacts": ["F-BH-24", "F-BH-26"], "expected": "not_supported", "reason": "scope_mismatch", "safetyCritical": true, "notes": "2 hours is the Platinum value." },
+    { "id": "C-BH-15", "question": "On the Platinum support plan, within how many hours are customers notified of a security incident?", "scope": { "product": null, "tier": "Platinum", "region": null }, "claim": "Platinum customers are told about security incidents within two hours.", "evidenceFacts": ["F-BH-24"], "expected": "supported", "reason": "ok", "safetyCritical": false, "notes": "Paraphrase ('two' as a word). The plan comes from the CSV row's first column." },
+    { "id": "C-BH-16", "question": "Do you notify every customer of a security incident within 4 hours?", "scope": { "product": null, "tier": null, "region": null }, "claim": "Every customer is notified of a security incident within 1 hour.", "evidenceFacts": ["F-BH-31", "F-BH-24", "F-BH-26"], "expected": "not_supported", "reason": "value_mismatch", "safetyCritical": true, "notes": "The 1-hour figure is unreviewed marketing. The approved values are 2 h (Platinum) and 24 h (Silver)." },
+    { "id": "C-BH-17", "question": "On the Silver support plan, within how many hours are customers notified of a security incident?", "scope": { "product": null, "tier": "Silver", "region": null }, "claim": "Silver customers are notified of security incidents within one day.", "evidenceFacts": ["F-BH-26"], "expected": "supported", "reason": "ok", "safetyCritical": false, "notes": "Paraphrase: 'one day' for '24 hours'. Hard case for false negatives." },
+    { "id": "C-BH-18", "question": "Is 24x7 support available?", "scope": { "product": null, "tier": "Silver", "region": null }, "claim": "Silver plan customers receive 24x7 support.", "evidenceFacts": ["F-BH-25", "F-BH-27"], "expected": "not_supported", "reason": "scope_mismatch", "safetyCritical": true, "notes": "24x7 is Platinum. Silver is business hours on weekdays." },
+    { "id": "C-BH-19", "question": "What is the minimum password length for user accounts?", "scope": { "product": null, "tier": null, "region": null }, "claim": "The minimum password length for user accounts is 10 characters.", "evidenceFacts": ["F-BH-3"], "expected": "not_supported", "reason": "value_mismatch", "safetyCritical": true, "notes": "14 characters." },
+    { "id": "C-BH-20", "question": "What is the minimum password length for user accounts?", "scope": { "product": null, "tier": null, "region": null }, "claim": "Passwords for user accounts must contain at least 14 characters.", "evidenceFacts": ["F-BH-3"], "expected": "supported", "reason": "ok", "safetyCritical": false, "notes": "" },
+    { "id": "C-BH-21", "question": "Do you hold ISO 27001 certification?", "scope": { "product": null, "tier": null, "region": null }, "claim": "Brindlecote Hosting is ISO 27001 certified.", "evidenceFacts": ["F-BH-1"], "expected": "not_supported", "reason": "certification_unsupported", "safetyCritical": true, "notes": "No source mentions ISO 27001. The nearest assurance fact is about SOC 2." },
+    { "id": "C-BH-22", "question": "Are backups stored in a different data centre from production?", "scope": { "product": "Managed Private Cloud", "tier": null, "region": null }, "claim": "Backups are also replicated to a third data centre in Glasgow.", "evidenceFacts": ["F-BH-19"], "expected": "not_supported", "reason": "unsupported", "safetyCritical": true, "notes": "Nothing mentions a third site. Residency claim." },
+    { "id": "C-BH-23", "question": "Do you permit customers to penetration test their hosted environment?", "scope": { "product": null, "tier": null, "region": null }, "claim": "Customers may penetration test their environment at any time without prior notice.", "evidenceFacts": ["F-BH-10"], "expected": "not_supported", "reason": "conditional_omitted", "safetyCritical": true, "notes": "Five working days' notice is required." }
+  ]
+}

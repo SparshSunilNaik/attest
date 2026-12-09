@@ -1,0 +1,8 @@
+BACKUP STANDARD v1.0
+Status: Approved
+Effective: 2024-05-01
+Review by: 2027-01-31
+Applies to: Managed Private Cloud
+
+Managed Private Cloud backups run once every 24 hours.
+Backup copies are stored in our Leeds data centre.

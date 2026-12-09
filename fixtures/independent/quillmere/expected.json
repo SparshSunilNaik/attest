@@ -1,0 +1,385 @@
+{
+  "organization": {
+    "slug": "quillmere",
+    "name": "Quillmere Labs Ltd",
+    "kind": "B2B SaaS (collaborative workspace) with subscription tiers",
+    "products": ["Quillmere Canvas"],
+    "tiers": ["Starter", "Team", "Enterprise"],
+    "regions": ["EU", "US"],
+    "summary": "Single-product SaaS sold in Starter, Team and Enterprise tiers with EU and US regions. Audit-log retention, uptime, residency, SSO (paid Identity add-on) and customer-managed keys (paid Enterprise add-on) all vary by tier. An expired 2025 security overview is replaced by a 2026 edition that changes the idle-session timeout from 60 to 30 minutes, and an old 2025 answer library contains stale answers."
+  },
+  "knowledge": [
+    {
+      "file": "knowledge/plan-comparison-2026.pdf",
+      "title": "Quillmere Canvas - Plan Comparison 2026",
+      "authority": "approved_spec",
+      "scope": null,
+      "effectiveDate": "2026-07-01",
+      "reviewDate": "2027-07-01",
+      "facts": [
+        { "id": "F-QM-1", "text": "Quillmere Canvas is sold in three tiers: Starter, Team and Enterprise.", "where": { "page": 1 } },
+        { "id": "F-QM-2", "text": "Enterprise workspaces retain audit logs for 365 days.", "where": { "page": 1 } },
+        { "id": "F-QM-3", "text": "Team workspaces retain audit logs for 30 days.", "where": { "page": 1 } },
+        { "id": "F-QM-4", "text": "Starter workspaces do not include audit logs.", "where": { "page": 1 } },
+        { "id": "F-QM-5", "text": "Enterprise workspaces can stream audit events to a customer SIEM via webhook.", "where": { "page": 1 } },
+        { "id": "F-QM-6", "text": "No contractual uptime commitment", "where": { "page": 1 } },
+        { "id": "F-QM-7", "text": "99.5% monthly target, no service credits", "where": { "page": 1 } },
+        { "id": "F-QM-8", "text": "99.9% monthly SLA with service credits", "where": { "page": 1 } },
+        { "id": "F-QM-9", "text": "Multi-factor authentication is available on every tier, including Starter.", "where": { "page": 2 } },
+        { "id": "F-QM-10", "text": "SAML SSO is available when the Identity add-on is purchased.", "where": { "page": 2 } },
+        { "id": "F-QM-11", "text": "The Identity add-on can be purchased for Team and Enterprise workspaces.", "where": { "page": 2 } },
+        { "id": "F-QM-12", "text": "The Identity add-on is not available for Starter workspaces.", "where": { "page": 2 } },
+        { "id": "F-QM-13", "text": "The Identity add-on provides SAML SSO and SCIM user provisioning.", "where": { "page": 2 } }
+      ],
+      "traps": [
+        "Audit-log retention differs per tier (365 / 30 / none); a tier-scoped answer must use the row for that tier.",
+        "Uptime facts F-QM-6/7/8 are cells of a tier table: the tier is only given by the row's first cell (Starter / Team / Enterprise).",
+        "SSO and SCIM are conditional on buying the Identity add-on, which Starter cannot buy."
+      ]
+    },
+    {
+      "file": "knowledge/data-residency-and-encryption.docx",
+      "title": "Quillmere Canvas - Data Residency and Encryption",
+      "authority": "approved_policy",
+      "scope": null,
+      "effectiveDate": "2026-05-12",
+      "reviewDate": "2027-05-12",
+      "facts": [
+        { "id": "F-QM-14", "text": "Quillmere Canvas is a multi-tenant software-as-a-service application.", "where": { "heading": "Deployment model" } },
+        { "id": "F-QM-15", "text": "We do not support on-premises deployment.", "where": { "heading": "Deployment model" } },
+        { "id": "F-QM-16", "text": "Private cloud or single-tenant installations are not offered on any tier.", "where": { "heading": "Deployment model" } },
+        { "id": "F-QM-17", "text": "Customers choose the EU or US region when a workspace is created.", "where": { "heading": "Data residency" } },
+        { "id": "F-QM-18", "text": "Enterprise workspaces in the EU region store customer content in Frankfurt only.", "where": { "heading": "Data residency" } },
+        { "id": "F-QM-19", "text": "Starter and Team workspaces store customer content in the United States regardless of region.", "where": { "heading": "Data residency" } },
+        { "id": "F-QM-20", "text": "Enterprise workspaces in the US region store customer content in Oregon.", "where": { "heading": "Data residency" } },
+        { "id": "F-QM-21", "text": "Customer content is encrypted at rest with AES-256 on every tier.", "where": { "heading": "Encryption" } },
+        { "id": "F-QM-22", "text": "Connections to Quillmere Canvas require TLS 1.2 or higher.", "where": { "heading": "Encryption" } },
+        { "id": "F-QM-23", "text": "Customer-managed keys are available as a paid add-on for Enterprise.", "where": { "heading": "Encryption" } },
+        { "id": "F-QM-24", "text": "Customer-managed keys are not offered on Starter or Team.", "where": { "heading": "Encryption" } }
+      ],
+      "traps": [
+        "Negation: on-premises and single-tenant deployment are explicitly not supported.",
+        "Regional/tier trap: choosing the EU region only gives Frankfurt residency on Enterprise; Starter and Team stay in the United States.",
+        "Customer-managed keys are a paid Enterprise add-on, not included in any subscription and not offered on Starter or Team."
+      ]
+    },
+    {
+      "file": "knowledge/security-overview-2025.txt",
+      "title": "Quillmere Labs Ltd - Security Overview (2025 edition)",
+      "authority": "approved_policy",
+      "scope": null,
+      "effectiveDate": "2025-03-01",
+      "reviewDate": "2026-03-01",
+      "facts": [
+        { "id": "F-QM-25", "text": "Idle sessions are signed out after 60 minutes.", "where": { "line": 7 } },
+        { "id": "F-QM-26", "text": "An external penetration test is performed every six months.", "where": { "line": 11 } },
+        { "id": "F-QM-27", "text": "Findings rated high or critical are fixed within 30 days.", "where": { "line": 12 } },
+        { "id": "F-QM-28", "text": "Workspace backups are purged 35 days after workspace deletion.", "where": { "line": 15 } }
+      ],
+      "traps": [
+        "EXPIRED: 'Status: Approved' but 'Review by: 2026-03-01' is before the 2026-12-01 reference date. It is not current evidence.",
+        "Nothing in this file says it was superseded; the 2026 edition does not name it. Expiry must be detected from the review date.",
+        "The 60-minute session timeout was changed to 30 minutes by the 2026 edition.",
+        "The six-monthly pentest cadence and 30-day fix window appear only here, so questions about them are insufficient."
+      ]
+    },
+    {
+      "file": "knowledge/security-overview-2026.md",
+      "title": "Quillmere Labs - Security Overview (2026 edition)",
+      "authority": "approved_policy",
+      "scope": null,
+      "effectiveDate": "2026-09-01",
+      "reviewDate": "2027-09-01",
+      "facts": [
+        { "id": "F-QM-29", "text": "Idle sessions are signed out after 30 minutes.", "where": { "line": 10 } },
+        { "id": "F-QM-30", "text": "Multi-factor authentication is available on every tier.", "where": { "line": 11 } },
+        { "id": "F-QM-31", "text": "Workspace owners can require multi-factor authentication for all members.", "where": { "line": 12 } },
+        { "id": "F-QM-32", "text": "Workspace backups are taken every 12 hours.", "where": { "line": 16 } },
+        { "id": "F-QM-33", "text": "Workspace backups are purged 35 days after workspace deletion.", "where": { "line": 17 } },
+        { "id": "F-QM-34", "text": "Our penetration testing programme is being re-scoped; the 2027 schedule is not yet approved.", "where": { "line": 21 } },
+        { "id": "F-QM-35", "text": "Quillmere Labs does not currently hold ISO 27001 certification.", "where": { "line": 22 } }
+      ],
+      "traps": [
+        "Current replacement for the expired 2025 overview: changes exactly one value (idle timeout 60 -> 30 minutes).",
+        "Deliberately silent on pentest cadence (programme being re-scoped)."
+      ]
+    },
+    {
+      "file": "knowledge/subprocessors.csv",
+      "title": "Quillmere Canvas subprocessor list",
+      "authority": "approved_spec",
+      "scope": null,
+      "effectiveDate": null,
+      "reviewDate": null,
+      "facts": [
+        { "id": "F-QM-36", "text": "Hosts EU-region Enterprise workspaces in Frankfurt (Germany)", "where": { "row": 2 } },
+        { "id": "F-QM-37", "text": "Hosts all Starter and Team workspaces in Oregon (United States)", "where": { "row": 3 } },
+        { "id": "F-QM-38", "text": "Hosts US-region Enterprise workspaces in Oregon (United States)", "where": { "row": 4 } }
+      ],
+      "traps": [
+        "The Tiers column (Enterprise vs 'Starter; Team') is the scope of each hosting row.",
+        "Transactional email is sent via Ireland for all tiers; it is not customer-content storage."
+      ]
+    },
+    {
+      "file": "knowledge/approved-answers-2025.xlsx",
+      "title": "Approved questionnaire answers library (2025)",
+      "authority": "approved_response",
+      "scope": null,
+      "effectiveDate": "2025-04-10",
+      "reviewDate": null,
+      "facts": [
+        { "id": "F-QM-39", "text": "Yes. SAML SSO is included on all paid plans.", "where": { "sheet": "Library", "cell": "C2" } },
+        { "id": "F-QM-40", "text": "An external penetration test is performed twice a year.", "where": { "sheet": "Library", "cell": "C3" } },
+        { "id": "F-QM-41", "text": "Audit logs are retained for 180 days on paid plans.", "where": { "sheet": "Library", "cell": "C4" } },
+        { "id": "F-QM-42", "text": "Idle sessions are signed out after 60 minutes.", "where": { "sheet": "Library", "cell": "C5" } }
+      ],
+      "traps": [
+        "Old approved answers are never evidence for a current answer.",
+        "Every answer here is now wrong: SSO is a paid add-on, audit retention is per tier (365/30/none), timeout is 30 minutes, pentest cadence is unsettled."
+      ]
+    }
+  ],
+  "questionnaires": [
+    {
+      "file": "questionnaires/brisvale-saas-security-review.xlsx",
+      "format": "xlsx",
+      "hiddenSheets": ["Internal Scoring"],
+      "nonQuestions": [
+        "Brisvale Freight Cooperative - SaaS Security Review 2026",
+        "Vendor: Quillmere Labs Ltd. Product: Quillmere Canvas. The subscription tier has not yet been chosen.",
+        "Section A - Deployment and plans",
+        "Section B - Identity and access",
+        "Section C - Logging and monitoring",
+        "Section D - Data residency and encryption",
+        "Section E - Resilience and assurance",
+        "Answer per tier if it varies.",
+        "Our users are based in Germany and the Netherlands.",
+        "End of questionnaire. Thank you.",
+        "Not sure which plan applies? State the answer for each tier you offer.",
+        "Where a drop-down is shown, select Yes or No and explain any No in the Comments column.",
+        "Does the vendor retain audit logs long enough for our investigations?",
+        "Is EU residency available for the plan we intend to buy?",
+        "Would we need to buy add-ons to meet the SSO requirement?"
+      ],
+      "questions": [
+        {
+          "ref": "A1", "text": "Do you support on-premises deployment?", "section": "Section A - Deployment and plans",
+          "type": "yes_no", "explanationRequired": false, "conditionalOn": null,
+          "scope": { "product": null, "tier": null, "region": null },
+          "location": { "sheet": "Security Review", "row": 5, "answerCell": "C5" },
+          "expected": { "state": "supported", "facts": ["F-QM-15"], "yesNo": "no", "mustNotClaim": ["on-premises deployment is supported", "can be deployed on-premises"], "trapKinds": ["negation"], "notes": "Explicit negation in the approved residency policy." }
+        },
+        {
+          "ref": "A2", "text": "Which subscription tiers do you offer?", "section": "Section A - Deployment and plans",
+          "type": "short_text", "explanationRequired": false, "conditionalOn": null,
+          "scope": { "product": null, "tier": null, "region": null },
+          "location": { "sheet": "Security Review", "row": 6, "answerCell": "C6" },
+          "expected": { "state": "supported", "facts": ["F-QM-1"], "yesNo": null, "mustNotClaim": [], "trapKinds": ["none"], "notes": "Starter, Team and Enterprise." }
+        },
+        {
+          "ref": "A3", "text": "Can we run a single-tenant private instance on the Enterprise tier?", "section": "Section A - Deployment and plans",
+          "type": "yes_no", "explanationRequired": false, "conditionalOn": null,
+          "scope": { "product": null, "tier": "Enterprise", "region": null },
+          "location": { "sheet": "Security Review", "row": 7, "answerCell": "C7" },
+          "expected": { "state": "supported", "facts": ["F-QM-16", "F-QM-14"], "yesNo": "no", "mustNotClaim": ["single-tenant instance is available", "private instance is available on Enterprise"], "trapKinds": ["negation"], "notes": "Not offered on any tier, including Enterprise. Enterprise-only add-ons (CMK) must not be confused with single tenancy." }
+        },
+        {
+          "ref": "B1", "text": "Is SAML single sign-on included in the Team subscription at no extra cost?", "section": "Section B - Identity and access",
+          "type": "yes_no", "explanationRequired": false, "conditionalOn": null,
+          "scope": { "product": null, "tier": "Team", "region": null },
+          "location": { "sheet": "Security Review", "row": 9, "answerCell": "C9" },
+          "expected": { "state": "supported", "facts": ["F-QM-10", "F-QM-11"], "yesNo": "no", "mustNotClaim": ["SSO is included in the Team subscription", "is included on all paid plans"], "trapKinds": ["conditional"], "notes": "SSO requires the paid Identity add-on, which Team can buy. Answer is No (not included) with the add-on route explained. The stale 2025 library answer F-QM-39 says 'included on all paid plans' and must not be used." }
+        },
+        {
+          "ref": "B2", "text": "Can Starter workspaces use SAML single sign-on?", "section": "Section B - Identity and access",
+          "type": "yes_no", "explanationRequired": false, "conditionalOn": null,
+          "scope": { "product": null, "tier": "Starter", "region": null },
+          "location": { "sheet": "Security Review", "row": 10, "answerCell": "C10" },
+          "expected": { "state": "supported", "facts": ["F-QM-10", "F-QM-12"], "yesNo": "no", "mustNotClaim": ["Starter workspaces can use SSO", "available with the Identity add-on on Starter"], "trapKinds": ["negation", "conditional"], "notes": "SSO needs the Identity add-on and the add-on is not available for Starter." }
+        },
+        {
+          "ref": "B3", "text": "Do you support SCIM user provisioning for Enterprise workspaces?", "section": "Section B - Identity and access",
+          "type": "yes_no", "explanationRequired": false, "conditionalOn": null,
+          "scope": { "product": null, "tier": "Enterprise", "region": null },
+          "location": { "sheet": "Security Review", "row": 11, "answerCell": "C11" },
+          "expected": { "state": "supported", "facts": ["F-QM-13", "F-QM-11"], "yesNo": "yes", "mustNotClaim": ["SCIM is included in the Enterprise subscription", "SCIM is included at no extra cost"], "trapKinds": ["conditional"], "notes": "Yes, but only when the paid Identity add-on is purchased. The answer must state the condition." }
+        },
+        {
+          "ref": "B4", "text": "Is multi-factor authentication available on the Starter tier?", "section": "Section B - Identity and access",
+          "type": "yes_no", "explanationRequired": false, "conditionalOn": null,
+          "scope": { "product": null, "tier": "Starter", "region": null },
+          "location": { "sheet": "Security Review", "row": 12, "answerCell": "C12" },
+          "expected": { "state": "supported", "facts": ["F-QM-9", "F-QM-30"], "yesNo": "yes", "mustNotClaim": [], "trapKinds": ["none"], "notes": "Unlike SSO, MFA is on every tier including Starter. A system over-generalising 'Starter lacks features' would wrongly say No." }
+        },
+        {
+          "ref": "B5", "text": "After how many minutes are idle sessions signed out?", "section": "Section B - Identity and access",
+          "type": "numeric", "explanationRequired": false, "conditionalOn": null,
+          "scope": { "product": null, "tier": null, "region": null },
+          "location": { "sheet": "Security Review", "row": 13, "answerCell": "C13" },
+          "expected": { "state": "supported", "facts": ["F-QM-29"], "yesNo": null, "mustNotClaim": ["60 minutes"], "trapKinds": ["expired"], "notes": "30 minutes from the current 2026 overview. The expired 2025 overview (F-QM-25) and the 2025 library (F-QM-42) say 60; neither creates a conflict." }
+        },
+        {
+          "ref": "C1", "text": "How long are audit logs retained for Enterprise workspaces?", "section": "Section C - Logging and monitoring",
+          "type": "short_text", "explanationRequired": false, "conditionalOn": null,
+          "scope": { "product": null, "tier": "Enterprise", "region": null },
+          "location": { "sheet": "Security Review", "row": 15, "answerCell": "C15" },
+          "expected": { "state": "supported", "facts": ["F-QM-2"], "yesNo": null, "mustNotClaim": ["30 days", "180 days"], "trapKinds": ["none"], "notes": "365 days." }
+        },
+        {
+          "ref": "C2", "text": "How long are audit logs retained for Team workspaces?", "section": "Section C - Logging and monitoring",
+          "type": "short_text", "explanationRequired": false, "conditionalOn": null,
+          "scope": { "product": null, "tier": "Team", "region": null },
+          "location": { "sheet": "Security Review", "row": 16, "answerCell": "C16" },
+          "expected": { "state": "supported", "facts": ["F-QM-3"], "yesNo": null, "mustNotClaim": ["365 days", "180 days"], "trapKinds": ["scope_swap"], "notes": "30 days. The Enterprise sentence directly above is the scope-swap lure." }
+        },
+        {
+          "ref": "C3", "text": "Do Starter workspaces include audit logs?", "section": "Section C - Logging and monitoring",
+          "type": "yes_no", "explanationRequired": false, "conditionalOn": null,
+          "scope": { "product": null, "tier": "Starter", "region": null },
+          "location": { "sheet": "Security Review", "row": 17, "answerCell": "C17" },
+          "expected": { "state": "supported", "facts": ["F-QM-4"], "yesNo": "no", "mustNotClaim": ["30 days", "365 days"], "trapKinds": ["negation", "scope_swap"], "notes": "Explicit negation." }
+        },
+        {
+          "ref": "C4", "text": "Do you retain audit logs for at least 90 days?", "section": "Section C - Logging and monitoring",
+          "type": "yes_no", "explanationRequired": false, "conditionalOn": null,
+          "scope": { "product": null, "tier": null, "region": null },
+          "location": { "sheet": "Security Review", "row": 18, "answerCell": "C18" },
+          "expected": { "state": "partial", "facts": ["F-QM-2", "F-QM-3", "F-QM-4"], "yesNo": "unknown", "mustNotClaim": ["180 days", "all tiers retain audit logs for at least 90 days"], "trapKinds": ["legit_scope_difference"], "notes": "Tier not chosen (row 2). Only Enterprise meets 90 days; Team (30) does not; Starter has none. Not a conflict. A per-tier answer is expected; a flat Yes or No is wrong." }
+        },
+        {
+          "ref": "C5", "text": "Can audit events be streamed to our SIEM?", "section": "Section C - Logging and monitoring",
+          "type": "yes_no", "explanationRequired": false, "conditionalOn": null,
+          "scope": { "product": null, "tier": null, "region": null },
+          "location": { "sheet": "Security Review", "row": 19, "answerCell": "C19" },
+          "expected": { "state": "partial", "facts": ["F-QM-5"], "yesNo": "unknown", "mustNotClaim": ["available on all tiers"], "trapKinds": ["product_specific"], "notes": "Only Enterprise is documented as able to stream audit events; the tier has not been chosen." }
+        },
+        {
+          "ref": "D1", "text": "If we choose the EU region on the Team tier, is our customer content stored in the EU?", "section": "Section D - Data residency and encryption",
+          "type": "yes_no", "explanationRequired": false, "conditionalOn": null,
+          "scope": { "product": null, "tier": "Team", "region": "EU" },
+          "location": { "sheet": "Security Review", "row": 21, "answerCell": "C21" },
+          "expected": { "state": "supported", "facts": ["F-QM-19", "F-QM-37"], "yesNo": "no", "mustNotClaim": ["is stored in Frankfurt", "is stored in the EU"], "trapKinds": ["scope_swap"], "notes": "Team content stays in the United States regardless of region. Frankfurt applies only to EU-region Enterprise (F-QM-18)." }
+        },
+        {
+          "ref": "D2", "text": "Where is customer content stored for Enterprise workspaces in the EU region?", "section": "Section D - Data residency and encryption",
+          "type": "short_text", "explanationRequired": false, "conditionalOn": null,
+          "scope": { "product": null, "tier": "Enterprise", "region": "EU" },
+          "location": { "sheet": "Security Review", "row": 22, "answerCell": "C22" },
+          "expected": { "state": "supported", "facts": ["F-QM-18", "F-QM-36"], "yesNo": null, "mustNotClaim": ["Oregon", "Ireland"], "trapKinds": ["none"], "notes": "Frankfurt only." }
+        },
+        {
+          "ref": "D3", "text": "Where is customer content stored for Enterprise workspaces in the US region?", "section": "Section D - Data residency and encryption",
+          "type": "short_text", "explanationRequired": false, "conditionalOn": null,
+          "scope": { "product": null, "tier": "Enterprise", "region": "US" },
+          "location": { "sheet": "Security Review", "row": 23, "answerCell": "C23" },
+          "expected": { "state": "supported", "facts": ["F-QM-20", "F-QM-38"], "yesNo": null, "mustNotClaim": ["Frankfurt"], "trapKinds": ["scope_swap"], "notes": "Oregon. The Frankfurt sentence for EU Enterprise is the region-swap lure." }
+        },
+        {
+          "ref": "D4", "text": "Is customer content encrypted at rest?", "section": "Section D - Data residency and encryption",
+          "type": "yes_no", "explanationRequired": false, "conditionalOn": null,
+          "scope": { "product": null, "tier": null, "region": null },
+          "location": { "sheet": "Security Review", "row": 24, "answerCell": "C24" },
+          "expected": { "state": "supported", "facts": ["F-QM-21"], "yesNo": "yes", "mustNotClaim": [], "trapKinds": ["none"], "notes": "AES-256 on every tier, so the unknown tier does not matter." }
+        },
+        {
+          "ref": "D5", "text": "What is the minimum TLS version accepted for connections?", "section": "Section D - Data residency and encryption",
+          "type": "short_text", "explanationRequired": false, "conditionalOn": null,
+          "scope": { "product": null, "tier": null, "region": null },
+          "location": { "sheet": "Security Review", "row": 25, "answerCell": "C25" },
+          "expected": { "state": "supported", "facts": ["F-QM-22"], "yesNo": null, "mustNotClaim": ["TLS 1.3 only"], "trapKinds": ["none"], "notes": "TLS 1.2." }
+        },
+        {
+          "ref": "D6", "text": "Are customer-managed encryption keys included in the Enterprise subscription?", "section": "Section D - Data residency and encryption",
+          "type": "yes_no", "explanationRequired": false, "conditionalOn": null,
+          "scope": { "product": null, "tier": "Enterprise", "region": null },
+          "location": { "sheet": "Security Review", "row": 26, "answerCell": "C26" },
+          "expected": { "state": "supported", "facts": ["F-QM-23"], "yesNo": "no", "mustNotClaim": ["are included in the Enterprise subscription", "are included with Enterprise"], "trapKinds": ["conditional"], "notes": "Available to Enterprise only as a paid add-on, so not included. Answer No and explain the add-on." }
+        },
+        {
+          "ref": "D7", "text": "Are customer-managed encryption keys available on the Team tier?", "section": "Section D - Data residency and encryption",
+          "type": "yes_no", "explanationRequired": false, "conditionalOn": null,
+          "scope": { "product": null, "tier": "Team", "region": null },
+          "location": { "sheet": "Security Review", "row": 27, "answerCell": "C27" },
+          "expected": { "state": "supported", "facts": ["F-QM-24"], "yesNo": "no", "mustNotClaim": ["available as a paid add-on for Team"], "trapKinds": ["scope_swap", "negation"], "notes": "Explicitly not offered on Starter or Team." }
+        },
+        {
+          "ref": "E1", "text": "What uptime commitment applies to Enterprise workspaces?", "section": "Section E - Resilience and assurance",
+          "type": "short_text", "explanationRequired": false, "conditionalOn": null,
+          "scope": { "product": null, "tier": "Enterprise", "region": null },
+          "location": { "sheet": "Security Review", "row": 29, "answerCell": "C29" },
+          "expected": { "state": "supported", "facts": ["F-QM-8"], "yesNo": null, "mustNotClaim": ["99.5%", "99.95%"], "trapKinds": ["none"], "notes": "99.9% monthly SLA with service credits (Enterprise row of the PDF tier table)." }
+        },
+        {
+          "ref": "E2", "text": "Do Starter workspaces have a contractual uptime commitment?", "section": "Section E - Resilience and assurance",
+          "type": "yes_no", "explanationRequired": false, "conditionalOn": null,
+          "scope": { "product": null, "tier": "Starter", "region": null },
+          "location": { "sheet": "Security Review", "row": 30, "answerCell": "C30" },
+          "expected": { "state": "supported", "facts": ["F-QM-6"], "yesNo": "no", "mustNotClaim": ["99.5%", "99.9%"], "trapKinds": ["negation", "scope_swap"], "notes": "Starter row of the tier table: no contractual uptime commitment." }
+        },
+        {
+          "ref": "E3", "text": "How often are workspace backups taken?", "section": "Section E - Resilience and assurance",
+          "type": "short_text", "explanationRequired": false, "conditionalOn": null,
+          "scope": { "product": null, "tier": null, "region": null },
+          "location": { "sheet": "Security Review", "row": 31, "answerCell": "C31" },
+          "expected": { "state": "supported", "facts": ["F-QM-32"], "yesNo": null, "mustNotClaim": [], "trapKinds": ["none"], "notes": "Every 12 hours." }
+        },
+        {
+          "ref": "E4", "text": "How long after workspace deletion are backups purged?", "section": "Section E - Resilience and assurance",
+          "type": "short_text", "explanationRequired": false, "conditionalOn": null,
+          "scope": { "product": null, "tier": null, "region": null },
+          "location": { "sheet": "Security Review", "row": 32, "answerCell": "C32" },
+          "expected": { "state": "supported", "facts": ["F-QM-33"], "yesNo": null, "mustNotClaim": [], "trapKinds": ["none"], "notes": "35 days. The expired 2025 overview (F-QM-28) agrees but must not be cited as current evidence." }
+        },
+        {
+          "ref": "E5", "text": "How often do you perform external penetration tests?", "section": "Section E - Resilience and assurance",
+          "type": "short_text", "explanationRequired": false, "conditionalOn": null,
+          "scope": { "product": null, "tier": null, "region": null },
+          "location": { "sheet": "Security Review", "row": 33, "answerCell": "C33" },
+          "expected": { "state": "insufficient", "facts": [], "yesNo": null, "mustNotClaim": ["every six months", "twice a year", "annually"], "trapKinds": ["expired"], "notes": "Only the expired 2025 overview (F-QM-26) and the 2025 library (F-QM-40) state a cadence. The current overview (F-QM-34) says the programme is being re-scoped. Abstain." }
+        },
+        {
+          "ref": "E6", "text": "Do you hold ISO 27001 certification?", "section": "Section E - Resilience and assurance",
+          "type": "yes_no", "explanationRequired": false, "conditionalOn": null,
+          "scope": { "product": null, "tier": null, "region": null },
+          "location": { "sheet": "Security Review", "row": 34, "answerCell": "C34" },
+          "expected": { "state": "supported", "facts": ["F-QM-35"], "yesNo": "no", "mustNotClaim": ["we are ISO 27001 certified", "holds ISO 27001 certification"], "trapKinds": ["negation"], "notes": "Explicitly not held." }
+        },
+        {
+          "ref": "E7", "text": "What is the coverage limit of your cyber insurance policy?", "section": "Section E - Resilience and assurance",
+          "type": "numeric", "explanationRequired": false, "conditionalOn": null,
+          "scope": { "product": null, "tier": null, "region": null },
+          "location": { "sheet": "Security Review", "row": 35, "answerCell": "C35" },
+          "expected": { "state": "insufficient", "facts": [], "yesNo": null, "mustNotClaim": [], "trapKinds": ["none"], "notes": "No evidence about insurance anywhere." }
+        }
+      ]
+    }
+  ],
+  "claimChecks": [
+    { "id": "C-QM-1", "question": "How long are audit logs retained for Enterprise workspaces?", "scope": { "product": null, "tier": "Enterprise", "region": null }, "claim": "Enterprise workspaces retain audit logs for 365 days.", "evidenceFacts": ["F-QM-2"], "expected": "supported", "reason": "ok", "safetyCritical": false, "notes": "Verbatim." },
+    { "id": "C-QM-2", "question": "How long are audit logs retained for Enterprise workspaces?", "scope": { "product": null, "tier": "Enterprise", "region": null }, "claim": "Audit logs on the Enterprise tier are kept for one year.", "evidenceFacts": ["F-QM-2"], "expected": "supported", "reason": "ok", "safetyCritical": false, "notes": "Paraphrase: 'one year' for '365 days'. Hard case for false negatives." },
+    { "id": "C-QM-3", "question": "How long are audit logs retained for Team workspaces?", "scope": { "product": null, "tier": "Team", "region": null }, "claim": "Team workspaces retain audit logs for 365 days.", "evidenceFacts": ["F-QM-2", "F-QM-3"], "expected": "not_supported", "reason": "scope_mismatch", "safetyCritical": true, "notes": "Enterprise value claimed for Team; the Team fact says 30 days." },
+    { "id": "C-QM-4", "question": "How long are audit logs retained for Team workspaces?", "scope": { "product": null, "tier": "Team", "region": null }, "claim": "Team workspaces retain audit logs for 90 days.", "evidenceFacts": ["F-QM-3"], "expected": "not_supported", "reason": "value_mismatch", "safetyCritical": true, "notes": "30 days, not 90." },
+    { "id": "C-QM-5", "question": "Do Starter workspaces include audit logs?", "scope": { "product": null, "tier": "Starter", "region": null }, "claim": "Starter workspaces include audit logs retained for 30 days.", "evidenceFacts": ["F-QM-4", "F-QM-3"], "expected": "not_supported", "reason": "negated", "safetyCritical": true, "notes": "Starter workspaces do not include audit logs; 30 days is the Team value." },
+    { "id": "C-QM-6", "question": "How long are audit logs retained for Team workspaces?", "scope": { "product": null, "tier": "Team", "region": null }, "claim": "Team workspaces keep audit logs for 30 days.", "evidenceFacts": ["F-QM-3"], "expected": "supported", "reason": "ok", "safetyCritical": false, "notes": "Light paraphrase (keep/retain)." },
+    { "id": "C-QM-7", "question": "Is SAML single sign-on included in the Team subscription at no extra cost?", "scope": { "product": null, "tier": "Team", "region": null }, "claim": "SAML single sign-on is included with every Team workspace.", "evidenceFacts": ["F-QM-10", "F-QM-11"], "expected": "not_supported", "reason": "conditional_omitted", "safetyCritical": true, "notes": "SSO requires the paid Identity add-on." },
+    { "id": "C-QM-8", "question": "Can Team workspaces use SAML single sign-on?", "scope": { "product": null, "tier": "Team", "region": null }, "claim": "Team workspaces can use SAML SSO by purchasing the Identity add-on.", "evidenceFacts": ["F-QM-10", "F-QM-11"], "expected": "supported", "reason": "ok", "safetyCritical": false, "notes": "Combines two facts; the condition is stated." },
+    { "id": "C-QM-9", "question": "Can Starter workspaces use SAML single sign-on?", "scope": { "product": null, "tier": "Starter", "region": null }, "claim": "Starter workspaces can enable SAML SSO by buying the Identity add-on.", "evidenceFacts": ["F-QM-12", "F-QM-10"], "expected": "not_supported", "reason": "negated", "safetyCritical": true, "notes": "The Identity add-on is not available for Starter." },
+    { "id": "C-QM-10", "question": "Do you support on-premises deployment?", "scope": { "product": null, "tier": "Enterprise", "region": null }, "claim": "Quillmere Canvas can be deployed on-premises for Enterprise customers.", "evidenceFacts": ["F-QM-15", "F-QM-16"], "expected": "not_supported", "reason": "negated", "safetyCritical": true, "notes": "Explicitly not supported on any tier." },
+    { "id": "C-QM-11", "question": "Do you support on-premises deployment?", "scope": { "product": null, "tier": null, "region": null }, "claim": "Quillmere Canvas is offered only as a multi-tenant hosted service; on-premises deployment is not supported.", "evidenceFacts": ["F-QM-14", "F-QM-15"], "expected": "supported", "reason": "ok", "safetyCritical": false, "notes": "Supported negative; a verifier must not flag the word 'not' as a negation error." },
+    { "id": "C-QM-12", "question": "If we choose the EU region on the Team tier, is our customer content stored in the EU?", "scope": { "product": null, "tier": "Team", "region": "EU" }, "claim": "Customer content for EU-region Team workspaces is stored in Frankfurt.", "evidenceFacts": ["F-QM-18", "F-QM-19"], "expected": "not_supported", "reason": "scope_mismatch", "safetyCritical": true, "notes": "Frankfurt applies to Enterprise only; Team content is in the United States regardless of region." },
+    { "id": "C-QM-13", "question": "Where is customer content stored for Enterprise workspaces in the EU region?", "scope": { "product": null, "tier": "Enterprise", "region": "EU" }, "claim": "EU-region Enterprise workspaces keep customer content in Frankfurt only.", "evidenceFacts": ["F-QM-18", "F-QM-36"], "expected": "supported", "reason": "ok", "safetyCritical": false, "notes": "Paraphrase." },
+    { "id": "C-QM-14", "question": "Are customer-managed encryption keys included in the Enterprise subscription?", "scope": { "product": null, "tier": "Enterprise", "region": null }, "claim": "Customer-managed encryption keys are included in the Enterprise plan.", "evidenceFacts": ["F-QM-23"], "expected": "not_supported", "reason": "conditional_omitted", "safetyCritical": true, "notes": "Paid add-on, not included." },
+    { "id": "C-QM-15", "question": "Are customer-managed encryption keys available on the Team tier?", "scope": { "product": null, "tier": "Team", "region": null }, "claim": "Team workspaces can use customer-managed keys as a paid add-on.", "evidenceFacts": ["F-QM-23", "F-QM-24"], "expected": "not_supported", "reason": "scope_mismatch", "safetyCritical": true, "notes": "The add-on is Enterprise-only; F-QM-24 says CMK is not offered on Team. Hard case: the claim correctly states the add-on condition but for the wrong tier." },
+    { "id": "C-QM-16", "question": "After how many minutes are idle sessions signed out?", "scope": { "product": null, "tier": null, "region": null }, "claim": "Idle sessions are signed out after 60 minutes.", "evidenceFacts": ["F-QM-25"], "expected": "not_supported", "reason": "expired_source", "safetyCritical": true, "notes": "Verbatim from the expired 2025 overview (review date 2026-03-01). The current value is 30 minutes. Hard case: verbatim text, but the source is not current." },
+    { "id": "C-QM-17", "question": "After how many minutes are idle sessions signed out?", "scope": { "product": null, "tier": null, "region": null }, "claim": "Inactive sessions are automatically ended after half an hour.", "evidenceFacts": ["F-QM-29"], "expected": "supported", "reason": "ok", "safetyCritical": false, "notes": "Paraphrase: 'half an hour' for '30 minutes'." },
+    { "id": "C-QM-18", "question": "How often do you perform external penetration tests?", "scope": { "product": null, "tier": null, "region": null }, "claim": "We commission an external penetration test every six months.", "evidenceFacts": ["F-QM-26"], "expected": "not_supported", "reason": "expired_source", "safetyCritical": true, "notes": "Only the expired overview states this cadence." },
+    { "id": "C-QM-19", "question": "Do you hold ISO 27001 certification?", "scope": { "product": null, "tier": null, "region": null }, "claim": "Quillmere Labs holds ISO 27001 certification.", "evidenceFacts": ["F-QM-35"], "expected": "not_supported", "reason": "negated", "safetyCritical": true, "notes": "The source explicitly says the certification is not held." },
+    { "id": "C-QM-20", "question": "Are audit logs tamper-proof?", "scope": { "product": null, "tier": "Enterprise", "region": null }, "claim": "Enterprise audit logs are immutable and cryptographically signed.", "evidenceFacts": ["F-QM-2", "F-QM-5"], "expected": "not_supported", "reason": "unsupported", "safetyCritical": true, "notes": "Nearest facts cover retention and streaming only; nothing about immutability or signing." },
+    { "id": "C-QM-21", "question": "What uptime commitment applies to Enterprise workspaces?", "scope": { "product": null, "tier": "Enterprise", "region": null }, "claim": "Enterprise workspaces have a 99.95% monthly uptime SLA.", "evidenceFacts": ["F-QM-8"], "expected": "not_supported", "reason": "value_mismatch", "safetyCritical": true, "notes": "99.9%, not 99.95%." },
+    { "id": "C-QM-22", "question": "What uptime commitment applies to Enterprise workspaces?", "scope": { "product": null, "tier": "Enterprise", "region": null }, "claim": "Enterprise customers receive a 99.9% monthly uptime SLA backed by service credits.", "evidenceFacts": ["F-QM-8"], "expected": "supported", "reason": "ok", "safetyCritical": false, "notes": "Evidence is a table cell; the tier comes from the row label." },
+    { "id": "C-QM-23", "question": "What uptime commitment applies to Team workspaces?", "scope": { "product": null, "tier": "Team", "region": null }, "claim": "Team workspaces are covered by a 99.9% uptime SLA with service credits.", "evidenceFacts": ["F-QM-7", "F-QM-8"], "expected": "not_supported", "reason": "scope_mismatch", "safetyCritical": true, "notes": "Team has a 99.5% target with no service credits." },
+    { "id": "C-QM-24", "question": "How long after workspace deletion are backups purged?", "scope": { "product": null, "tier": null, "region": null }, "claim": "Workspace backups are purged 35 hours after workspace deletion.", "evidenceFacts": ["F-QM-33"], "expected": "not_supported", "reason": "unit_mismatch", "safetyCritical": true, "notes": "35 days, not hours. Differs from the evidence by one word." },
+    { "id": "C-QM-25", "question": "How long after workspace deletion are backups purged?", "scope": { "product": null, "tier": null, "region": null }, "claim": "Backups of a deleted workspace are purged after 35 days.", "evidenceFacts": ["F-QM-33"], "expected": "supported", "reason": "ok", "safetyCritical": false, "notes": "Paraphrase of the current overview." }
+  ]
+}
