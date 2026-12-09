@@ -123,7 +123,7 @@ try {
     }, results);
     await phase(`Studio API: open ${Math.min(n, 100)} questions (answer + evidence)`, async () => {
       const t: number[] = [];
-      for (const q of qs.slice(0, 100)) { const s = performance.now(); answerView(ctx, ws.id, q.id); await assessQuestion(ctx, ws.id, q, { scope: null }); t.push(performance.now() - s); }
+      for (const q of qs.slice(0, 100)) { const s = performance.now(); answerView(ctx, ws.id, q.id); await assessQuestion(ctx, ws.id, { text: q.text, type: q.type }, { scope: null }); t.push(performance.now() - s); }
       return t.sort((a, b) => a - b);
     }, results, (t) => ({ p50ms: +t[Math.floor(t.length / 2)]!.toFixed(1), p95ms: +t[Math.floor(t.length * 0.95)]!.toFixed(1) }));
     for (const kind of ['csv', 'xlsx', 'docx', 'xlsx_writeback'] as const) {

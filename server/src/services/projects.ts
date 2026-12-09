@@ -18,7 +18,7 @@ export interface QuestionRow {
   review_state: ReviewState; stale_reason: string | null; created_at: string; updated_at: string;
 }
 export type ReviewState = 'unanswered' | 'draft' | 'needs_evidence' | 'needs_review' | 'approved' | 'revision_requested';
-export const QUESTION_TYPES: QuestionType[] = ['yes_no', 'short_text', 'long_text', 'multiple_choice', 'numeric', 'date'];
+export const QUESTION_TYPES: QuestionType[] = ['yes_no', 'short_text', 'long_text', 'multiple_choice', 'numeric', 'date', 'attachment'];
 
 /** Hook so the review module can revoke approvals when a question's wording changes. */
 type QuestionChangedHook = (ctx: Ctx, q: QuestionRow, reason: string) => void;
@@ -49,10 +49,11 @@ export function createProject(ctx: Ctx, workspaceId: string, input: { name: stri
   return presentProject(ctx, getProject(ctx, workspaceId, id));
 }
 
-export function updateProject(ctx: Ctx, workspaceId: string, projectId: string, patch: { name?: string; client?: string; productScope?: string | null; dueDate?: string | null }) {
+export function updateProject(ctx: Ctx, workspaceId: string, projectId: string, patch: { name?: string; client?: string; productScope?: string | null; tierScope?: string | null; regionScope?: string | null; dueDate?: string | null }) {
   const p = getProject(ctx, workspaceId, projectId);
-  ctx.db.run('UPDATE projects SET name = ?, client = ?, product_scope = ?, due_date = ?, updated_at = ? WHERE id = ?',
+  ctx.db.run('UPDATE projects SET name = ?, client = ?, product_scope = ?, tier_scope = ?, region_scope = ?, due_date = ?, updated_at = ? WHERE id = ?',
     (patch.name ?? p.name).slice(0, 200), (patch.client ?? p.client).slice(0, 200), patch.productScope !== undefined ? patch.productScope || null : p.product_scope,
+    patch.tierScope !== undefined ? patch.tierScope || null : p.tier_scope, patch.regionScope !== undefined ? patch.regionScope || null : p.region_scope,
     patch.dueDate !== undefined ? patch.dueDate || null : p.due_date, nowIso(), p.id);
   return presentProject(ctx, getProject(ctx, workspaceId, projectId));
 }
@@ -76,7 +77,7 @@ export function presentProject(ctx: Ctx, p: ProjectRow) {
        LEFT JOIN document_revisions r ON r.document_id = d.id WHERE d.id = ? ORDER BY r.revno DESC LIMIT 1`, p.questionnaire_document_id)
     : undefined;
   return {
-    id: p.id, name: p.name, client: p.client, productScope: p.product_scope, dueDate: p.due_date,
+    id: p.id, name: p.name, client: p.client, productScope: p.product_scope, tierScope: p.tier_scope, regionScope: p.region_scope, dueDate: p.due_date,
     questionnaire: qdoc ? { documentId: qdoc.id, name: qdoc.name, format: qdoc.format, revno: qdoc.revno, revisionId: qdoc.rev_id, originalName: qdoc.original_name, parseStatus: qdoc.parse_status } : null,
     extraction: pj<Record<string, unknown>>(p.extraction, {}),
     counts: { total, ...byState },
@@ -104,10 +105,10 @@ function insertDrafts(ctx: Ctx, p: ProjectRow, drafts: QuestionDraft[]) {
   const now = nowIso();
   drafts.forEach((d, i) => {
     ctx.db.run(
-      `INSERT INTO questions (id, project_id, workspace_id, ord, ref, section, text, original_text, type, options, required, answer_loc, source_loc, notes, origin, extraction, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'extracted', ?, ?, ?)`,
+      `INSERT INTO questions (id, project_id, workspace_id, ord, ref, section, text, original_text, type, options, required, explanation_required, conditional_on, answer_loc, source_loc, notes, origin, extraction, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'extracted', ?, ?, ?)`,
       newId('q'), p.id, p.workspace_id, (i + 1) * 10, d.ref, d.section, d.text, d.text, d.type, j(d.options), d.required === null ? null : d.required ? 1 : 0,
-      d.answerLoc ? j(d.answerLoc) : null, j(d.sourceLoc), d.notes, j(d.extraction), now, now,
+      d.explanationRequired ? 1 : 0, d.conditionalOn, d.answerLoc ? j(d.answerLoc) : null, j(d.sourceLoc), d.notes, j(d.extraction), now, now,
     );
   });
 }
@@ -141,6 +142,7 @@ export function presentQuestion(q: QuestionRow) {
   return {
     id: q.id, projectId: q.project_id, ord: q.ord, ref: q.ref, section: q.section, text: q.text, originalText: q.original_text, type: q.type,
     options: pj<string[]>(q.options, []), required: q.required === null ? null : !!q.required,
+    explanationRequired: !!q.explanation_required, conditionalOn: q.conditional_on, scope: pj<{ product?: string | null; tier?: string | null; region?: string | null }>(q.scope, {}),
     answerLoc: pj<SourceLoc | null>(q.answer_loc, null), sourceLoc: pj<SourceLoc | null>(q.source_loc, null),
     notes: q.notes, origin: q.origin, extraction: pj<QuestionDraft['extraction'] | Record<string, never>>(q.extraction, {}), status: q.status,
     currentAnswerId: q.current_answer_id, reviewState: q.review_state, staleReason: q.stale_reason, updatedAt: q.updated_at,
@@ -157,7 +159,7 @@ function recordEdit(ctx: Ctx, projectId: string, questionId: string | null, op: 
   ctx.db.run('INSERT INTO question_edits (project_id, question_id, op, before, after, at) VALUES (?, ?, ?, ?, ?, ?)', projectId, questionId, op, j(before), j(after), nowIso());
 }
 
-export interface QuestionPatch { text?: string; ref?: string | null; section?: string | null; type?: QuestionType; options?: string[]; required?: boolean | null; notes?: string }
+export interface QuestionPatch { text?: string; ref?: string | null; section?: string | null; type?: QuestionType; options?: string[]; required?: boolean | null; notes?: string; explanationRequired?: boolean; conditionalOn?: string | null; scope?: { product?: string | null; tier?: string | null; region?: string | null } }
 
 export function updateQuestion(ctx: Ctx, workspaceId: string, questionId: string, patch: QuestionPatch) {
   const q = getQuestion(ctx, workspaceId, questionId);
@@ -172,11 +174,14 @@ export function updateQuestion(ctx: Ctx, workspaceId: string, questionId: string
       options: patch.options ? j(patch.options.map((o) => o.trim()).filter(Boolean).slice(0, 30)) : q.options,
       required: patch.required !== undefined ? (patch.required === null ? null : patch.required ? 1 : 0) : q.required,
       notes: patch.notes !== undefined ? patch.notes.slice(0, 4000) : q.notes,
+      explanation_required: patch.explanationRequired !== undefined ? (patch.explanationRequired ? 1 : 0) : q.explanation_required,
+      conditional_on: patch.conditionalOn !== undefined ? (patch.conditionalOn || null) : q.conditional_on,
+      scope: patch.scope !== undefined ? j({ product: patch.scope.product || null, tier: patch.scope.tier || null, region: patch.scope.region || null }) : q.scope,
     };
-    ctx.db.run('UPDATE questions SET text = ?, ref = ?, section = ?, type = ?, options = ?, required = ?, notes = ?, updated_at = ? WHERE id = ?',
-      next.text, next.ref, next.section, next.type, next.options, next.required, next.notes, nowIso(), q.id);
+    ctx.db.run('UPDATE questions SET text = ?, ref = ?, section = ?, type = ?, options = ?, required = ?, notes = ?, explanation_required = ?, conditional_on = ?, scope = ?, updated_at = ? WHERE id = ?',
+      next.text, next.ref, next.section, next.type, next.options, next.required, next.notes, next.explanation_required, next.conditional_on, next.scope, nowIso(), q.id);
     recordEdit(ctx, q.project_id, q.id, 'edit', presentQuestion(q), next);
-    if (next.text !== q.text || next.type !== q.type) for (const h of qHooks) h(ctx, getQuestion(ctx, workspaceId, q.id), 'The question wording or type was edited after this answer was reviewed.');
+    if (next.text !== q.text || next.type !== q.type || next.scope !== q.scope) for (const h of qHooks) h(ctx, getQuestion(ctx, workspaceId, q.id), 'The question wording or type was edited after this answer was reviewed.');
   });
   return presentQuestion(getQuestion(ctx, workspaceId, questionId));
 }

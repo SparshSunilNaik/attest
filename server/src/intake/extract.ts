@@ -1,7 +1,7 @@
 import type { CellInfo, ParsedDoc, SegmentDraft, SourceLoc } from '../ingest/types.ts';
 import { colLetter } from '../ingest/parsers/xlsx.ts';
 
-export type QuestionType = 'yes_no' | 'short_text' | 'long_text' | 'multiple_choice' | 'numeric' | 'date';
+export type QuestionType = 'yes_no' | 'short_text' | 'long_text' | 'multiple_choice' | 'numeric' | 'date' | 'attachment';
 
 export interface QuestionDraft {
   ref: string | null;
@@ -13,7 +13,11 @@ export interface QuestionDraft {
   answerLoc: SourceLoc | null;
   sourceLoc: SourceLoc;
   notes: string;
-  extraction: { method: string; confidence: 'explicit' | 'inferred'; reasons: string[] };
+  /** "Yes/No — if yes, describe…": a yes/no answer plus a required explanation. */
+  explanationRequired: boolean;
+  /** Reference of the question this one depends on ("If you answered Yes to 4.2…"), or null. */
+  conditionalOn: string | null;
+  extraction: { method: string; confidence: 'explicit' | 'inferred'; reasons: string[]; typeConfidence?: 'explicit' | 'inferred' | 'ambiguous'; typeAlternatives?: QuestionType[] };
 }
 
 export interface ExtractionReport {
@@ -42,23 +46,65 @@ const REF_PREFIX = /^\s*((?:Q|Question|Item)?\s*\d{1,3}(?:\.\d{1,3}){0,3}[a-z]?|
 export function typeFromLabel(label: string): QuestionType | null {
   const l = label.toLowerCase().trim();
   if (!l) return null;
+  if (/attach|upload|file|document(ation)? required|evidence file|copy of/.test(l)) return 'attachment';
   if (/yes\s*\/\s*no|^y\/n$|boolean|yes or no|^yes-no$/.test(l)) return 'yes_no';
-  if (/multiple choice|single choice|select|choice|dropdown|pick/.test(l)) return 'multiple_choice';
-  if (/numer|number|integer|count|amount|percent/.test(l)) return 'numeric';
+  if (/multiple choice|single choice|select|choice|dropdown|pick|list of options/.test(l)) return 'multiple_choice';
+  if (/numer|number|integer|count|amount|percent|figure|quantity/.test(l)) return 'numeric';
   if (/date/.test(l)) return 'date';
   if (/short/.test(l)) return 'short_text';
-  if (/free|text|narrative|long|descri|paragraph|comment/.test(l)) return 'long_text';
+  if (/narrative|long|descri|paragraph|explan|essay/.test(l)) return 'long_text';
+  if (/free|text|comment/.test(l)) return 'short_text';
   return null;
 }
 
-export function inferType(text: string): { type: QuestionType; reason: string } {
+/** Labels that only say "text" do not say how long the answer should be. */
+const GENERIC_TEXT_LABEL = /^(free[ -]?text|text|free form|freeform|comments?)$/i;
+
+const ATTACH = /\b(attach|upload|enclose|supply (us with )?a copy|provide a copy|submit a copy|share a copy|include a copy)\b/i;
+const EXPLAIN = /\b(if (yes|so|not|no)|if applicable|where applicable|and (explain|describe|provide details|give details)|please (explain|describe|elaborate))\b/i;
+const CONDITIONAL_REF = /^\s*if (?:you (?:answered|responded|selected|replied)|the answer (?:to|for)|your answer to)\s+["“]?(yes|no)["”]?\s+(?:to|for|in)\s+(?:question\s*|q\s*)?([A-Z]{0,4}[-.]?\d{1,3}(?:\.\d{1,3})*[a-z]?)/i;
+const CONDITIONAL_REF2 = /^\s*if (yes|no) (?:to|for|in)\s+(?:question\s*|q\s*)?([A-Z]{0,4}[-.]?\d{1,3}(?:\.\d{1,3})*[a-z]?)/i;
+const LONG_VERB = /^(please )?(briefly |fully |clearly )?(describe|explain|outline|detail|summari[sz]e|elaborate|discuss|walk us through|tell us about|provide (a |an )?(description|overview|details|explanation|summary|narrative))\b/i;
+const SHORT_VERB = /^(please )?(state|confirm|name|specify|indicate|give|identify|enter)\b/i;
+const NUMERIC_Q = /\b(what (is|are) the (monthly |annual |yearly |per[- ]user |total )?(fee|price|cost|charge)s?\b|how many|how much|what (is|was) the (number|percentage|total|amount|maximum|minimum|limit|value|count)|number of|percentage of|in what year|which year|what year|headcount|for how many|within how many|in (hours|days|minutes|months)\b|(maximum|minimum) (time|number|period)|limit of (your |the )?)/i;
+const DATE_Q = /^(date of|when (was|did|were|is|will)|on what date|what (is|was) the date|what date)\b|\bdate of (the |your )?(last|latest|most recent|next)\b|\(date\)|\bdd\/mm\/yyyy|\byyyy-mm-dd/i;
+
+export function inferType(text: string): { type: QuestionType; reason: string; confidence: 'inferred' | 'ambiguous'; alternatives: QuestionType[] } {
   const t = text.trim();
-  if (/\(\s*yes\s*\/\s*no\s*\)|\byes\s*\/\s*no\b/i.test(t)) return { type: 'yes_no', reason: 'Text asks for Yes/No' };
-  if (/^(how many|what (is the )?(number|percentage|count)|number of)\b/i.test(t)) return { type: 'numeric', reason: 'Asks for a number' };
-  if (/^(when|on what date|what date)\b|\bdate of\b|\(date\)|\bdd\/mm\/yyyy|\byyyy-mm-dd/i.test(t)) return { type: 'date', reason: 'Asks for a date' };
-  if (YES_NO_START.test(t) && t.length < 260) return { type: 'yes_no', reason: 'Starts like a closed (yes/no) question' };
-  if (IMPERATIVE.test(t) || t.length > 140) return { type: 'long_text', reason: 'Asks for a description' };
-  return { type: 'short_text', reason: 'Short open question' };
+  if (ATTACH.test(t)) return { type: 'attachment', reason: 'Asks for a file or copy to be attached', confidence: 'inferred', alternatives: ['long_text'] };
+  if (/\(\s*yes\s*\/\s*no\s*\)|\byes\s*\/\s*no\b/i.test(t)) return { type: 'yes_no', reason: 'Text asks for Yes/No', confidence: 'inferred', alternatives: [] };
+  if (DATE_Q.test(t)) return { type: 'date', reason: 'Asks for a date', confidence: 'inferred', alternatives: ['short_text'] };
+  if (NUMERIC_Q.test(t)) {
+    const yn = YES_NO_START.test(t);
+    return { type: 'numeric', reason: 'Asks for a number or amount', confidence: yn ? 'ambiguous' : 'inferred', alternatives: yn ? ['yes_no', 'short_text'] : ['short_text'] };
+  }
+  if (YES_NO_START.test(t) && t.length < 260) {
+    // "Do you X, and how?" or "Is X done? Describe..." — yes/no with an explanation part.
+    const amb = /\b(how|which|what|describe|explain)\b/i.test(t.replace(/^\s*\w+\s+/, '')) && !EXPLAIN.test(t);
+    return { type: 'yes_no', reason: 'Starts like a closed (yes/no) question', confidence: amb ? 'ambiguous' : 'inferred', alternatives: amb ? ['long_text'] : [] };
+  }
+  if (LONG_VERB.test(t)) return { type: 'long_text', reason: 'Asks for a description', confidence: 'inferred', alternatives: [] };
+  if (/^how (do|does|are|is|will|would|can)\b/i.test(t)) return { type: 'long_text', reason: 'Asks how something is done', confidence: 'inferred', alternatives: ['short_text'] };
+  // Two questions joined ("How often … and how long …?") need a fuller answer.
+  if (/\?\s*$/.test(t) && /\band (how|what|which|when|where|why|who)\b/i.test(t) && !NUMERIC_Q.test(t.split(/\band\b/i)[0] ?? '')) return { type: 'long_text', reason: 'Two questions joined', confidence: 'inferred', alternatives: ['short_text'] };
+  if (/^(which|what)\s+(?:\w+\s+){0,2}?(\w+s)\b(?!\s+in\b)/i.test(t) && !/^(which|what) (is|was|are|were)\b/i.test(t) && !/\b(hours|days|months|years|minutes)\b/i.exec(t.split(/\s+/).slice(0, 4).join(' '))) {
+    return { type: 'long_text', reason: 'Asks for a list', confidence: 'ambiguous', alternatives: ['short_text'] };
+  }
+  if (/^list\b|\blist (all|the|your|each)\b/i.test(t)) return { type: 'long_text', reason: 'Asks for a list', confidence: 'inferred', alternatives: [] };
+  if (SHORT_VERB.test(t) || /^(what|which|where|who|in which|during which)\b/i.test(t)) return { type: 'short_text', reason: 'Short factual question', confidence: t.length > 160 ? 'ambiguous' : 'inferred', alternatives: ['long_text'] };
+  if (t.length > 160) return { type: 'long_text', reason: 'Long open question', confidence: 'inferred', alternatives: ['short_text'] };
+  return { type: 'short_text', reason: 'Short open question', confidence: 'ambiguous', alternatives: ['long_text'] };
+}
+
+/** Yes/no-with-explanation and conditional dependencies are kept as separate constraints. */
+export function questionConstraints(text: string): { explanationRequired: boolean; conditionalOn: string | null; reasons: string[] } {
+  const reasons: string[] = [];
+  const m = CONDITIONAL_REF.exec(text) ?? CONDITIONAL_REF2.exec(text);
+  const conditionalOn = m ? m[2]!.replace(/\.$/, '') : null;
+  if (conditionalOn) reasons.push(`Applies only if the answer to ${conditionalOn} is ${m![1]!.toLowerCase()}`);
+  const explanationRequired = !conditionalOn && EXPLAIN.test(text) && YES_NO_START.test(text.trim());
+  if (explanationRequired) reasons.push('Yes/No with a required explanation');
+  return { explanationRequired, conditionalOn, reasons };
 }
 
 function optionsFromText(text: string): string[] {
@@ -81,7 +127,7 @@ function multiPartReason(text: string): string[] {
   return reasons;
 }
 
-function finalize(d: Omit<QuestionDraft, 'type' | 'options' | 'notes'> & { typeLabel?: string | null; validation?: string[] | null; optionsText?: string | null; notes?: string }): QuestionDraft {
+function finalize(d: Omit<QuestionDraft, 'type' | 'options' | 'notes' | 'explanationRequired' | 'conditionalOn'> & { typeLabel?: string | null; validation?: string[] | null; optionsText?: string | null; notes?: string }): QuestionDraft {
   const reasons = [...d.extraction.reasons];
   let type: QuestionType | null = d.typeLabel ? typeFromLabel(d.typeLabel) : null;
   let options: string[] = [];
@@ -109,14 +155,27 @@ function finalize(d: Omit<QuestionDraft, 'type' | 'options' | 'notes'> & { typeL
       if (type === 'multiple_choice' || !type) { type = 'multiple_choice'; reasons.push('Options listed in the question text'); }
     }
   }
+  let typeConfidence: 'explicit' | 'inferred' | 'ambiguous' = 'explicit';
+  let typeAlternatives: QuestionType[] = [];
+  if (type && d.typeLabel && GENERIC_TEXT_LABEL.test(d.typeLabel.trim())) {
+    const inf = inferType(d.text);
+    type = inf.type === 'long_text' ? 'long_text' : 'short_text';
+    reasons.push(`"${d.typeLabel}" column says text; length chosen from the wording (${type === 'long_text' ? 'long' : 'short'})`);
+  }
   if (!type) {
     const inf = inferType(d.text);
     type = inf.type;
-    reasons.push(`Type inferred: ${inf.reason}`);
+    typeConfidence = inf.confidence;
+    typeAlternatives = inf.alternatives;
+    reasons.push(`Type inferred: ${inf.reason}${inf.confidence === 'ambiguous' ? ` (ambiguous; could be ${inf.alternatives.join(' or ')})` : ''}`);
+  } else if (type === 'long_text' && ATTACH.test(d.text)) {
+    type = 'attachment';
+    reasons.push('Asks for a file to be attached');
   }
-  reasons.push(...multiPartReason(d.text));
+  const c = questionConstraints(d.text);
+  reasons.push(...c.reasons, ...multiPartReason(d.text));
   const { typeLabel: _t, validation: _v, optionsText: _o, ...rest } = d;
-  return { ...rest, type, options, notes: d.notes ?? '', extraction: { ...d.extraction, reasons } };
+  return { ...rest, type, options, notes: d.notes ?? '', explanationRequired: c.explanationRequired, conditionalOn: c.conditionalOn, extraction: { ...d.extraction, reasons, typeConfidence, typeAlternatives } };
 }
 
 const looksLikeQuestion = (t: string) => /\?\s*$/.test(t) || IMPERATIVE.test(t) || YES_NO_START.test(t);
