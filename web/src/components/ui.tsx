@@ -99,7 +99,7 @@ export function Dialog({ open, onClose, title, children, wide, footer }: { open:
     if (!open && d.open) { d.close(); (opener.current as HTMLElement | null)?.focus?.(); }
   }, [open]);
   return (
-    <dialog ref={ref} onClose={onClose} aria-label={title} className={`m-auto max-h-[90dvh] ${wide ? 'w-[min(1000px,94vw)]' : 'w-[min(580px,94vw)]'} rounded-[16px] border border-line-2 bg-desk-2 p-0 text-ink shadow-[0_40px_80px_-20px_rgb(0_0_0/.8)] backdrop:bg-black/60`}>
+    <dialog ref={ref} onClose={onClose} aria-label={open ? title : undefined} className={`m-auto max-h-[90dvh] ${wide ? 'w-[min(1000px,94vw)]' : 'w-[min(580px,94vw)]'} rounded-[16px] border border-line-2 bg-desk-2 p-0 text-ink shadow-[0_40px_80px_-20px_rgb(0_0_0/.8)] backdrop:bg-black/60`}>
       {open && (
         <div className="flex max-h-[90dvh] flex-col">
           <header className="flex items-center justify-between border-b border-line px-5 py-3.5">
