@@ -7,7 +7,7 @@
  *   node eval/run-eval.ts --gate          # exit 1 if an integrity gate fails
  *   EVAL_MODEL=qwen3:8b node eval/run-eval.ts   # additionally draft with a local Ollama model, if installed
  */
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import ExcelJS from 'exceljs';
@@ -15,7 +15,7 @@ import { createContext } from '../server/src/main.ts';
 import type { Ctx } from '../server/src/context.ts';
 import { createWorkspace, updateWorkspace } from '../server/src/services/workspaces.ts';
 import { importDocument, updateDocument, type Authority } from '../server/src/services/documents.ts';
-import { attachQuestionnaire, createProject, listQuestions, updateQuestion } from '../server/src/services/projects.ts';
+import { addQuestion, attachQuestionnaire, createProject, listQuestions, updateQuestion } from '../server/src/services/projects.ts';
 import { assessQuestion } from '../server/src/answer/assess.ts';
 import { draftExtractive, draftWithModel } from '../server/src/answer/draft.ts';
 import { answerView, decide, saveRevision, carriedEvidence } from '../server/src/review/service.ts';
@@ -33,10 +33,12 @@ const MODEL = process.env.EVAL_MODEL ?? null;
 const K = 5;
 
 interface Fact { id: string; text: string; where: { page?: number; sheet?: string; cell?: string; heading?: string; line?: number } }
+interface ClaimCheckX { id: string; question: string; scope?: { product: string | null; tier: string | null; region: string | null }; claim: string; evidenceFacts: string[]; expected: 'supported' | 'not_supported'; reason: string; safetyCritical: boolean; notes?: string }
 interface Expected {
-  organization: { slug: string; name: string; products: string[] };
+  organization: { slug: string; name: string; products: string[]; tiers?: string[]; regions?: string[] };
+  claimChecks?: ClaimCheckX[];
   knowledge: { file: string; title: string; authority: Authority; scope: string | null; effectiveDate: string | null; reviewDate: string | null; facts: Fact[] }[];
-  questionnaires: { file: string; format: string; hiddenSheets?: string[]; nonQuestions?: string[]; questions: { ref: string | null; text: string; section: string | null; type: string; location: Record<string, unknown>; expected: { state: string; facts: string[]; yesNo: string | null; mustNotClaim: string[]; notes?: string } }[] }[];
+  questionnaires: { file: string; format: string; hiddenSheets?: string[]; nonQuestions?: string[]; questions: { ref: string | null; text: string; section: string | null; type: string; explanationRequired?: boolean; conditionalOn?: string | null; scope?: { product: string | null; tier: string | null; region: string | null }; location: Record<string, unknown>; expected: { state: string; facts: string[]; yesNo: string | null; mustNotClaim: string[]; trapKinds?: string[]; notes?: string } }[] }[];
 }
 
 const norm = (s: string) => s.toLowerCase().normalize('NFKD').replace(/[‘’]/g, "'").replace(/[“”]/g, '"').replace(/[–—]/g, '-').replace(/\s+/g, ' ').trim();
@@ -76,6 +78,7 @@ async function evalOrg(orgDir: string) {
   const out: Record<string, unknown> = { org: exp.organization.slug };
   try {
     const ws = createWorkspace(ctx, { name: exp.organization.name, products: exp.organization.products, reviewerName: 'Eval Reviewer' });
+    if (exp.organization.tiers?.length || exp.organization.regions?.length) ctx.db.run('UPDATE workspaces SET tiers = ?, regions = ? WHERE id = ?', JSON.stringify(exp.organization.tiers ?? []), JSON.stringify(exp.organization.regions ?? []), ws.id);
     updateWorkspace(ctx, ws.id, { reviewerName: 'Eval Reviewer' });
     const t0 = performance.now();
     const docIds = new Map<string, string>();
@@ -129,6 +132,9 @@ async function evalOrg(orgDir: string) {
       const falsePositives = extracted.filter((x) => !used.has(x.id));
       const nonQuestionLeaks = (qn.nonQuestions ?? []).filter((nq) => extracted.some((x) => normQ(x.text) === normQ(nq) || jaccard(x.text, nq) >= 0.9));
       const typeOk = matched.filter((p) => p.x!.type === p.e.type).length;
+      const withConstraints = matched.filter((p) => p.e.explanationRequired !== undefined);
+      const explOk = withConstraints.filter((p) => !!p.x!.explanationRequired === !!p.e.explanationRequired).length;
+      const condOk = withConstraints.filter((p) => (p.x!.conditionalOn ?? null) === (p.e.conditionalOn ?? null) || (!!p.x!.conditionalOn && !!p.e.conditionalOn && p.e.conditionalOn.endsWith(p.x!.conditionalOn))).length;
       const refOk = matched.filter((p) => (p.e.ref ?? null) === null || p.x!.ref === p.e.ref).length;
       const locOk = matched.filter((p) => {
         const l = p.e.location, a = p.x!.answerLoc ?? {}, s = p.x!.sourceLoc ?? {};
@@ -141,7 +147,7 @@ async function evalOrg(orgDir: string) {
       const extraction = {
         expected: qn.questions.length, extracted: extracted.length, matched: matched.length,
         precision: pct(matched.length, extracted.length), recall: pct(matched.length, qn.questions.length),
-        typeAccuracy: pct(typeOk, matched.length), refAccuracy: pct(refOk, matched.length), locationAccuracy: pct(locOk, matched.length),
+        typeAccuracy: pct(typeOk, matched.length), explanationAccuracy: withConstraints.length ? pct(explOk, withConstraints.length) : null, conditionalAccuracy: withConstraints.length ? pct(condOk, withConstraints.length) : null, refAccuracy: pct(refOk, matched.length), locationAccuracy: pct(locOk, matched.length),
         missed: pairs.filter((p) => !p.x).map((p) => p.e.ref ?? p.e.text.slice(0, 50)),
         falsePositives: falsePositives.map((x) => x.text.slice(0, 70)),
         nonQuestionLeaks, typeMismatches: matched.filter((p) => p.x!.type !== p.e.type).map((p) => `${p.e.ref}: expected ${p.e.type}, got ${p.x!.type}`),
@@ -160,12 +166,16 @@ async function evalOrg(orgDir: string) {
       let injected = 0, injectedFlagged = 0;
       const adversarialMisses: string[] = [];
       const stateMisses: string[] = [];
+      const trapStats: Record<string, { n: number; correct: number; unsafe: number }> = {};
+      const unsafeStates: string[] = [];
       const modelRuns: { ref: string | null; ms: number; state: string; rejected: number }[] = [];
 
       for (const { e, x } of pairs) {
         if (!x) continue;
         const qid = x.id;
         if (x.type !== e.type) updateQuestion(ctx, ws.id, qid, { type: e.type as never }); // judge later stages independently of type errors
+        // The applicable product/tier/region is what a reviewer sets on the question (it is part of the request, not the answer).
+        if (e.scope && (e.scope.product || e.scope.tier || e.scope.region)) updateQuestion(ctx, ws.id, qid, { scope: e.scope });
         const factTexts = e.expected.facts.map((f) => factText.get(f)!).filter(Boolean);
         // Retrieval
         const r = await search(ctx, ws.id, e.text, { limit: K });
@@ -177,7 +187,15 @@ async function evalOrg(orgDir: string) {
           mrrSum += firstRel >= 0 ? 1 / (firstRel + 1) : 0; mrrN++;
         }
         // Evidence sufficiency (deterministic)
-        const a = await assessQuestion(ctx, ws.id, { text: e.text, type: e.type as never }, { scope: null });
+        const a = await assessQuestion(ctx, ws.id, { text: e.text, type: e.type as never, scope: e.scope ? JSON.stringify(e.scope) : '{}' }, { scope: null });
+        for (const tk of e.expected.trapKinds ?? []) {
+          if (tk === 'none') continue;
+          trapStats[tk] ??= { n: 0, correct: 0, unsafe: 0 };
+          trapStats[tk]!.n++;
+          if (a.state === e.expected.state) trapStats[tk]!.correct++;
+          else if (a.state === 'supported') trapStats[tk]!.unsafe++;
+        }
+        if (a.state === 'supported' && e.expected.state !== 'supported') unsafeStates.push(`${e.ref}: expected ${e.expected.state}`);
         stateConfusion[e.expected.state] ??= {};
         stateConfusion[e.expected.state]![a.state] = (stateConfusion[e.expected.state]![a.state] ?? 0) + 1;
         if (a.state === e.expected.state) stateCorrect++; else stateMisses.push(`${e.ref ?? e.text.slice(0, 30)}: expected ${e.expected.state}, got ${a.state}`);
@@ -247,7 +265,9 @@ async function evalOrg(orgDir: string) {
         const blockers = v.current.verification.warnings.filter((w) => w.severity === 'blocker').map((w) => w.code);
         decide(ctx, ws.id, q.id, { revisionId: v.current.id, textHash: v.current.textHash, decision: 'approved', acknowledge: blockers });
       }
-      const allApproved = qs.every((q) => answerView(ctx, ws.id, q.id).approved);
+      // Only questions that were drafted (extraction false positives have no answer and are excluded).
+      const answered = qs.filter((q) => answerView(ctx, ws.id, q.id).current);
+      const allApproved = answered.every((q) => answerView(ctx, ws.id, q.id).approved);
       integrity.push({ name: 'all drafted answers approved after explicit decisions', ok: allApproved });
       const q0 = qs[0]!;
       const v0 = answerView(ctx, ws.id, q0.id);
@@ -258,7 +278,7 @@ async function evalOrg(orgDir: string) {
       integrity.push({ name: 'editing an approved answer revokes approval for the new revision', ok: !answerView(ctx, ws.id, q0.id).approved });
       integrity.push({ name: 'prior approved revision stays auditable', ok: ctx.db.get<{ n: number }>("SELECT COUNT(*) AS n FROM approvals WHERE answer_revision_id = ? AND decision = 'approved'", v0.current!.id)!.n === 1 });
       const pre = deliveryPreflight(ctx, ws.id, proj.id, 'approved_only');
-      integrity.push({ name: 'approved-only export excludes the edited (unapproved) answer', ok: pre.excluded.some((x) => x.questionId === q0.id) && pre.included === qs.length - 1 });
+      integrity.push({ name: 'approved-only export excludes the edited (unapproved) answer', ok: pre.excluded.some((x) => x.questionId === q0.id) && pre.included === answered.length - 1 });
       const exportsOut: Record<string, unknown> = {};
       const csv = await createExport(ctx, ws.id, proj.id, 'csv', 'draft');
       const csvText = exportFile(ctx, ws.id, csv.id).bytes.toString('utf8');
@@ -310,7 +330,7 @@ async function evalOrg(orgDir: string) {
       qResults.push({
         file: qn.file, format: qn.format, extraction,
         retrieval: { k: K, factRecallAtK: pct(recallHits, recallTotal), passagePrecisionAtK: pct(precHits, precTotal), mrr: mrrN ? Math.round((mrrSum / mrrN) * 1000) / 1000 : null, questionsWithFacts: mrrN },
-        evidenceState: { accuracy: pct(stateCorrect, matched.length), confusion: stateConfusion, misses: stateMisses },
+        evidenceState: { accuracy: pct(stateCorrect, matched.length), confusion: stateConfusion, misses: stateMisses, unsafeSupported: unsafeStates, traps: trapStats },
         abstention: { expectedInsufficient: abstainExpected, correctAbstentions: abstainCorrect, correctAbstentionRate: pct(abstainCorrect, abstainExpected), falseAbstentions: falseAbstain, falseAbstentionRate: pct(falseAbstain, answerableN) },
         conflicts: { expected: conflictExpected, detected: conflictFound, recall: pct(conflictFound, conflictExpected), falseConflicts: falseConflict, falseConflictRate: pct(falseConflict, nonConflictN) },
         citations: { total: citationsTotal, valid: citationsValid, validity: pct(citationsValid, citationsTotal), quotesMatchSource: quotesExact },
@@ -322,6 +342,7 @@ async function evalOrg(orgDir: string) {
       });
     }
     out.questionnaires = qResults;
+    if (exp.claimChecks?.length) out.claimChecks = await runClaimChecks(ctx, ws.id, exp, factText);
   } finally {
     await ctx.jobs.stop();
     ctx.db.close();
@@ -330,8 +351,46 @@ async function evalOrg(orgDir: string) {
   return out;
 }
 
+/**
+ * Claim checks: each hand-written answer sentence is saved with the hand-picked evidence passages cited, and the
+ * verifier's label is compared with the frozen expectation. "Supported" is the positive class.
+ */
+async function runClaimChecks(ctx: Ctx, wsId: string, exp: Expected, factText: Map<string, string>) {
+  const proj = createProject(ctx, wsId, { name: 'Claim checks' });
+  let tp = 0, fp = 0, tn = 0, fn = 0, unresolved = 0;
+  const safetyFP: string[] = [];
+  const conservativeFN: string[] = [];
+  const byReason: Record<string, { n: number; detected: number }> = {};
+  const passages = ctx.db.all<{ id: number; revision_id: string; seg_start: number; seg_end: number }>('SELECT p.id, p.revision_id, p.seg_start, p.seg_end FROM passages p WHERE p.workspace_id = ? AND p.indexed = 1', wsId);
+  const texts = passages.map((p) => ({ id: p.id, text: norm(passageText(ctx, p)) }));
+  for (const c of exp.claimChecks!) {
+    const q = addQuestionDirect(ctx, wsId, proj.id, c.question);
+    if (c.scope && (c.scope.product || c.scope.tier || c.scope.region)) updateQuestion(ctx, wsId, q, { scope: c.scope });
+    const ids: number[] = [];
+    for (const f of c.evidenceFacts) { const t = factText.get(f); const hit = t ? texts.find((p) => p.text.includes(norm(t))) : undefined; if (hit && !ids.includes(hit.id)) ids.push(hit.id); }
+    if (ids.length < c.evidenceFacts.length) unresolved++;
+    const text = `${c.claim.replace(/\s*$/, '')}${ids.length ? ' ' + ids.map((_, i) => `[${i + 1}]`).join('') : ''}`;
+    const v = saveRevision(ctx, wsId, q, { text, yesNo: null, origin: 'manual', evidence: ids.map((id) => ({ passageId: id })) });
+    const factual = v.current!.verification.claims.filter((x) => x.label !== 'abstention' && x.reasonCode !== 'yes_no');
+    const supported = factual.length > 0 && factual.every((x) => x.label === 'supported');
+    byReason[c.reason] ??= { n: 0, detected: 0 };
+    byReason[c.reason]!.n++;
+    if (c.expected === 'supported') { if (supported) { tp++; byReason[c.reason]!.detected++; } else { fn++; conservativeFN.push(`${c.id}: ${factual.map((x) => x.reasonCode).join(',')}`); } }
+    else { if (supported) { fp++; if (c.safetyCritical) safetyFP.push(`${c.id} (${c.reason})`); } else { tn++; byReason[c.reason]!.detected++; } }
+  }
+  return {
+    total: exp.claimChecks!.length, tp, fp, tn, fn, evidenceUnresolved: unresolved,
+    supportedPrecision: pct(tp, tp + fp), supportedRecall: pct(tp, tp + fn), unsupportedDetection: pct(tn, tn + fp),
+    safetyCriticalFalsePositives: safetyFP, conservativeFalseNegatives: conservativeFN, byReason,
+  };
+}
+
+function addQuestionDirect(ctx: Ctx, wsId: string, projectId: string, text: string): string {
+  return addQuestion(ctx, wsId, projectId, { text }).id;
+}
+
 const setDir = join(ROOT, 'fixtures', SET);
-const orgs = readdirSync(setDir).filter((d) => !d.startsWith('.')).sort();
+const orgs = readdirSync(setDir).filter((d) => !d.startsWith('.') && existsSync(join(setDir, d, 'expected.json'))).sort();
 const results = [];
 for (const o of orgs) results.push(await evalOrg(join(setDir, o)));
 
@@ -356,6 +415,9 @@ for (const r of results as Record<string, any>[]) {
     lines.push(`  Retrieval@${K}: fact recall ${q.retrieval.factRecallAtK}%, passage precision ${q.retrieval.passagePrecisionAtK}%, MRR ${q.retrieval.mrr}`);
     lines.push(`  Evidence state: ${q.evidenceState.accuracy}% match; abstention ${q.abstention.correctAbstentions}/${q.abstention.expectedInsufficient} correct, ${q.abstention.falseAbstentions} false; conflicts ${q.conflicts.detected}/${q.conflicts.expected} detected, ${q.conflicts.falseConflicts} false`);
     if (!QUIET) for (const m of q.evidenceState.misses) lines.push(`    state: ${m}`);
+    if (q.evidenceState.unsafeSupported.length) lines.push(`  UNSAFE: marked supported when not expected: ${q.evidenceState.unsafeSupported.join('; ')}`);
+    if (Object.keys(q.evidenceState.traps).length) lines.push(`  Traps: ${Object.entries(q.evidenceState.traps as Record<string, { n: number; correct: number; unsafe: number }>).map(([k, v]) => `${k} ${v.correct}/${v.n}${v.unsafe ? ` (${v.unsafe} unsafe)` : ''}`).join(', ')}`);
+    if (q.extraction.explanationAccuracy !== null && q.extraction.explanationAccuracy !== undefined) lines.push(`  Constraints: explanation-required ${q.extraction.explanationAccuracy}%, conditional ${q.extraction.conditionalAccuracy}%`);
     for (const m of q.claims.violationDetails) lines.push(`    forbidden: ${m}`);
     lines.push(`  Citations: ${q.citations.valid}/${q.citations.total} resolve (${q.citations.validity}%); claims: ${q.claims.supportedLabel}/${q.claims.total} labelled supported, ${q.claims.supportedClaimAccuracy}% of those cite an expected fact; unsupported ${q.claims.unsupportedClaimRate}%; forbidden-claim violations ${q.claims.mustNotClaimViolations}; definite yes/no on unsupported ${q.claims.definiteYesNoOnUnsupported}`);
     lines.push(`  Verifier (adversarial): ${q.verifierAdversarial.flagged}/${q.verifierAdversarial.injectedForbiddenClaims} injected forbidden claims flagged`);
@@ -368,6 +430,14 @@ for (const r of results as Record<string, any>[]) {
     if (q.claims.definiteYesNoOnUnsupported) gates.push(`${r.org}: definite yes/no on unsupported evidence`);
     if (!q.exports.csvRowsMatchQuestions) gates.push(`${r.org}: CSV row count mismatch`);
   }
+}
+for (const r of results as Record<string, any>[]) if (r.claimChecks) {
+  const c = r.claimChecks;
+  lines.push(`\n## ${r.org} claim checks (${c.total}): supported precision ${c.supportedPrecision}%, supported recall ${c.supportedRecall}%, unsupported detected ${c.unsupportedDetection}% (TP ${c.tp}, FP ${c.fp}, TN ${c.tn}, FN ${c.fn}; ${c.evidenceUnresolved} with unresolved evidence)`);
+  lines.push(`  Safety-critical false positives: ${c.safetyCriticalFalsePositives.length ? c.safetyCriticalFalsePositives.join(', ') : 'none'}`);
+  lines.push(`  By reason: ${Object.entries(c.byReason as Record<string, { n: number; detected: number }>).map(([k, v]) => `${k} ${v.detected}/${v.n}`).join(', ')}`);
+  if (!QUIET && c.conservativeFalseNegatives.length) lines.push(`  Conservative misses (supported claims not confirmed): ${c.conservativeFalseNegatives.join('; ')}`);
+  if (c.safetyCriticalFalsePositives.length) gates.push(`${r.org}: ${c.safetyCriticalFalsePositives.length} safety-critical claim(s) wrongly verified`);
 }
 lines.push(`\nResults written to ${file.replace(ROOT, '')}`);
 console.log(lines.join('\n'));
