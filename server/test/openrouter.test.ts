@@ -1,0 +1,237 @@
+/**
+ * OpenRouter integration through a CONTROLLED MOCK transport. No network request is made, no API key exists,
+ * and nothing is spent. These tests check Attest's safeguards, not any real model's behaviour.
+ */
+import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { strToU8, unzipSync } from 'fflate';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { createContext } from '../src/main.ts';
+import { createApp } from '../src/http/app.ts';
+import type { Transport } from '../src/providers/openrouter.ts';
+import { CredentialStore } from '../src/providers/credentials.ts';
+import { createBackup } from '../src/backup/backup.ts';
+
+const FAKE_KEY = 'sk-or-v1-FAKEfakeFAKEfake0123456789abcdefFAKE';
+type Call = { url: string; method: string; headers: Record<string, string>; body: unknown };
+const calls: Call[] = [];
+type Reply = () => { status: number; body: string; headers?: Record<string, string> };
+let replies: Reply[] = [];
+const transport: Transport = async (url, init) => {
+  calls.push({ url, method: init.method, headers: init.headers, body: init.body ? JSON.parse(init.body) : null });
+  if (init.signal.aborted) throw new Error('aborted');
+  const r = (replies.shift() ?? ((): ReturnType<Reply> => ({ status: 500, body: '{}' })))();
+  return { status: r.status, headers: { get: (n: string) => r.headers?.[n.toLowerCase()] ?? null }, text: async () => r.body };
+};
+const ok = (content: unknown, usage: Record<string, unknown> = { prompt_tokens: 900, completion_tokens: 120, cost: 0.00042 }): Reply => () => ({ status: 200, body: JSON.stringify({ model: 'acme/fictional-model', choices: [{ finish_reason: 'stop', message: { role: 'assistant', content: JSON.stringify(content) } }], usage }) });
+const CATALOG = { data: [
+  { id: 'acme/fictional-model', name: 'Fictional', context_length: 32000, pricing: { prompt: '0.0000005', completion: '0.0000015' }, supported_parameters: ['structured_outputs', 'response_format'] },
+  { id: 'acme/fictional-free:free', name: 'Fictional free', context_length: 8000, pricing: { prompt: '0', completion: '0' }, supported_parameters: ['structured_outputs'] },
+  { id: 'acme/no-json', name: 'No JSON', context_length: 8000, pricing: { prompt: '0', completion: '0' }, supported_parameters: ['temperature'] },
+] };
+
+let dir: string;
+let ctx: ReturnType<typeof createContext>;
+let app: ReturnType<typeof createApp>;
+let ws: string;
+let qid: string;
+const keychainCalls: { args: string[]; stdin?: string }[] = [];
+const outbound: string[] = [];
+const realFetch = globalThis.fetch;
+
+async function req(method: string, path: string, body?: unknown) {
+  const res = await app.request(`http://127.0.0.1:4317${path}`, { method, headers: { host: '127.0.0.1:4317', 'x-attest-request': '1', ...(body ? { 'content-type': 'application/json' } : {}) }, ...(body ? { body: JSON.stringify(body) } : {}) });
+  const t = await res.text();
+  let j: any = t; try { j = JSON.parse(t); } catch { /* text */ }
+  return { status: res.status, body: j, raw: t };
+}
+
+beforeAll(async () => {
+  // Any fetch to a non-loopback host fails the suite (the adapter must only use the injected transport).
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const u = new URL(String(input instanceof Request ? input.url : input));
+    if (!['127.0.0.1', 'localhost', '[::1]'].includes(u.hostname)) { outbound.push(u.href); throw new Error('external fetch blocked in test'); }
+    return realFetch(input, init);
+  }) as typeof fetch;
+  dir = mkdtempSync(join(tmpdir(), 'attest-or-'));
+  ctx = createContext({ dataDir: dir, port: 4317, today: '2026-12-09', ollamaUrl: 'http://127.0.0.1:9' }, {
+    openrouterTransport: transport, keychain: true, env: {},
+    securityRunner: async (args, stdin) => { keychainCalls.push({ args, ...(stdin !== undefined ? { stdin } : {}) }); return { code: 0, stdout: args[0] === 'find-generic-password' ? '' : '' }; },
+  });
+  ctx.jobs.start();
+  app = createApp(ctx);
+  ws = (await req('POST', '/api/workspaces', { name: 'Fictional Widgets Ltd', reviewerName: 'R' })).body.id;
+  const fd = new FormData();
+  fd.append('file', new Blob([new Uint8Array(strToU8('# Security\n\nCustomer data is encrypted at rest with AES-256.\n\nThe staging database password: hunter2-staging is rotated monthly.\n'))]), 'security-policy.md');
+  fd.append('authority', 'approved_policy');
+  await app.request('http://127.0.0.1:4317/api/workspaces/' + ws + '/documents', { method: 'POST', body: fd, headers: { host: '127.0.0.1:4317', 'x-attest-request': '1' } });
+  await ctx.jobs.whenIdle();
+  const proj = (await req('POST', `/api/workspaces/${ws}/projects`, { name: 'P' })).body.id;
+  qid = (await req('POST', `/api/workspaces/${ws}/projects/${proj}/questions`, { text: 'Is customer data encrypted at rest?', type: 'yes_no' })).body.id;
+});
+afterEach(() => { replies = []; });
+afterAll(async () => { globalThis.fetch = realFetch; await ctx.jobs.stop(); ctx.db.close(); rmSync(dir, { recursive: true, force: true }); });
+
+describe('private mode (default)', () => {
+  it('makes no external request on startup, import, search or no-AI drafting', async () => {
+    await req('GET', '/api/ai/status');
+    await req('GET', `/api/workspaces/${ws}/search?q=encryption`);
+    await req('POST', `/api/workspaces/${ws}/questions/${qid}/draft`, { mode: 'extractive' });
+    expect(calls).toEqual([]);
+    expect(outbound).toEqual([]);
+    const s = (await req('GET', '/api/ai/status')).body;
+    expect(s.mode).toBe('private');
+    expect(s.provider).toBe('none');
+  });
+  it('refuses model discovery and remote drafting in private mode', async () => {
+    expect((await req('POST', '/api/ai/catalog/refresh')).status).toBe(409);
+    await req('PUT', '/api/ai/settings', { provider: 'openrouter', openrouter: { model: 'acme/fictional-model' } });
+    const d = await req('POST', `/api/workspaces/${ws}/questions/${qid}/draft`, { mode: 'model' });
+    expect(d.status).toBe(409);
+    expect(calls).toEqual([]);
+  });
+  it('requires explicit consent to enable connected mode and rejects router aliases', async () => {
+    expect((await req('PUT', '/api/ai/settings', { mode: 'connected' })).body.error.code).toBe('consent_required');
+    expect((await req('PUT', '/api/ai/settings', { openrouter: { model: 'openrouter/auto' } })).status).toBe(400);
+    expect((await req('PUT', '/api/ai/settings', { openrouter: { model: 'not a model' } })).status).toBe(400);
+  });
+});
+
+describe('API key handling', () => {
+  it('is write-only, masked, and never stored in the database, backups or responses', async () => {
+    const s = (await req('POST', '/api/ai/key', { key: FAKE_KEY, storage: 'session' })).body;
+    expect(s.key).toEqual({ configured: true, source: 'session', masked: 'sk-or…FAKE' });
+    expect(JSON.stringify(s)).not.toContain(FAKE_KEY);
+    ctx.db.raw.exec('PRAGMA wal_checkpoint(TRUNCATE)');
+    expect(readFileSync(join(dir, 'attest.sqlite')).includes(Buffer.from(FAKE_KEY))).toBe(false);
+    const b = await createBackup(ctx);
+    const files = unzipSync(new Uint8Array(readFileSync(b.path)));
+    for (const [, bytes] of Object.entries(files)) expect(Buffer.from(bytes).includes(Buffer.from(FAKE_KEY))).toBe(false);
+    expect((await req('POST', '/api/ai/key', { key: 'short', storage: 'session' })).status).toBe(400);
+  });
+  it('stores keychain keys through stdin, never as a process argument', async () => {
+    const store = new CredentialStore({ keychain: true, env: {}, runner: async (args, stdin) => { keychainCalls.push({ args, ...(stdin !== undefined ? { stdin } : {}) }); return { code: 0, stdout: '' }; } });
+    await store.saveToKeychain(FAKE_KEY);
+    const last = keychainCalls.at(-1)!;
+    expect(last.args).toEqual(['-i']);
+    expect(last.args.join(' ')).not.toContain(FAKE_KEY);
+    expect(last.stdin).toContain(FAKE_KEY);
+  });
+});
+
+describe('connected mode with a mock transport', () => {
+  beforeAll(async () => {
+    const st = (await req('GET', '/api/ai/status')).body;
+    await req('PUT', '/api/ai/settings', { provider: 'openrouter', mode: 'connected', acceptConsentVersion: st.consent.textVersion });
+  });
+
+  it('fetches the catalogue only on request, from the fixed base URL, without a key', async () => {
+    replies.push(() => ({ status: 200, body: JSON.stringify(CATALOG) }));
+    const r = await req('POST', '/api/ai/catalog/refresh');
+    expect(r.body.count).toBe(3);
+    const c = calls.at(-1)!;
+    expect(c.url).toBe('https://openrouter.ai/api/v1/models?supported_parameters=structured_outputs');
+    expect(c.headers.authorization).toBeUndefined();
+    const cat = (await req('GET', '/api/ai/catalog?q=free')).body;
+    expect(cat.models[0].id).toBe('acme/fictional-free:free');
+  });
+
+  it('requires a preview, flags sensitive content and redacts secrets before sending', async () => {
+    await req('PUT', '/api/ai/settings', { openrouter: { model: 'acme/fictional-free:free' } });
+    const before = calls.length;
+    expect((await req('POST', `/api/workspaces/${ws}/questions/${qid}/draft`, { mode: 'model' })).body.error.code).toBe('preview_required');
+    const p = (await req('POST', `/api/workspaces/${ws}/questions/${qid}/draft/preview`)).body;
+    expect(p.pricing).toBe('free');
+    expect(p.sensitive).toBe(true);
+    expect(p.findings.some((f: any) => f.type === 'password')).toBe(true);
+    const sent = JSON.stringify(p.messages);
+    expect(sent).not.toContain('hunter2-staging');
+    expect(sent).toContain('[redacted password]');
+    expect(sent).not.toContain('security-policy'); // no document names by default
+    expect(sent).not.toContain('Fictional Widgets'); // no company name
+    expect((await req('POST', `/api/workspaces/${ws}/questions/${qid}/draft`, { mode: 'model', previewHash: p.hash })).body.error.code).toBe('sensitive_content');
+    expect(calls.length).toBe(before);
+  });
+
+  it('sends the documented request shape and saves a verified, unapproved revision with usage', async () => {
+    const p = (await req('POST', `/api/workspaces/${ws}/questions/${qid}/draft/preview`)).body;
+    replies.push(ok({ abstain: false, yes_no: 'yes', claims: [{ text: 'Customer data is encrypted at rest with AES-256.', evidence: ['E1'] }, { text: 'We are SOC 2 Type II certified.', evidence: ['E7'] }], needs_confirmation: [] }));
+    const r = await req('POST', `/api/workspaces/${ws}/questions/${qid}/draft`, { mode: 'model', previewHash: p.hash, acknowledgeSensitive: true });
+    expect(r.status).toBe(200);
+    const c = calls.at(-1)!;
+    expect(c.url).toBe('https://openrouter.ai/api/v1/chat/completions');
+    expect(c.headers.authorization).toBe(`Bearer ${FAKE_KEY}`);
+    const b = c.body as any;
+    expect(b.provider).toMatchObject({ data_collection: 'deny', zdr: true, require_parameters: true, allow_fallbacks: false });
+    expect(b.response_format.type).toBe('json_schema');
+    expect(b.response_format.json_schema.strict).toBe(true);
+    expect(b.stream).toBe(false);
+    expect(r.body.current.origin).toBe('model');
+    expect(r.body.current.model).toBe('openrouter:acme/fictional-model');
+    expect(r.body.rejectedCitations).toEqual(['E7']);
+    expect(r.body.approved).toBe(false);
+    const st = (await req('GET', '/api/ai/status')).body;
+    expect(st.usage.sessionRequests).toBe(1);
+    expect(st.usage.recent[0].cost_usd).toBe(0.00042);
+  });
+
+  it('blocks paid or unknown-price models unless paid inference is allowed, and enforces the session budget', async () => {
+    await req('PUT', '/api/ai/settings', { openrouter: { model: 'acme/unknown-model' } });
+    const p = (await req('POST', `/api/workspaces/${ws}/questions/${qid}/draft/preview`)).body;
+    expect(p.pricing).toBe('unknown');
+    expect(p.blockers.join(' ')).toMatch(/cannot be determined/);
+    await req('PUT', '/api/ai/settings', { openrouter: { model: 'acme/fictional-model', allowPaid: true, sessionBudgetUsd: 0.000001 } });
+    const p2 = (await req('POST', `/api/workspaces/${ws}/questions/${qid}/draft/preview`)).body;
+    expect(p2.estimate.usd).toBeGreaterThan(0);
+    expect(p2.blockers.join(' ')).toMatch(/session budget/);
+    const before = calls.length;
+    expect((await req('POST', `/api/workspaces/${ws}/questions/${qid}/draft`, { mode: 'model', previewHash: p2.hash, acknowledgeSensitive: true })).body.error.code).toBe('policy_blocked');
+    expect(calls.length).toBe(before);
+    await req('PUT', '/api/ai/settings', { openrouter: { model: 'acme/fictional-free:free', allowPaid: false, sessionBudgetUsd: 0.5 } });
+  });
+
+  it('maps documented failures, never saves partial output and scrubs the key from errors', async () => {
+    const run = async (reply: () => { status: number; body: string; headers?: Record<string, string> }) => {
+      const p = (await req('POST', `/api/workspaces/${ws}/questions/${qid}/draft/preview`)).body;
+      replies.push(reply);
+      return req('POST', `/api/workspaces/${ws}/questions/${qid}/draft`, { mode: 'model', previewHash: p.hash, acknowledgeSensitive: true });
+    };
+    const revBefore = ctx.db.get<{ n: number }>('SELECT COUNT(*) AS n FROM answer_revisions')!.n;
+    expect((await run(() => ({ status: 401, body: JSON.stringify({ error: { code: 401, message: `invalid key ${FAKE_KEY}` } }) }))).body.error.code).toBe('invalid_key');
+    expect((await run(() => ({ status: 402, body: JSON.stringify({ error: { code: 402, message: 'Insufficient credits' } }) }))).body.error.code).toBe('insufficient_credits');
+    expect((await run(() => ({ status: 404, body: '{}' }))).body.error.code).toBe('no_provider');
+    expect((await run(() => ({ status: 503, body: '{}' }))).body.error.code).toBe('no_provider');
+    expect((await run(() => ({ status: 302, body: '', headers: { location: 'https://evil.example/' } }))).body.error.code).toBe('redirect_refused');
+    expect((await run(() => ({ status: 200, body: JSON.stringify({ error: { message: 'upstream' } }) }))).body.error.code).toBe('provider_error');
+    expect((await run(() => ({ status: 200, body: JSON.stringify({ choices: [{ finish_reason: 'length', message: { content: '{"abstain":' } }] }) }))).body.error.code).toBe('truncated');
+    expect((await run(() => ({ status: 200, body: 'not json' }))).body.error.code).toBe('malformed_response');
+    expect((await run(ok('not the schema' as unknown as object))).status).toBe(502);
+    expect(ctx.db.get<{ n: number }>('SELECT COUNT(*) AS n FROM answer_revisions')!.n).toBe(revBefore);
+    const all = JSON.stringify(ctx.db.all('SELECT * FROM provider_usage'));
+    expect(all).not.toContain(FAKE_KEY);
+  });
+
+  it('retries 429 once using Retry-After, then succeeds; does not retry other errors', async () => {
+    const p = (await req('POST', `/api/workspaces/${ws}/questions/${qid}/draft/preview`)).body;
+    replies.push(() => ({ status: 429, body: '{}', headers: { 'retry-after': '0' } }));
+    replies.push(ok({ abstain: true, yes_no: 'needs_confirmation', claims: [], needs_confirmation: ['Confirm the scope.'] }));
+    const n = calls.length;
+    const r = await req('POST', `/api/workspaces/${ws}/questions/${qid}/draft`, { mode: 'model', previewHash: p.hash, acknowledgeSensitive: true });
+    expect(r.status).toBe(200);
+    expect(calls.length - n).toBe(2);
+  });
+
+  it('every transport call used the fixed base URL', () => {
+    expect(calls.length).toBeGreaterThan(5);
+    for (const c of calls) expect(c.url.startsWith('https://openrouter.ai/api/v1/')).toBe(true);
+    expect(outbound).toEqual([]);
+  });
+
+  it('removing the key returns to private mode', async () => {
+    const s = (await req('DELETE', '/api/ai/key')).body;
+    expect(s.key.configured).toBe(false);
+    expect(s.mode).toBe('private');
+  });
+});

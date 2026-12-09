@@ -56,7 +56,7 @@ describe('local model drafting (mock Ollama)', () => {
     const r = await env.req('POST', `/api/workspaces/${ws}/questions/${q.id}/draft`, { mode: 'model' });
     expect(r.status).toBe(200);
     expect(r.body.current.origin).toBe('model');
-    expect(r.body.current.model).toBe('mock-model:1b');
+    expect(r.body.current.model).toBe('ollama:mock-model:1b');
     expect(r.body.rejectedCitations).toEqual(['E9']);
     expect(r.body.current.text).toContain('[1]');
     expect(r.body.current.text).not.toMatch(/E\d/);

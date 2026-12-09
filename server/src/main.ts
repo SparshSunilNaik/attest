@@ -11,13 +11,22 @@ import { ingestJob } from './services/documents.ts';
 import { extractJob } from './services/projects.ts';
 import { embedJob } from './retrieval/semantic.ts';
 import './review/service.ts';
+import { CredentialStore, type SecurityRunner } from './providers/credentials.ts';
+import { OpenRouterAdapter, type Transport } from './providers/openrouter.ts';
 
 /** Build a fully wired context (used by the server, CLIs and tests). */
-export function createContext(overrides: Partial<AttestConfig> = {}): Ctx {
+export interface ContextExtras { openrouterTransport?: Transport; securityRunner?: SecurityRunner; keychain?: boolean; env?: Record<string, string | undefined> }
+
+export function createContext(overrides: Partial<AttestConfig> = {}, extras: ContextExtras = {}): Ctx {
   const config = loadConfig(overrides);
   const db = openDb(config.dataDir);
   const jobs = new JobRunner(db);
-  const ctx: Ctx = { config, db, blobs: new BlobStore(config.dataDir), jobs, ollama: new OllamaClient(config.ollamaUrl, db), today: makeToday(config) };
+  const ai = {
+    credentials: new CredentialStore({ ...(extras.securityRunner ? { runner: extras.securityRunner } : {}), ...(extras.keychain !== undefined ? { keychain: extras.keychain } : {}), ...(extras.env ? { env: extras.env } : {}) }),
+    openrouter: new OpenRouterAdapter(extras.openrouterTransport),
+    startedAt: new Date().toISOString(),
+  };
+  const ctx: Ctx = { config, db, blobs: new BlobStore(config.dataDir), jobs, ollama: new OllamaClient(config.ollamaUrl, db), ai, today: makeToday(config) };
   jobs.register('ingest', 'ingest', (job) => ingestJob(ctx, job));
   jobs.register('extract', 'ingest', (job) => extractJob(ctx, job.payload as { projectId: string; revisionId: string }));
   jobs.register('embed', 'model', (job) => embedJob(ctx, job));

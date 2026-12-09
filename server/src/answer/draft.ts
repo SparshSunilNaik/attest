@@ -5,6 +5,8 @@ import { getProject, getQuestion, type QuestionRow } from '../services/projects.
 import { requireWorkspace } from '../services/documents.ts';
 import { saveRevision, type EvidenceInput, type YesNo } from '../review/service.ts';
 import { assessQuestion, type Assessment, type Candidate } from './assess.ts';
+import { getAiSettings } from '../providers/settings.ts';
+import { guardSend, planOutbound, previewView, questionScopeText, sendChat } from '../providers/service.ts';
 import { coverage, keyTerms, splitSentences } from './claims.ts';
 
 export async function assessForQuestion(ctx: Ctx, workspaceId: string, questionId: string): Promise<{ q: QuestionRow; assessment: Assessment }> {
@@ -149,9 +151,52 @@ export function resolveModelOutput(raw: string, candidates: Candidate[]) {
   return { data: out.data, text: lines.join(' '), passageIds: used, rejected };
 }
 
-export async function draftWithModel(ctx: Ctx, workspaceId: string, questionId: string, opts: { signal?: AbortSignal } = {}) {
+function systemPrompt(minimised: boolean) {
+  return minimised ? SYSTEM.replace('for a company', 'for the responding company') : SYSTEM;
+}
+
+/** Validate and save a model's structured output against the candidates that were actually sent. */
+function saveModelOutput(ctx: Ctx, workspaceId: string, q: QuestionRow, assessment: Assessment, candidates: Candidate[], content: string, model: string, ms: number, provider: string) {
+  const r = resolveModelOutput(content, candidates);
+  const needs = [...r.data.needs_confirmation];
+  if (r.rejected.length) needs.push(`The model referenced unknown evidence IDs (${r.rejected.join(', ')}); those citations were discarded.`);
+  let yesNo: YesNo = q.type === 'yes_no' ? (r.data.yes_no === 'not_applicable' ? 'needs_confirmation' : r.data.yes_no) : null;
+  // Never let a model turn uncertain evidence into a definite yes/no.
+  if (q.type === 'yes_no' && (yesNo === 'yes' || yesNo === 'no') && assessment.state !== 'supported') {
+    needs.push(`The model proposed "${yesNo}", but the evidence is ${assessment.state}; changed to "needs confirmation".`);
+    yesNo = 'needs_confirmation';
+  }
+  const evidence: EvidenceInput[] = [...r.passageIds.map((id) => ({ passageId: id, role: 'cited' as const })), ...conflictInputs(assessment)];
+  const view = saveRevision(ctx, workspaceId, q.id, {
+    text: r.text, yesNo, origin: 'model', model: `${provider}:${model}`, modelMs: ms, evidence: dedupe(evidence), needsConfirmation: needs,
+    conflicts: assessment.conflicts.map((c) => ({ summary: c.summary, severity: c.severity })),
+  });
+  return { ...view, modelMs: ms, rejectedCitations: r.rejected };
+}
+
+/** Preview of exactly what Connected mode would send for this question. Nothing is sent. */
+export async function previewModelDraft(ctx: Ctx, workspaceId: string, questionId: string) {
+  const s = getAiSettings(ctx.db);
+  if (s.provider !== 'openrouter') throw new AppError(409, 'not_configured', 'The outbound preview applies to OpenRouter. Select it as the provider in Settings.');
+  const { q, assessment } = await assessForQuestion(ctx, workspaceId, questionId);
+  const plan = planOutbound(ctx, q.text, q.type, JSON.parse(q.options || '[]') as string[], questionScopeText(ctx, workspaceId, q.id), assessment.candidates, systemPrompt(!s.openrouter.sendDocumentNames));
+  return previewView(plan);
+}
+
+export async function draftWithModel(ctx: Ctx, workspaceId: string, questionId: string, opts: { signal?: AbortSignal; previewHash?: string; acknowledgeSensitive?: boolean } = {}) {
+  const s = getAiSettings(ctx.db);
+  if (s.provider === 'none') throw new AppError(409, 'model_not_configured', 'No AI provider is selected. Draft from evidence or write the answer; AI drafting is optional.');
+  if (s.provider === 'openrouter') {
+    const { q, assessment } = await assessForQuestion(ctx, workspaceId, questionId);
+    const plan = planOutbound(ctx, q.text, q.type, JSON.parse(q.options || '[]') as string[], questionScopeText(ctx, workspaceId, q.id), assessment.candidates, systemPrompt(!s.openrouter.sendDocumentNames));
+    await guardSend(ctx, plan, opts);
+    const sent = plan.passages.map((p) => plan.candidates.find((c) => c.passageId === p.passageId)!);
+    const res = await sendChat(ctx, workspaceId, plan, DRAFT_SCHEMA, opts.signal);
+    return saveModelOutput(ctx, workspaceId, q, assessment, sent, res.content, res.model, res.ms, 'openrouter');
+  }
+  // Local Ollama (Private mode is fine: nothing leaves the machine).
   const model = ctx.ollama.chatModel();
-  if (!model) throw new AppError(409, 'model_not_configured', 'No local model is selected. Choose one in Settings → Local model, or draft from evidence without AI.');
+  if (!model) throw new AppError(409, 'model_not_configured', 'No local model is selected. Choose one in Settings, or draft from evidence without AI.');
   const status = await ctx.ollama.status();
   if (!status.reachable) throw new AppError(503, 'model_unavailable', 'Ollama is not running on this machine. Start Ollama, or draft from evidence without AI.');
   if (!status.chatModelAvailable) throw new AppError(503, 'model_missing', `The selected model "${model}" is not installed locally. Attest never downloads models automatically.`);
@@ -166,19 +211,6 @@ export async function draftWithModel(ctx: Ctx, workspaceId: string, questionId: 
   } catch (err) {
     throw new AppError(503, 'model_failed', `The local model request failed: ${err instanceof Error ? err.message : 'unknown error'}. Nothing was saved.`);
   }
-  const r = resolveModelOutput(res.content, candidates);
-  const needs = [...r.data.needs_confirmation];
-  if (r.rejected.length) needs.push(`The model referenced unknown evidence IDs (${r.rejected.join(', ')}); those citations were discarded.`);
-  let yesNo: YesNo = q.type === 'yes_no' ? (r.data.yes_no === 'not_applicable' ? 'needs_confirmation' : r.data.yes_no) : null;
-  // Never let a model turn uncertain evidence into a definite yes/no.
-  if (q.type === 'yes_no' && (yesNo === 'yes' || yesNo === 'no') && assessment.state !== 'supported') {
-    needs.push(`The model proposed "${yesNo}", but the evidence is ${assessment.state}; changed to "needs confirmation".`);
-    yesNo = 'needs_confirmation';
-  }
-  const evidence: EvidenceInput[] = [...r.passageIds.map((id) => ({ passageId: id, role: 'cited' as const })), ...conflictInputs(assessment)];
-  const view = saveRevision(ctx, workspaceId, q.id, {
-    text: r.text, yesNo, origin: 'model', model, modelMs: res.ms, evidence: dedupe(evidence), needsConfirmation: needs,
-    conflicts: assessment.conflicts.map((c) => ({ summary: c.summary, severity: c.severity })),
-  });
-  return { ...view, modelMs: res.ms, rejectedCitations: r.rejected };
+  const out = saveModelOutput(ctx, workspaceId, q, assessment, candidates, res.content, model, res.ms, 'ollama');
+  return out;
 }

@@ -9,7 +9,8 @@ import * as D from '../services/documents.ts';
 import * as P from '../services/projects.ts';
 import * as R from '../review/service.ts';
 import { search } from '../retrieval/search.ts';
-import { assessForQuestion, draftExtractive, draftWithModel } from '../answer/draft.ts';
+import { assessForQuestion, draftExtractive, draftWithModel, previewModelDraft } from '../answer/draft.ts';
+import { aiStatus, refreshCatalog, removeApiKey, setApiKey, updateAiSettings } from '../providers/service.ts';
 import { deliveryPreflight, createExport, exportFile, listExports, EXPORT_KINDS, EXPORT_POLICIES } from '../export/service.ts';
 import { createBackup, listBackups, verifyBackup } from '../backup/backup.ts';
 import { attachSampleQuestionnaire, loadSampleCompany } from '../services/sample.ts';
@@ -208,10 +209,11 @@ export function createApp(ctx: Ctx) {
     return c.json(assessment);
   });
   api.post('/workspaces/:ws/questions/:q/draft', async (c) => {
-    const b = await body(c, z.object({ mode: z.enum(['extractive', 'model']) }));
-    if (b.mode === 'model') return c.json(await draftWithModel(ctx, c.req.param('ws'), c.req.param('q'), { signal: c.req.raw.signal }));
+    const b = await body(c, z.object({ mode: z.enum(['extractive', 'model']), previewHash: z.string().length(64).optional(), acknowledgeSensitive: z.boolean().optional() }));
+    if (b.mode === 'model') return c.json(await draftWithModel(ctx, c.req.param('ws'), c.req.param('q'), { signal: c.req.raw.signal, ...(b.previewHash ? { previewHash: b.previewHash } : {}), ...(b.acknowledgeSensitive ? { acknowledgeSensitive: true } : {}) }));
     return c.json(await draftExtractive(ctx, c.req.param('ws'), c.req.param('q')));
   });
+  api.post('/workspaces/:ws/questions/:q/draft/preview', async (c) => c.json(await previewModelDraft(ctx, c.req.param('ws'), c.req.param('q'))));
   api.post('/workspaces/:ws/questions/:q/revisions', async (c) => {
     const b = await body(c, z.object({
       text: z.string().max(20000), yesNo: z.enum(['yes', 'no', 'partial', 'needs_confirmation']).nullable().optional(),
@@ -267,6 +269,31 @@ export function createApp(ctx: Ctx) {
     const revs = ctx.db.all<{ id: string }>("SELECT current_revision_id AS id FROM documents WHERE workspace_id = ? AND role = 'knowledge' AND current_revision_id IS NOT NULL", c.req.param('ws'));
     return c.json({ jobs: revs.map((r) => ctx.jobs.enqueue('embed', { revisionId: r.id }, c.req.param('ws'))) });
   });
+  /* ------------------------------ AI providers (optional) ------------------------------ */
+  api.get('/ai/status', async (c) => c.json(await aiStatus(ctx)));
+  api.put('/ai/settings', async (c) => {
+    const b = await body(c, z.object({
+      mode: z.enum(['private', 'connected']).optional(), provider: z.enum(['none', 'ollama', 'openrouter']).optional(), acceptConsentVersion: z.string().max(40).optional(),
+      openrouter: z.object({
+        model: z.string().max(200).nullable().optional(), embedModel: z.string().max(200).nullable().optional(), timeoutMs: z.number().optional(), maxOutputTokens: z.number().optional(),
+        contextBudgetChars: z.number().optional(), maxEvidencePassages: z.number().optional(), retries: z.number().optional(), allowPaid: z.boolean().optional(), sessionBudgetUsd: z.number().optional(),
+        dailyRequestLimit: z.number().optional(), denyDataCollection: z.boolean().optional(), zeroDataRetention: z.boolean().optional(), keyStorage: z.enum(['session', 'keychain']).optional(),
+        redactSecrets: z.boolean().optional(), sendDocumentNames: z.boolean().optional(),
+      }).optional(),
+    }));
+    return c.json(await updateAiSettings(ctx, b));
+  });
+  // The key is write-only: it is never returned, logged, stored in the database, or included in backups.
+  api.post('/ai/key', async (c) => { const b = await body(c, z.object({ key: z.string().min(1).max(300), storage: z.enum(['session', 'keychain']) })); return c.json(await setApiKey(ctx, b.key, b.storage)); });
+  api.delete('/ai/key', async (c) => c.json(await removeApiKey(ctx)));
+  api.post('/ai/catalog/refresh', async (c) => c.json(await refreshCatalog(ctx, c.req.raw.signal)));
+  api.get('/ai/catalog', (c) => {
+    const q = (c.req.query('q') ?? '').toLowerCase().slice(0, 100);
+    const cat = pj<{ fetchedAt: string | null; models: { id: string; name: string | null }[] }>(ctx.db.get<{ value: string }>("SELECT value FROM settings WHERE key = 'openrouter.catalog'")?.value, { fetchedAt: null, models: [] });
+    const models = cat.models.filter((m) => !q || m.id.toLowerCase().includes(q) || (m.name ?? '').toLowerCase().includes(q)).slice(0, 60);
+    return c.json({ fetchedAt: cat.fetchedAt, total: cat.models.length, models });
+  });
+
   api.get('/backups', (c) => c.json(listBackups(ctx)));
   api.post('/backups', async (c) => c.json(await createBackup(ctx), 201));
   api.post('/backups/verify', async (c) => c.json(await verifyBackup(ctx, (await body(c, z.object({ name: z.string().max(200) }))).name)));
