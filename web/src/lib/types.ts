@@ -12,6 +12,7 @@ export interface Doc {
   id: string; name: string; role: string; authority: Authority; scope: string | null; effectiveDate: string | null; reviewDate: string | null; expired: boolean; notes: string;
   currentRevisionId: string | null; revno: number | null; format: string | null; size: number | null; sha256: string | null; importedAt: string | null; parseStatus: string | null;
   warnings: string[]; stats: Record<string, unknown>; error: string | null; passages: number; createdAt: string; updatedAt: string;
+  preview?: { heading: string | null; text: string };
 }
 export interface DocDetail extends Doc { revisions: { id: string; revno: number; originalName: string; format: string; size: number; sha256: string; importedAt: string; parseStatus: string; parser: string | null; warnings: string[]; error: string | null }[]; dependentAnswers: number }
 
@@ -23,7 +24,7 @@ export interface Hit {
   importedAt: string; expired: boolean; ageDays: number | null; heading: string | null; loc: Loc; text: string; matchedTerms: string[]; termCoverage: number;
   lexical: { rank: number; score: number } | null; semantic: { rank: number; similarity: number } | null; fused: number;
 }
-export interface SearchResult { query: string; hits: Hit[]; diagnostics: { terms: string[]; expanded: string[]; fts: string | null; lexicalCandidates: number; semantic: { used: boolean; reason: string; candidates: number; model: string | null }; excludedByScope: number; excludedSuperseded: number; fusion: string; ms: number } }
+export interface SearchResult { query: string; hits: Hit[]; diagnostics: { terms: string[]; expanded: string[]; fts: string | null; lexicalCandidates: number; semantic: { used: boolean; reason: string; candidates: number; model: string | null }; excludedByScope: number; excludedSuperseded: number; excludedByFilter?: number; fusion: string; ms: number } }
 export interface Qualification { relevance: number; authority: 'strong' | 'weak'; applicability: 'applies' | 'universal' | 'other_scope' | 'unstated' | 'not_assessed'; current: boolean; specific: boolean; statements: { text: string; predicate: string; value: string | null; scope: string; polarity: string; modality: string }[] }
 export interface Candidate extends Hit { strength: 'strong' | 'weak' | 'context'; flags: string[]; keyCoverage: number; qualification: Qualification }
 export interface Conflict { topic: string; object: string | null; severity: 'conflict' | 'caution'; kind: string; summary: string; sides: { passageId: number; documentName: string; authority: string; value: string; sentence: string; scope: string; effectiveDate: string | null }[] }

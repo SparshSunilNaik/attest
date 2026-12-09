@@ -283,7 +283,13 @@ export function listDocuments(ctx: Ctx, workspaceId: string, role: 'knowledge' |
         (SELECT id FROM document_revisions x WHERE x.document_id = d.id AND x.parse_status IN ('pending','parsing','failed','cancelled') AND x.revno > COALESCE((SELECT revno FROM document_revisions c WHERE c.id = d.current_revision_id), 0) ORDER BY revno DESC LIMIT 1),
         d.current_revision_id)
      WHERE d.workspace_id = ? AND d.role = ? ORDER BY d.name COLLATE NOCASE`, workspaceId, role);
-  return rows.map((r) => presentDocument(ctx, r));
+  return rows.map((r) => {
+    // Real extracted text for the collection view (never generated): first heading and opening lines.
+    const segs = r.current_revision_id ? ctx.db.all<{ kind: string; text: string }>('SELECT kind, text FROM segments WHERE revision_id = ? ORDER BY ord LIMIT 8', r.current_revision_id) : [];
+    const heading = segs.find((x) => x.kind === 'heading')?.text ?? null;
+    const lines = segs.filter((x) => x.kind !== 'heading').map((x) => x.text).join(' ').slice(0, 260);
+    return { ...presentDocument(ctx, r), preview: { heading, text: lines } };
+  });
 }
 
 export function presentDocument(ctx: Ctx, r: DocumentRow & { revno?: number | null; format?: string | null; size?: number | null; sha256?: string | null; imported_at?: string | null; parse_status?: string | null; warnings?: string | null; stats?: string | null; error?: string | null; passages?: number }) {
