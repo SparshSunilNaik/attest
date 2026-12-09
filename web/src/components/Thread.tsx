@@ -1,0 +1,90 @@
+import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
+
+/**
+ * The signature claim-to-evidence thread. It connects the selected claim in the answer to the highlighted
+ * passage on the paper bench. It is drawn ONLY for a real evidence link; an unsupported claim gets a dashed
+ * stub that ends in "no source". Purely visual (aria-hidden): the claim inspector states the same link in text.
+ */
+export function Thread({ container, from, to, tone, unsupported, version }: {
+  container: RefObject<HTMLElement | null>;
+  from: string | null;
+  to: string | null;
+  tone: string;
+  unsupported: boolean;
+  version: unknown;
+}) {
+  const [geom, setGeom] = useState<{ d: string; len: number; x1: number; y1: number; x2: number; y2: number; offscreen: boolean } | null>(null);
+  const raf = useRef(0);
+  useLayoutEffect(() => {
+    const measure = () => {
+      cancelAnimationFrame(raf.current);
+      raf.current = requestAnimationFrame(() => {
+        const root = container.current;
+        const a = from ? document.getElementById(from) : null;
+        if (!root || !a) { setGeom(null); return; }
+        const r = root.getBoundingClientRect();
+        const ar = a.getBoundingClientRect();
+        // Start at the end of the claim's last line.
+        const rects = a.getClientRects();
+        // Prefer the last substantial fragment (not a lone citation marker that wrapped onto the next line).
+        const all = [...rects];
+        const last = [...all].reverse().find((x) => x.width > 24) ?? all[all.length - 1] ?? ar;
+        const x1 = last.right - r.left + 2;
+        // Run in the leading just below the line, so the lead never strikes through the following words.
+        const y1 = last.bottom - r.top + 3;
+        if (unsupported || !to) {
+          setGeom({ d: `M${x1} ${y1} h 56`, len: 56, x1, y1, x2: x1 + 56, y2: y1, offscreen: false });
+          return;
+        }
+        const b = root.querySelector<HTMLElement>(to);
+        if (!b) { setGeom(null); return; }
+        const br = b.getBoundingClientRect();
+        const pane = b.closest('.pane')?.getBoundingClientRect() ?? r;
+        const visible = br.bottom > pane.top + 4 && br.top < pane.bottom - 4;
+        const x2 = br.left - r.left - 6;
+        const y2 = visible ? Math.min(Math.max(br.top - r.top + Math.min(br.height, 60) / 2, pane.top - r.top + 8), pane.bottom - r.top - 8) : (br.top < pane.top ? pane.top - r.top + 10 : pane.bottom - r.top - 10);
+        // Route through the gutter between the answer and the bench so the thread never crosses answer text
+        // vertically: a short lead runs along the claim's own line, then the curve happens in the gutter.
+        const bench = b.closest('aside')?.getBoundingClientRect();
+        const gx = bench ? bench.left - r.left - 7 : (x1 + x2) / 2;
+        const lead = Math.max(x1, gx - 36);
+        const d = `M${x1} ${y1} L ${lead} ${y1} C ${gx + 4} ${y1}, ${gx - 4} ${y2}, ${x2} ${y2}`;
+        setGeom({ d, len: (lead - x1) + Math.hypot(x2 - lead, y2 - y1) * 1.2, x1, y1, x2, y2, offscreen: !visible });
+      });
+    };
+    measure();
+    const root = container.current;
+    const ro = new ResizeObserver(measure);
+    if (root) ro.observe(root);
+    window.addEventListener('resize', measure);
+    root?.addEventListener('scroll', measure, true);
+    return () => { ro.disconnect(); window.removeEventListener('resize', measure); root?.removeEventListener('scroll', measure, true); cancelAnimationFrame(raf.current); };
+  }, [container, from, to, unsupported, version]);
+  // Re-measure shortly after the bench finishes loading or scrolling the passage into view.
+  useEffect(() => {
+    const t = setTimeout(() => window.dispatchEvent(new Event('resize')), 350);
+    return () => clearTimeout(t);
+  }, [from, to, version]);
+  if (!geom) return null;
+  return (
+    <svg className="pointer-events-none absolute inset-0 z-20 h-full w-full overflow-visible" aria-hidden="true">
+      <defs>
+        <filter id="thread-glow" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="2.4" /></filter>
+      </defs>
+      {unsupported ? (
+        <g>
+          <path d={geom.d} stroke="var(--color-bad)" strokeWidth="1.6" strokeDasharray="4 4" fill="none" />
+          <circle cx={geom.x2} cy={geom.y2} r="5" fill="none" stroke="var(--color-bad)" strokeWidth="1.4" strokeDasharray="2 2" />
+          <text x={geom.x2 + 10} y={geom.y2 + 4} fontSize="11" fill="var(--color-bad)" fontFamily="var(--font-sans)">no source</text>
+        </g>
+      ) : (
+        <g key={`${geom.x2}-${String(version)}`} style={{ ['--len' as string]: geom.len }}>
+          <path d={geom.d} stroke={tone} strokeOpacity=".35" strokeWidth="6" fill="none" filter="url(#thread-glow)" />
+          <path className="thread-draw" d={geom.d} stroke={tone} strokeWidth="1.8" fill="none" strokeDasharray={geom.offscreen ? '5 5' : undefined} />
+          <circle cx={geom.x1} cy={geom.y1} r="3.5" fill={tone} />
+          <circle cx={geom.x2} cy={geom.y2} r="4" fill={tone} />
+        </g>
+      )}
+    </svg>
+  );
+}
