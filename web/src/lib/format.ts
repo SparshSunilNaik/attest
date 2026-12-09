@@ -24,7 +24,23 @@ export const REVIEW: Record<ReviewState, { label: string; color: string }> = {
   revision_requested: { label: 'Changes requested', color: 'var(--color-conf)' },
 };
 
-export const QTYPE: Record<QType, string> = { yes_no: 'Yes / No', short_text: 'Short answer', long_text: 'Long answer', multiple_choice: 'Multiple choice', numeric: 'Number', date: 'Date' };
+export const QTYPE: Record<QType, string> = { yes_no: 'Yes / No', short_text: 'Short answer', long_text: 'Long answer', multiple_choice: 'Multiple choice', numeric: 'Number', date: 'Date', attachment: 'Attachment' };
+
+export const ACTION_LABEL: Record<string, string> = {
+  'document.imported': 'imported a source', 'document.replaced': 'replaced a source', 'document.parsed': 'indexed a source', 'document.deleted': 'deleted a source', 'document.updated': 'updated source details',
+  'project.created': 'created a questionnaire', 'questions.extracted': 'extracted questions', 'answer.revision_saved': 'saved an answer revision', 'answer.approved': 'approved an answer', 'answer.revision_requested': 'requested changes',
+  'answer.submitted': 'marked an answer ready', 'export.created': 'exported responses', 'library.saved': 'saved to the library', 'library.reused': 'reused a library answer', 'evidence.changed': 'sent answers back for review',
+  'workspace.created': 'created the workspace', 'workspace.updated': 'updated the workspace', 'claim_link.confirmed': 'confirmed an evidence link', 'claim_link.rejected': 'rejected an evidence link',
+};
+export const relTime = (iso: string | null | undefined) => {
+  if (!iso) return '';
+  const s = (Date.now() - Date.parse(iso)) / 1000;
+  const rtf = new Intl.RelativeTimeFormat(undefined, { numeric: 'auto' });
+  if (s < 60) return rtf.format(-Math.round(s), 'second');
+  if (s < 3600) return rtf.format(-Math.round(s / 60), 'minute');
+  if (s < 86400) return rtf.format(-Math.round(s / 3600), 'hour');
+  return rtf.format(-Math.round(s / 86400), 'day');
+};
 export const YESNO: Record<Exclude<YesNo, null>, string> = { yes: 'Yes', no: 'No', partial: 'Partially', needs_confirmation: 'Needs confirmation' };
 export const ORIGIN: Record<string, string> = { manual: 'written by a person', model: 'drafted by the local model', extractive: 'quoted from evidence (no AI)', library: 'reused from the answer library' };
 
