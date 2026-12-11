@@ -1,6 +1,7 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { api, ApiError, invalidate } from '../lib/api.ts';
 import { bucketOf, statementSummary, type Filter } from '../lib/queue.ts';
+import { verdictView, type TileState } from '../lib/verdict.ts';
 import { go, useResource } from '../lib/hooks.ts';
 import { useMedia } from '../lib/media.ts';
 import { ORIGIN, QTYPE, REVIEW, SUPPORT, YESNO, age, fmtDateTime, fmtLoc } from '../lib/format.ts';
@@ -754,11 +755,12 @@ function EvidenceBench(props: {
 const FIT_TEXT: Record<EvidenceCheck['fit'], string> = { applies: 'Applies to the asked scope', universal: 'Applies to everyone', other_scope: 'About a different product, tier or region', unstated: 'Scope not stated in the source', narrower: 'The source states it only for a narrower scope' };
 
 /** One verdict tile in the ladder. */
-function Rung({ ok, label, detail }: { ok: boolean | null; label: string; detail: string }) {
-  const tone = ok === null ? 'border-line text-ink-3' : ok ? 'border-ok/45 bg-ok-bg text-ok' : 'border-bad/45 bg-bad-bg text-bad';
+function Rung({ state, label, detail }: { state: TileState; label: string; detail: string }) {
+  // Green only when the overall verdict is supported; a passed check under another verdict is neutral, an unassessed one grey.
+  const tone = state === 'unknown' ? 'border-line text-ink-3' : state === 'pass' ? 'border-ok/45 bg-ok-bg text-ok' : state === 'pass_neutral' ? 'border-line-2 text-ink-2' : 'border-bad/45 bg-bad-bg text-bad';
   return (
     <div className={`rounded-[10px] border px-2.5 py-2 ${tone}`}>
-      <div className="flex items-center gap-1.5 text-[11.5px] font-semibold"><span aria-hidden="true">{ok === null ? '–' : ok ? '✓' : '✕'}</span>{label}<span className="sr-only">{ok === null ? ': not applicable' : ok ? ': passes' : ': fails'}</span></div>
+      <div className="flex items-center gap-1.5 text-[11.5px] font-semibold"><span aria-hidden="true">{state === 'unknown' ? '–' : state === 'fail' ? '✕' : '✓'}</span>{label}<span className="ml-auto text-[10.5px] font-normal">{state === 'unknown' ? 'not assessed' : state === 'fail' ? 'failed' : 'passed'}</span></div>
       <div className="mt-0.5 text-[11.5px] leading-snug text-ink-2">{detail}</div>
     </div>
   );
@@ -794,18 +796,25 @@ function ClaimInspector({ ws, rev, claim, claims, onSelect, onOpenSource }: { ws
         </dl>
       )}
 
-      {check && (
-        <section className="mt-3" aria-label="Verdict ladder">
-          <h3 className="mb-1.5 text-[12px] font-semibold text-ink-2">Checked against source [{check.ord}]</h3>
-          <div className="grid grid-cols-2 gap-1.5">
-            <Rung ok={check.fit === 'applies' || check.fit === 'universal'} label="Scope" detail={check.fit === 'applies' && check.scope === 'scope not stated' ? 'Neither states a scope: treated as the whole company' : FIT_TEXT[check.fit]} />
-            <Rung ok={check.value} label="Value" detail={check.value === null ? 'No value to compare' : check.value ? (check.inexact ? 'Matches, but the source is approximate' : 'Same value and unit') : 'The source states a different value'} />
-            <Rung ok={check.polarity} label="Affirmation" detail={check.polarity ? 'Source says the same, not the opposite' : 'The source negates this'} />
-            <Rung ok={check.modality} label="Commitment" detail={check.modality ? 'Same commitment level' : 'Source is conditional, planned or optional'} />
-            {check.cert !== null && <Rung ok={check.cert} label="Certification" detail={check.cert ? 'Status matches' : 'Certification status differs'} />}
-          </div>
-        </section>
-      )}
+      {check && (() => {
+        const vv = verdictView(claim, check);
+        const detail: Record<string, string> = {
+          scope: check.fit === 'applies' && check.scope === 'scope not stated' ? 'Neither states a scope: treated as the whole company' : FIT_TEXT[check.fit],
+          value: check.value === null ? 'No value to compare' : check.value ? (check.inexact ? 'Matches, but the source is approximate' : 'Same value and unit') : 'The source states a different value',
+          affirmation: check.polarity ? 'Source says the same, not the opposite' : 'The source negates this',
+          commitment: check.modality ? 'Same commitment level' : 'Source is conditional, planned or optional',
+          certification: check.cert ? 'Status matches' : 'Certification status differs',
+        };
+        return (
+          <section className="mt-3" aria-label="Verdict ladder">
+            <h3 className="mb-1.5 text-[12px] font-semibold text-ink-2">{vv.heading} [{check.ord}]</h3>
+            <div className="grid grid-cols-2 gap-1.5">
+              {vv.tiles.map((t) => <Rung key={t.key} state={t.state} label={t.label} detail={detail[t.key]!} />)}
+            </div>
+            {vv.explanation && <p className="mt-1.5 rounded-[8px] border border-review/40 px-2.5 py-1.5 text-[12px] text-ink" data-testid="verdict-explanation">{vv.explanation}</p>}
+          </section>
+        );
+      })()}
       {NEXT_STEP[claim.reasonCode] && <p className={`mt-3 rounded-[8px] px-2.5 py-2 text-[12.5px] ${claim.label === 'supported' ? 'bg-desk-3 text-ink-2' : 'border border-review/40 text-ink'}`}>{NEXT_STEP[claim.reasonCode]}</p>}
 
       {claim.reasons.length > 0 && <ul className="mt-3 space-y-1 text-[12.5px] text-ink-2">{claim.reasons.map((r, i) => <li key={i}>• {r}</li>)}</ul>}
