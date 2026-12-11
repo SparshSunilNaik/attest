@@ -640,6 +640,24 @@ function EvidencePane({ assess, cur, editing, onOpen, onPin, pinned }: { assess:
           <div className="mb-2 flex items-center justify-between px-1"><h3 className="text-[12.5px] font-semibold text-ink-2">What the knowledge vault says</h3><SupportBadge state={a.state} short /></div>
           <ul className="mb-2 space-y-1 px-1 text-[12.5px] text-ink-2">{a.reasons.map((r, i) => <li key={i}>{r}</li>)}</ul>
           {(a.scope.products.length > 0 || a.scope.tiers.length > 0 || a.scope.regions.length > 0) && <p className="mb-2 px-1 text-[12px] text-ink-3">Judged for: {a.scope.asked}</p>}
+          {a.parts && a.parts.length > 1 && (
+            <ul className="mb-2 grid gap-1 px-1" aria-label="Parts of this question">
+              {a.parts.map((p) => (
+                <li key={p.label} className="flex items-center gap-2 text-[12.5px]">
+                  <span aria-hidden="true" className="inline-block h-2 w-2 shrink-0 rounded-full" style={p.status === 'supported' ? { background: 'var(--color-ok)' } : { border: `1.5px solid ${p.status === 'other_scope' ? 'var(--color-review)' : 'var(--color-ink-3)'}` }} />
+                  <span className={p.status === 'supported' ? 'text-ink' : 'text-ink-2'}>{p.label}</span>
+                  <span className="text-[11.5px] text-ink-3">{p.status === 'supported' ? 'evidenced' : p.status === 'other_scope' ? 'only for another scope' : 'not evidenced'}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+          {a.requests && a.requests.length > 0 && a.state !== 'supported' && (
+            <div className="mb-2 rounded-[10px] border border-dashed border-line-2 px-3 py-2 text-[12.5px]">
+              <p className="font-semibold text-ink">What to ask for</p>
+              {a.requests.map((r, i) => <p key={i} className="mt-0.5 text-ink-2">{r}</p>)}
+              <button className="mt-1 text-[12px] text-signal underline-offset-2 hover:underline" onClick={() => void navigator.clipboard?.writeText(a.requests!.join('\n'))}>Copy request</button>
+            </div>
+          )}
           {a.categories.length > 0 && <p className="mb-2 px-1 text-[12px] text-review">High-risk topic: {a.categories.map((c) => c.label).join(', ')}. Never state this without approved evidence.</p>}
           {a.conflicts.map((c, i) => (
             <div key={i} className={`mb-2 rounded-[12px] border p-3 text-[12.5px] ${c.severity === 'conflict' ? 'border-bad/45 bg-bad-bg' : 'border-review/45 bg-review-bg'}`}>
