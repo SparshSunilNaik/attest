@@ -31,7 +31,7 @@
 - **Proposal:** approve inline when every statement is backed by current evidence, nothing is to be confirmed and there are no blockers, with "Approve and next" and "Approve only". Everything else still goes through the dialog with per-item acknowledgement.
 - **Safety:** the exact revision and text hash are still sent; the server still refuses placeholders and unacknowledged blockers; a reviewer name is still required. No bulk approval.
 - **Acceptance:** e2e workflow: a clean revision is approved with no dialog; a revision with an unsupported sentence shows no inline approve and requires the dialog with checkboxes. Reviewer session: 10 dialogs → 0 for the same 10 approvals.
-- **Status:** fixed (`0729a92`, `4d00370`).
+- **Status:** fixed (`0729a92`, `4d00370`), then tightened after the final review (R1–R3 below): one click only for fully supported answers with no barrier, enforced by the server.
 
 ### F4 No question search or jump in 120 questions (B, J15)
 - **Proposal:** find by ID or words (`/`), section filter, "Next unresolved" (`n`).
@@ -102,6 +102,29 @@
 
 ### F22 Answers footer wraps at 1024 px (design audit)
 - **Status:** fixed: status line above one action row, shorter labels when the column is narrow (accessible names unchanged). Checked by the layout test at seven sizes and by screenshots.
+
+## Final independent review (round 1, on `ac986a8`)
+
+A separate review agent ran the finished build with the same four personas, on its own server with fictional data. It found that the new one-click approval was not safe enough, and several regressions. Each finding was checked in the code before it was fixed.
+
+| ID | Severity | Finding | Status |
+| --- | --- | --- | --- |
+| R1 | P0 | A Yes/No answer still "Needs confirmation" was approvable in one click and exported with that label (19 of 52 "ready" answers in the pack) | **Fixed** (`c44a0e8`, `459e7d9`): the server refuses `yes_no_undecided`; the footer offers Yes / No / Partial in place |
+| R2 | P0 | "N/A" or "Yes" with nothing cited was offered one-click approval (a Yes/No-style sentence counted as backed) | **Fixed**: one click only when the whole answer is supported; anything less needs the dialog's explicit `not_fully_supported` acknowledgement, enforced by the server |
+| R3 | P0 | Attest's own trailing "Confirmation needed: …" note (and TBD / TODO / [insert …]) could be approved and exported | **Fixed**: the server refuses `contains_team_note` and `contains_placeholder`; an ordinary sentence such as "require review by a second engineer" is not caught (tested) |
+| R4 | P0 | Export → Check listed approved-but-weak answers as "Left out" although they are in the file | **Fixed** (`d065b16`): listed as "In the file, but not fully backed" |
+| R5 | P0 (code) | Draft write-back left Yes/No drop-down cells without a DRAFT marker when the row had no explanation | **Fixed**: the row's comment cell is marked |
+| R6 | P1 | Batch drafting disappeared from the question list in `0729a92` | **Fixed** (restored) |
+| R7 | P1 | Focus dropped to the page top after approving or saving the name; 120 ticks were tab stops | **Fixed**: focus goes to the new question heading or the approve action; ticks are pointer-only |
+| R8 | P1 | Weak statements needed no confirmation in the dialog | **Fixed** |
+| R9 | P1 | A provisional "Untitled workspace" name went into the client's document | **Fixed**: Export asks for the company name first |
+| R10 | P1 | Sample company stopped short of answers and offered the sample again | **Fixed**: "Use the sample questionnaire" in one click; the sample offer is hidden inside the sample |
+| R11 | P1 | A statement labelled "Not supported" while all four checks are green (scope compared with the source, not the question) | **Open**: verification logic; outside this session's scope (no change to the intelligence engine) |
+| R12 | P2 | Internal codes in evidence cards and in confirmation notes | **Fixed** |
+| R13 | P2 | Approval toasts stacked and did not name the question | **Fixed**: identical toasts shown once; toasts name the question |
+| R14 | P2 | Drafts include off-topic sentences (e.g. both regions) | **Open**: draft generation; outside scope. Such sentences are visible and must be removed by the reviewer; one-click approval still requires full support |
+| R15 | P2 | 1024×768 cramped (middle column ~365 px; Export check list short) | **Open**: no page scroll or clipping at that size (tested); layout density unchanged |
+| R16 | P3 | "Close" and "Cancel" both in dialogs; "Private" vs "Private mode"; a cancelled files-first start leaves an empty workspace; connector line over answer text; passage count wording | **Open** |
 
 ## Not changed, on purpose
 

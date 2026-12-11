@@ -78,3 +78,17 @@ The same independent-reviewer setup as before: a separate agent that saw only th
 **Kept, per the reviewer:** the claim-to-passage thread with the four checks; the evidence-bench conflict with "What to ask for"; the side-by-side value cards in search; the sparse-workspace steps and topic coverage; the Delivery paper preview; the Settings step strip that separates configuration from permission.
 
 **Not re-reviewed:** the fixes above were checked with the browser tests and our own screenshots, but the final visual version was **not** independently re-reviewed.
+
+## Round 4 (Session 04, interaction refinement)
+
+Session 04 did not change the visual identity (tokens, type, paper, thread, seal). It changed interaction, wording and hierarchy; see `design-system/MASTER.md` → *Interaction model*. Two independent review agents audited the Session 03 build (four personas, `docs/UX-FRICTION-AUDIT.md`), and a separate agent reviewed the finished build in the running app, followed by a repeat review after its findings were fixed.
+
+**What the final review said worked:** conflict resolution on the evidence card with Undo, refusal of confirmation-only drafts, approval bound to the exact wording, the approved-only export default, and no page-level scrolling at 1440, 1280 and 1024 px.
+
+**What it found wrong** (all P0 and most P1 fixed; see the audit's R1–R16): one-click approval accepted undecided Yes/No answers, uncited "N/A" and Attest's own notes; the export check mislabelled included answers; batch drafting had disappeared; keyboard focus was lost after approving. The rule is now enforced by the server, not only by the button.
+
+**Design items closed from round 3:** the 1024 px footer wrap (M5, now a status line above one action row with shortened labels and unchanged accessible names) and "structured check · ok" jargon (replaced by a plain next step; codes under *Technical detail*).
+
+**Still open:** a statement can read "Not supported" while all four check tiles are green (the scope tile compares with the source, not the question); 1024 px is dense; drafts can include sentences about other plans or regions; query terms are not highlighted in search; phone cards remain nested.
+
+**Verified by tests, not by eye:** no page scroll or clipping at seven sizes and in every empty state; no serious axe violations on populated screens at 1440 and 1024, first launch, every empty area, the import tray and the shortcut list. No claim of accessibility conformance is made.
