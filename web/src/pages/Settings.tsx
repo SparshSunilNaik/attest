@@ -2,7 +2,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { api, ApiError } from '../lib/api.ts';
 import { go, useLocalPref, useResource } from '../lib/hooks.ts';
 import { fmtBytes, fmtDateTime } from '../lib/format.ts';
-import type { AiStatus, ModelStatus, OpenRouterSettings, Workspace } from '../lib/types.ts';
+import type { AiStatus, ConnectionTest, KeyReport, ModelStatus, OpenRouterSettings, Workspace } from '../lib/types.ts';
 import { Dialog, ErrorNote, Spinner, useAction, useToast } from '../components/ui.tsx';
 
 type Section = 'ai' | 'local' | 'workspace' | 'backups';
@@ -69,6 +69,8 @@ function AiSettings() {
         <h2 className="doc text-[24px] text-ink">AI and privacy</h2>
         <p className="mt-1 max-w-[72ch] text-[13.5px] text-ink-2">Attest works fully without AI. Import, search, evidence drafts, review and export never need a model. AI drafting is optional, and nothing leaves this computer unless you turn on Connected mode and confirm each request.</p>
       </header>
+      {ai.halt && <HaltBanner halt={ai.halt} />}
+      {ai.provider === 'openrouter' && <ConnectionTrack ai={ai} />}
 
       <div className="grid gap-3 lg:grid-cols-2">
         <Card title="Privacy mode">
@@ -109,18 +111,7 @@ function AiSettings() {
             <ModelCard ai={ai} onSave={(model) => putOr({ model })} onSaveEmbed={(embedModel) => putOr({ embedModel })} />
           </div>
           <div className="grid gap-3 lg:grid-cols-2">
-            <Card title="Spending limits">
-              <label className="flex items-start gap-2"><input type="checkbox" className="mt-1" checked={or.allowPaid} onChange={(e) => void putOr({ allowPaid: e.target.checked })} /><span><b className="text-ink">Allow paid models</b><span className="block text-[12.5px]">Off by default: only models listed as free can be used, and models with unknown prices are refused.</span></span></label>
-              <div className="mt-3 grid grid-cols-2 gap-2">
-                <NumField label="Session budget (USD)" value={or.sessionBudgetUsd} step={0.01} onSave={(v) => putOr({ sessionBudgetUsd: v })} />
-                <NumField label="Requests per day" value={or.dailyRequestLimit} onSave={(v) => putOr({ dailyRequestLimit: v })} />
-                <NumField label="Max output tokens" value={or.maxOutputTokens} onSave={(v) => putOr({ maxOutputTokens: v })} />
-                <NumField label="Evidence passages sent" value={or.maxEvidencePassages} onSave={(v) => putOr({ maxEvidencePassages: v })} />
-                <NumField label="Context budget (characters)" value={or.contextBudgetChars} onSave={(v) => putOr({ contextBudgetChars: v })} />
-                <NumField label="Timeout (seconds)" value={Math.round(or.timeoutMs / 1000)} onSave={(v) => putOr({ timeoutMs: v * 1000 })} />
-              </div>
-              <p className="mt-2 text-[12px] text-ink-3">Attest never switches to a different model or provider on its own. If a request fails it stops and tells you.</p>
-            </Card>
+            <FreeOnlyCard ai={ai} onSave={putOr} />
             <Card title="What may be sent">
               <ul className="space-y-2">
                 <Toggle checked={or.redactSecrets} onChange={(v) => putOr({ redactSecrets: v })} label="Redact detected secrets and personal data" hint="Keys, tokens, emails and similar are replaced before sending, and the preview shows where." />
@@ -131,7 +122,14 @@ function AiSettings() {
               <p className="mt-2 text-[12px] text-ink-3">Company and client names are never sent. Routing preferences are requests to OpenRouter; Attest cannot verify a provider’s practices.</p>
             </Card>
           </div>
+          <div className="grid gap-3 lg:grid-cols-2">
+            <ConnectionTestCard ai={ai} />
+            <KeyReportCard ai={ai} />
+          </div>
           <UsageCard ai={ai} />
+          <Card title="When AI is not available">
+            <p>Attest keeps working: draft from quoted evidence (no AI), search the knowledge vault, reuse approved answers from the library, or write the answer yourself. If no free model is available or a limit is reached, try again later. Attest never switches to another model or a paid option on its own.</p>
+          </Card>
         </>
       )}
 
@@ -147,6 +145,119 @@ function AiSettings() {
         <p className="mt-3 font-mono text-[11px] text-ink-3">Disclosure version {ai.consent.textVersion}</p>
       </Dialog>
     </div>
+  );
+}
+
+/** The path to a working connection. Steps 1–3 configure; step 4 is the separate permission to send anything. */
+function ConnectionTrack({ ai }: { ai: AiStatus }) {
+  const fc = ai.freeCheck && ai.freeCheck.model === ai.openrouter.model ? ai.freeCheck : null;
+  const modelState = !ai.openrouter.model ? 'todo' : !ai.openrouter.freeOnly ? 'warn' : fc ? (fc.eligible && fc.privacy?.compatible !== false ? 'ok' : 'bad') : 'todo';
+  const steps: { n: number; title: string; value: string; state: 'ok' | 'todo' | 'warn' | 'bad' }[] = [
+    { n: 1, title: 'Provider', value: 'OpenRouter', state: 'ok' },
+    { n: 2, title: 'API key', value: ai.key.configured ? `${ai.key.masked} · ${ai.key.source === 'keychain' ? 'Keychain' : ai.key.source === 'environment' ? 'environment' : 'this session'}` : 'Not set', state: ai.key.configured ? 'ok' : 'todo' },
+    { n: 3, title: 'Model', value: ai.openrouter.model ? `${ai.openrouter.model}${modelState === 'ok' ? ' · verified free' : modelState === 'bad' ? (fc && !fc.eligible ? ' · not free' : ' · no private endpoint') : modelState === 'warn' ? ' · free-only off' : ' · price not checked'}` : 'Not chosen', state: modelState },
+    { n: 4, title: 'Permission to send', value: ai.mode === 'connected' ? 'Connected: you confirm each request' : 'Private: nothing is sent', state: ai.mode === 'connected' ? 'ok' : 'todo' },
+  ];
+  const tone = (st: string) => (st === 'ok' ? 'var(--color-ok)' : st === 'bad' ? 'var(--color-bad)' : st === 'warn' ? 'var(--color-review)' : 'var(--color-ink-3)');
+  return (
+    <section aria-label="Connection steps" className="rounded-[14px] border border-line p-3">
+      <ol className="grid gap-2 md:grid-cols-4">
+        {steps.map((st) => (
+          <li key={st.n} className={`rounded-[10px] p-2.5 ${st.n === 4 ? 'border border-dashed border-line-2 md:ml-2' : 'bg-desk-3'}`}>
+            <span className="flex items-center gap-2 text-[11.5px] text-ink-3"><span aria-hidden="true" className="inline-block h-2 w-2 rounded-full" style={{ background: tone(st.state) }} />{st.n}. {st.title}<span className="sr-only">: {st.state === 'ok' ? 'done' : st.state === 'todo' ? 'not done' : 'needs attention'}</span></span>
+            <span className={`mt-1 block break-words text-ink ${st.n === 2 || st.n === 3 ? "font-mono text-[12px]" : "text-[13px]"}`}>{st.value}</span>
+          </li>
+        ))}
+      </ol>
+      <p className="mt-2 grid gap-2 text-[11.5px] text-ink-3 md:grid-cols-4"><span className="md:col-span-3">Steps 1 to 3 are configuration: nothing is sent while you set them up.</span><span className="md:ml-2">Step 4 is permission: it lets you send requests you have previewed.</span></p>
+    </section>
+  );
+}
+
+function HaltBanner({ halt }: { halt: NonNullable<AiStatus['halt']> }) {
+  const { busy, run } = useAction();
+  return (
+    <div role="alert" className="rounded-[12px] border border-bad/60 bg-bad-bg px-4 py-3 text-[13px]">
+      <p className="font-semibold text-bad">Remote requests are stopped</p>
+      <p className="mt-1 text-ink-2">{halt.reason} Attest switched to Private mode on {fmtDateTime(halt.at)}. Check your OpenRouter activity page before continuing.</p>
+      <button className="btn btn-sm mt-2" disabled={busy === 'clear'} onClick={() => void run('clear', () => api.post('/ai/halt/clear'), 'Requests can be sent again after you turn Connected mode back on.')}>I have checked. Allow requests again</button>
+    </div>
+  );
+}
+
+function FreeOnlyCard({ ai, onSave }: { ai: AiStatus; onSave: (o: Partial<OpenRouterSettings>) => void }) {
+  const or = ai.openrouter;
+  const { busy, run } = useAction();
+  const fc = ai.freeCheck && ai.freeCheck.model === or.model ? ai.freeCheck : null;
+  return (
+    <Card title="Cost: free models only" tone={or.freeOnly ? undefined : 'warn'}>
+      <label className="flex items-start gap-2"><input type="checkbox" className="mt-1" checked={or.freeOnly} onChange={(e) => onSave({ freeOnly: e.target.checked })} /><span><b className="text-ink">Free-only mode</b><span className="block text-[12.5px]">Before every request Attest re-checks OpenRouter's published prices for the exact model and every provider serving it, and sends nothing unless all are $0. A reported charge stops all requests.</span></span></label>
+      {!or.freeOnly && <label className="mt-2 flex items-start gap-2"><input type="checkbox" className="mt-1" checked={or.allowPaid} onChange={(e) => onSave({ allowPaid: e.target.checked })} /><span><b className="text-ink">Allow paid models</b><span className="block text-[12.5px]">Requests may cost money. Unknown prices are still refused unless this is on.</span></span></label>}
+      <div className="mt-3 rounded-[10px] bg-desk-3 p-2.5 text-[12.5px]" aria-live="polite">
+        {!or.model ? <p className="text-ink-3">Choose a model to check its price.</p> : !fc ? <p className="text-ink-3">{or.model}: price not checked yet. It is checked automatically before the first request.</p> : (
+          <>
+            <p className={fc.eligible ? 'text-ok' : 'text-bad'}>{fc.eligible ? `Verified free: ${fc.endpoints.length} provider endpoint${fc.endpoints.length === 1 ? '' : 's'}, all $0` : `Not free: ${fc.reasons.slice(0, 2).join('; ')}`}</p>
+            {fc.privacy?.zdrRequired && fc.privacy.compatible !== null && <p className={fc.privacy.compatible ? 'text-ink-2' : 'text-bad'}>{fc.privacy.compatible ? `Zero-data-retention endpoint available (${fc.privacy.zdrEndpoints?.map((z) => z.provider).join(', ')})` : 'No free endpoint is listed as zero data retention, which your settings require. Requests will be refused.'}</p>}
+            <p className="text-ink-3">Checked {fmtDateTime(fc.checkedAt)}{fc.fresh === false ? ' · will be re-checked before the next request' : ''}</p>
+          </>
+        )}
+        <button className="btn btn-sm mt-2" disabled={ai.mode !== 'connected' || !or.model || busy === 'fc'} onClick={() => void run('fc', () => api.post('/ai/free-check'), 'Prices checked.')}>Check prices now</button>
+        {ai.mode !== 'connected' && <span className="ml-2 text-[11.5px] text-ink-3">Needs Connected mode (reads public prices only).</span>}
+      </div>
+      <div className="mt-3 grid grid-cols-2 gap-2">
+        <NumField label="Requests per day" value={or.dailyRequestLimit} onSave={(v) => onSave({ dailyRequestLimit: v })} />
+        <NumField label="Max output tokens" value={or.maxOutputTokens} onSave={(v) => onSave({ maxOutputTokens: v })} />
+        <NumField label="Evidence passages sent" value={or.maxEvidencePassages} onSave={(v) => onSave({ maxEvidencePassages: v })} />
+        <NumField label="Timeout (seconds)" value={Math.round(or.timeoutMs / 1000)} onSave={(v) => onSave({ timeoutMs: v * 1000 })} />
+        {!or.freeOnly && <NumField label="Session budget (USD)" value={or.sessionBudgetUsd} step={0.01} onSave={(v) => onSave({ sessionBudgetUsd: v })} />}
+      </div>
+      <p className="mt-2 text-[12px] text-ink-3">Retries count toward the daily limit. These are checks on this computer; for a hard limit, give the OpenRouter key a credit limit on openrouter.ai.</p>
+    </Card>
+  );
+}
+
+function ConnectionTestCard({ ai }: { ai: AiStatus }) {
+  const { busy, run } = useAction();
+  const [res, setRes] = useState<ConnectionTest | null>(null);
+  const { data: text } = useResource<{ system: string; user: string }>('/ai/test/text');
+  return (
+    <Card title="Test the connection">
+      <p>Sends one request with fixed, fictional text. No workspace data is included.</p>
+      {text && <blockquote className="mt-2 rounded-[8px] border-l-2 border-signal bg-desk-3 px-3 py-2 text-[12.5px] text-ink">{text.user}</blockquote>}
+      <button className="btn btn-sm mt-2" disabled={!ai.ready.ok || busy === 'test'} onClick={() => void run('test', async () => { setRes(await api.post<ConnectionTest>('/ai/test')); })}>Send test request</button>
+      {!ai.ready.ok && <span className="ml-2 text-[11.5px] text-ink-3">{ai.ready.reason}</span>}
+      {res && (
+        <dl className="mt-3 grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5 text-[12.5px]" aria-live="polite">
+          <dt className="text-ink-3">Structured output</dt><dd className={res.schemaValid ? 'text-ok' : 'text-bad'}>{res.schemaValid ? 'valid' : 'invalid'}{res.correct ? ' · correct (7 days)' : res.schemaValid ? ' · wrong value' : ''}</dd>
+          <dt className="text-ink-3">Model</dt><dd className="font-mono">{res.responseModel}</dd>
+          <dt className="text-ink-3">Served by</dt><dd>{res.provider ?? 'not reported'}</dd>
+          <dt className="text-ink-3">Time</dt><dd className="tnum">{(res.ms / 1000).toFixed(1)} s{res.attempts > 1 ? ` · ${res.attempts} attempts` : ''}</dd>
+          <dt className="text-ink-3">Tokens</dt><dd className="tnum">{res.usage.promptTokens ?? '—'} in / {res.usage.completionTokens ?? '—'} out</dd>
+          <dt className="text-ink-3">Reported cost</dt><dd className="tnum">{res.usage.costReported ? `$${(res.usage.costUsd ?? 0).toFixed(6)}` : 'not reported'}</dd>
+        </dl>
+      )}
+    </Card>
+  );
+}
+
+function KeyReportCard({ ai }: { ai: AiStatus }) {
+  const { busy, run } = useAction();
+  const [rep, setRep] = useState<KeyReport | null>(null);
+  return (
+    <Card title="OpenRouter's report for this key">
+      <p>Asks OpenRouter for this key's credit limit, usage and free-model allowance. Nothing else is sent.</p>
+      <button className="btn btn-sm mt-2" disabled={ai.mode !== 'connected' || !ai.key.configured || busy === 'kr'} onClick={() => void run('kr', async () => { setRep(await api.post<KeyReport>('/ai/key/status')); })}>Check key limits</button>
+      {rep && (
+        <dl className="mt-3 grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5 text-[12.5px] tnum" aria-live="polite">
+          <dt className="text-ink-3">Credit limit</dt><dd>{rep.limit === null ? 'none set' : `$${rep.limit}`}{rep.limitRemaining !== null ? ` · $${rep.limitRemaining} left` : ''}</dd>
+          <dt className="text-ink-3">Usage reported</dt><dd>{rep.usage === null ? '—' : `$${rep.usage}`}{rep.usageDaily !== null ? ` · today $${rep.usageDaily}` : ''}</dd>
+          <dt className="text-ink-3">Free requests today</dt><dd>{rep.freeDaily.used ?? '—'} of {rep.freeDaily.limit ?? '—'}</dd>
+          <dt className="text-ink-3">Free tier</dt><dd>{rep.isFreeTier === null ? '—' : rep.isFreeTier ? 'yes' : 'no'}</dd>
+        </dl>
+      )}
+      {rep && rep.limit === null && <p className="mt-2 text-[12px] text-review">This key has no credit limit. Setting one on openrouter.ai is the strongest protection against unexpected charges.</p>}
+      <p className="mt-2 text-[12px] text-ink-3">These are OpenRouter's figures, not your invoice. Check your OpenRouter account for billing.</p>
+    </Card>
   );
 }
 
@@ -234,11 +345,11 @@ function UsageCard({ ai }: { ai: AiStatus }) {
   const u = ai.usage;
   return (
     <Card title="Usage on this computer">
-      <p className="tnum">This session: {u.sessionRequests} request{u.sessionRequests === 1 ? '' : 's'}, ${u.sessionUsd.toFixed(4)} reported{u.sessionUnknownCost ? `, ${u.sessionUnknownCost} with unknown cost` : ''} (budget ${ai.openrouter.sessionBudgetUsd.toFixed(2)}). Today: {u.todayRequests} of {ai.openrouter.dailyRequestLimit} requests.</p>
+      <p className="tnum">This session: {u.sessionRequests} request{u.sessionRequests === 1 ? '' : 's'}, ${u.sessionUsd.toFixed(4)} reported{u.sessionUnknownCost ? `, ${u.sessionUnknownCost} with unknown cost` : ''}. Today: {u.todayRequests} of {ai.openrouter.dailyRequestLimit} requests.{u.reportedAllTime ? ` All time: ${u.reportedAllTime.requests} requests, $${u.reportedAllTime.usd.toFixed(4)} reported by OpenRouter.` : ''}</p>
       {u.recent.length > 0 ? (
         <table className="mt-2 w-full text-left text-[12px]">
-          <thead className="text-ink-3"><tr><th className="py-1 font-medium">When</th><th className="font-medium">Model</th><th className="font-medium">Purpose</th><th className="font-medium">Result</th><th className="font-medium">Tokens</th><th className="font-medium">Cost</th></tr></thead>
-          <tbody className="tnum">{u.recent.slice(0, 8).map((r, i) => <tr key={i} className="border-t border-line"><td className="py-1">{fmtDateTime(r.at)}</td><td className="font-mono">{r.model}</td><td>{r.purpose}</td><td className={r.status === 'ok' ? 'text-ok' : 'text-bad'}>{r.error_code ?? r.status}</td><td>{r.prompt_tokens ?? '—'} / {r.completion_tokens ?? '—'}</td><td>{r.cost_usd != null ? `$${r.cost_usd.toFixed(4)}` : '—'}{r.cost_estimated ? ' est.' : ''}</td></tr>)}</tbody>
+          <thead className="text-ink-3"><tr><th className="py-1 font-medium">When</th><th className="font-medium">Model</th><th className="font-medium">Served by</th><th className="font-medium">Purpose</th><th className="font-medium">Result</th><th className="font-medium">Tokens</th><th className="font-medium">Cost</th></tr></thead>
+          <tbody className="tnum">{u.recent.slice(0, 8).map((r, i) => <tr key={i} className="border-t border-line"><td className="py-1">{fmtDateTime(r.at)}</td><td className="font-mono">{r.model}</td><td>{r.provider_name ?? '—'}</td><td>{r.purpose}{r.attempt && r.attempt > 1 ? ` (attempt ${r.attempt})` : ''}</td><td className={r.status === 'ok' ? 'text-ok' : 'text-bad'}>{r.error_code ?? r.status}</td><td>{r.prompt_tokens ?? '—'} / {r.completion_tokens ?? '—'}</td><td>{r.cost_usd != null ? `$${r.cost_usd.toFixed(4)}` : '—'}{r.cost_estimated ? ' est.' : ''}</td></tr>)}</tbody>
         </table>
       ) : <p className="mt-1 text-ink-3">No requests have been made.</p>}
     </Card>
