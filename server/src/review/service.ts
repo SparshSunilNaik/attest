@@ -87,6 +87,8 @@ export interface SaveRevisionInput {
   parentRevisionId?: string | null;
   conflicts?: { summary: string; severity: string }[];
   author?: string;
+  /** The model's own structured output before verification (kept so raw and verified results can be compared). */
+  modelOutput?: unknown;
 }
 
 export function saveRevision(ctx: Ctx, workspaceId: string, questionId: string, input: SaveRevisionInput) {
@@ -104,7 +106,7 @@ export function saveRevision(ctx: Ctx, workspaceId: string, questionId: string, 
   const conflicts = input.conflicts ?? prevConflicts ?? [];
   const items = evidenceItems(ctx, workspaceId, ev.map((e, i) => ({ ord: i + 1, passageId: e.passageId, documentId: e.documentId, documentName: e.documentName, quote: e.quote, role: e.role, removed: e.removed })));
   const { frame, lex } = questionFrame(ctx, workspaceId, q, getProject(ctx, workspaceId, q.project_id));
-  const verification: Verification & { conflicts?: unknown } = { ...verifyAnswer({ text, yesNo, questionText: q.text, questionType: q.type, evidence: items, conflicts, lex, questionScope: frame.scope }), conflicts };
+  const verification: Verification & { conflicts?: unknown; modelOutput?: unknown } = { ...verifyAnswer({ text, yesNo, questionText: q.text, questionType: q.type, evidence: items, conflicts, lex, questionScope: frame.scope }), conflicts, ...(input.modelOutput !== undefined ? { modelOutput: input.modelOutput } : {}) };
   const ws = requireWorkspace(ctx, workspaceId);
   const id = newId('ans');
   const now = nowIso();

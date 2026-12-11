@@ -170,6 +170,7 @@ function saveModelOutput(ctx: Ctx, workspaceId: string, q: QuestionRow, assessme
   const view = saveRevision(ctx, workspaceId, q.id, {
     text: r.text, yesNo, origin: 'model', model: `${provider}:${model}`, modelMs: ms, evidence: dedupe(evidence), needsConfirmation: needs,
     conflicts: assessment.conflicts.map((c) => ({ summary: c.summary, severity: c.severity })),
+    modelOutput: { ...r.data, rejectedCitations: r.rejected, sent: candidates.map((c, i) => ({ label: `E${i + 1}`, passageId: c.passageId })) },
   });
   return { ...view, modelMs: ms, rejectedCitations: r.rejected };
 }
