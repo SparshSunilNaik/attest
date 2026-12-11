@@ -204,13 +204,16 @@ function FreeOnlyCard({ ai, onSave }: { ai: AiStatus; onSave: (o: Partial<OpenRo
         <button className="btn btn-sm mt-2" disabled={ai.mode !== 'connected' || !or.model || busy === 'fc'} onClick={() => void run('fc', () => api.post('/ai/free-check'), 'Prices checked.')}>Check prices now</button>
         {ai.mode !== 'connected' && <span className="ml-2 text-[11.5px] text-ink-3">Needs Connected mode (reads public prices only).</span>}
       </div>
-      <div className="mt-3 grid grid-cols-2 gap-2">
+      <details className="mt-3 rounded-[10px] border border-line px-3 py-2">
+        <summary className="cursor-pointer text-[12.5px] text-ink-2">Advanced limits (requests per day {or.dailyRequestLimit}, timeouts, output size)</summary>
+        <div className="mt-2 grid grid-cols-2 gap-2">
         <NumField label="Requests per day" value={or.dailyRequestLimit} onSave={(v) => onSave({ dailyRequestLimit: v })} />
         <NumField label="Max output tokens" value={or.maxOutputTokens} onSave={(v) => onSave({ maxOutputTokens: v })} />
         <NumField label="Evidence passages sent" value={or.maxEvidencePassages} onSave={(v) => onSave({ maxEvidencePassages: v })} />
         <NumField label="Timeout (seconds)" value={Math.round(or.timeoutMs / 1000)} onSave={(v) => onSave({ timeoutMs: v * 1000 })} />
         {!or.freeOnly && <NumField label="Session budget (USD)" value={or.sessionBudgetUsd} step={0.01} onSave={(v) => onSave({ sessionBudgetUsd: v })} />}
       </div>
+      </details>
       <p className="mt-2 text-[12px] text-ink-3">Retries count toward the daily limit. These are checks on this computer; for a hard limit, give the OpenRouter key a credit limit on openrouter.ai.</p>
     </Card>
   );
@@ -320,6 +323,8 @@ function ModelCard({ ai, onSave, onSaveEmbed }: { ai: AiStatus; onSave: (model: 
       <p className="mt-1.5 text-[12px] text-ink-3">Enter an exact model ID. Automatic routers and aliases are refused so the model never changes silently.</p>
       {sel && <p className="mt-2 text-[12.5px]">{sel.name ?? sel.id}: {sel.free ? 'free' : sel.pricePromptPerM != null ? `$${sel.pricePromptPerM}/M input, $${sel.priceCompletionPerM}/M output` : 'price unknown'}{sel.contextLength ? ` · ${sel.contextLength.toLocaleString()} tokens context` : ''}{sel.structuredOutputs === false ? ' · no structured output' : ''}</p>}
       {ai.openrouter.model && !sel && <p className="mt-2 text-[12.5px] text-review">Price and capabilities unknown until the model list is fetched. Unknown-price models are refused unless paid models are allowed.</p>}
+      <details className="mt-3">
+        <summary className="cursor-pointer text-[12.5px] text-ink-2">Optional: semantic search with an embedding model</summary>
       <form className="mt-3 flex items-end gap-2" onSubmit={(e) => { e.preventDefault(); onSaveEmbed(embed.trim() || null); }}>
         <label className="label flex-1">Embedding model for semantic search (optional)
           <input className="field mt-1 font-mono text-[13px]" value={embed} onChange={(e) => setEmbed(e.target.value)} placeholder="none" autoComplete="off" spellCheck={false} />
@@ -327,6 +332,7 @@ function ModelCard({ ai, onSave, onSaveEmbed }: { ai: AiStatus; onSave: (model: 
         <button className="btn btn-sm mb-1">Save</button>
       </form>
       <p className="mt-1 text-[12px] text-ink-3">A remote index is built only when you start it from a workspace, after a separate consent.</p>
+      </details>
       <div className="mt-3 flex flex-wrap items-center gap-2">
         <button className="btn btn-sm" disabled={ai.mode !== 'connected' || busy === 'cat'} onClick={() => void run('cat', () => api.post('/ai/catalog/refresh'), 'Model list updated.')}>Fetch the model list</button>
         <span className="text-[12px] text-ink-3">{ai.mode !== 'connected' ? 'Needs Connected mode: it contacts openrouter.ai.' : ai.catalog.fetchedAt ? `${ai.catalog.count} models, fetched ${fmtDateTime(ai.catalog.fetchedAt)}` : 'Contacts openrouter.ai only when you press it.'}</span>
