@@ -24,6 +24,9 @@ const transport: Transport = async (url, init) => {
   const reply = (status: number, body: unknown) => ({ status, headers: { get: () => null }, text: async () => JSON.stringify(body) });
   const path = new URL(url).pathname;
   if (path.endsWith('/models')) return reply(200, CATALOG);
+  // Free-only price check and zero-data-retention list for the one mocked model.
+  if (path.endsWith('/models/acme/fictional-free:free/endpoints')) return reply(200, { data: { id: 'acme/fictional-free:free', endpoints: [{ provider_name: 'Fictional Host', pricing: { prompt: '0', completion: '0', request: '0' }, status: 0 }] } });
+  if (path.endsWith('/endpoints/zdr')) return reply(200, { data: [{ model_id: 'acme/fictional-free:free', provider_name: 'Fictional Host', safety_retention: false }] });
   if (path.endsWith('/chat/completions')) {
     chats++;
     // A fictional model reply: one statement citing the first evidence passage, plus one invented claim citing a

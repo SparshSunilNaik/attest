@@ -5,6 +5,7 @@ import { useMedia } from '../lib/media.ts';
 import { ORIGIN, QTYPE, REVIEW, SUPPORT, YESNO, age, fmtDateTime, fmtLoc } from '../lib/format.ts';
 import type { AiStatus, AnswerView, Assessment, Candidate, Claim, Evidence, EvidenceCheck, LibraryEntry, ModelStatus, OutboundPreview, Project, Question, ReviewState, Revision, Workspace, YesNo } from '../lib/types.ts';
 import { AuthorityTag, Dialog, Empty, ErrorNote, KBD, Pager, ReviewBadge, Seal, Sheet, Spinner, StateGlyph, SupportBadge, useAction } from '../components/ui.tsx';
+import { Preparation } from '../components/Preparation.tsx';
 import { PaperReader } from '../components/PaperReader.tsx';
 import { Thread } from '../components/Thread.tsx';
 
@@ -44,7 +45,7 @@ export function Studio({ ws, projects, projectId, questionId }: { ws: Workspace;
   }, [step]);
 
   if (!projects) return <div className="p-6"><Spinner /></div>;
-  if (!project) return <Empty title="No questionnaire yet" action={<button className="btn btn-primary" onClick={() => go({ area: 'intake', ws: ws.id })}>Go to Intake</button>}>Import a client questionnaire in Intake, then answer it here with evidence.</Empty>;
+  if (!project) return <Preparation ws={ws} title="Nothing to answer yet" lead="Response Studio opens on a client questionnaire. Import one in Intake: Attest extracts the questions, finds the passages that answer them and drafts nothing it cannot cite." sources={ws.counts.sources} questionnaires={0} />;
 
   const rail = <QuestionRail ws={ws} project={project} projects={projects} questions={questions} list={list} current={current} filter={filter} setFilter={setFilter} open={open} />;
   return (
@@ -360,11 +361,11 @@ function CaseDesk({ ws, project, q, index, total, onStep, desk, onOpenRail }: { 
               <p className="mt-3 text-[12.5px] text-ink-2">
                 {claims.length ? <><b className="font-semibold text-ink">{supportedCount} of {claims.length}</b> statement{claims.length === 1 ? '' : 's'} supported by cited evidence. Select a statement to see its proof. <span className="whitespace-nowrap"><KBD>[</KBD> <KBD>]</KBD></span></> : 'This answer has no checkable statements.'}
               </p>
-              <Warnings rev={cur} />
-              <div className="mt-4 flex flex-wrap gap-2">
+              <div className="mt-3 flex flex-wrap gap-2">
                 <button className="btn btn-sm" onClick={startEdit}>Edit answer</button>
                 <DraftActions busy={busy} onExtractive={() => void draftExtractive()} onAi={() => setDialog('ai')} />
               </div>
+              <Warnings rev={cur} />
             </article>
           )}
         </div>

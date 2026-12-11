@@ -5,6 +5,12 @@ import { AUTHORITY, age, fmtBytes, fmtDate, fmtDateTime, fmtLoc } from '../lib/f
 import type { Authority, Disagreement, Doc, DocDetail, SearchResult, Workspace } from '../lib/types.ts';
 import { AuthorityTag, Dialog, Empty, ErrorNote, Spinner, useAction } from '../components/ui.tsx';
 import { PaperReader } from '../components/PaperReader.tsx';
+import { Preparation, PreparationSteps, TopicCoverage, useCoverage } from '../components/Preparation.tsx';
+
+function SparseCoverage({ ws, onSearch }: { ws: Workspace; onSearch: (q: string) => void }) {
+  const { data } = useCoverage(ws);
+  return data ? <TopicCoverage coverage={data} onSearch={onSearch} /> : null;
+}
 
 const PdfOriginal = lazy(() => import('../components/PdfOriginal.tsx'));
 const AUTHS = Object.keys(AUTHORITY) as Authority[];
@@ -54,7 +60,16 @@ export function Knowledge({ ws, docId }: { ws: Workspace; docId: string | null }
       <div className="min-h-0 flex-1">
         {docId ? <Reader ws={ws} docId={docId} focus={focus} onSearchWithin={(text) => setSearch({ q: text, documentId: docId })} />
           : !docs ? <div className="p-6"><Spinner label="Loading sources…" /></div>
-          : docs.length === 0 ? <Empty title="Your knowledge vault is empty" action={<button className="btn btn-primary" onClick={() => setUploadOpen(true)}>Import company documents</button>}>Import policies, specifications and past answers. Mark each source’s authority: only approved, current sources can stand as proof.</Empty>
+          : docs.length === 0 ? <Preparation ws={ws} title="Build the evidence your answers will cite" lead="Import the company’s policies, specifications and past answers, and mark each one’s authority. Only approved, current sources can stand as proof; the rest stays visible as context." sources={0} questionnaires={ws.counts.projects} onImport={() => setUploadOpen(true)} />
+          : view === 'shelf' && docs.length <= 3 ? (
+            <div className="stack-on-narrow grid h-full grid-cols-[minmax(0,1fr)] grid-rows-[minmax(0,1fr)] md:grid-cols-[minmax(0,1fr)_minmax(300px,360px)]">
+              <Shelf ws={ws} docs={docs} groupBy={groupBy} />
+              <aside className="pane border-line p-4 md:border-l" aria-label="Next steps">
+                <PreparationSteps ws={ws} sources={docs.length} questionnaires={ws.counts.projects} onImport={() => setUploadOpen(true)} />
+                <div className="mt-5"><SparseCoverage ws={ws} onSearch={(q) => setSearch({ q, documentId: null })} /></div>
+              </aside>
+            </div>
+          )
           : view === 'shelf' ? <Shelf ws={ws} docs={docs} groupBy={groupBy} />
           : <DocList ws={ws} docs={docs} />}
       </div>

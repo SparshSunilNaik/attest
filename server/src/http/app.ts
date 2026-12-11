@@ -13,6 +13,7 @@ import { assessForQuestion, draftExtractive, draftWithModel, previewModelDraft }
 import { buildIndex, deleteIndex, embeddingStatus } from '../retrieval/semantic.ts';
 import { batchView, cancelBatch, createBatch, listBatches, pauseBatch, planBatch, resumeBatch, retryBatch } from '../answer/batch.ts';
 import { findDisagreements } from '../retrieval/disagreements.ts';
+import { vaultCoverage } from '../services/coverage.ts';
 import { CONNECTION_TEST, aiStatus, connectionTest, keyStatus, recheckFree, refreshCatalog, removeApiKey, resumeAfterHalt, setApiKey, updateAiSettings } from '../providers/service.ts';
 import { deliveryPreflight, createExport, exportFile, listExports, EXPORT_KINDS, EXPORT_POLICIES } from '../export/service.ts';
 import { createBackup, listBackups, verifyBackup } from '../backup/backup.ts';
@@ -124,6 +125,7 @@ export function createApp(ctx: Ctx) {
     });
     return c.json({ documentId: res.document.id, revisionId: res.revision.id, jobId: res.jobId, deduplicated: res.deduplicated }, res.deduplicated ? 200 : 202);
   });
+  api.get('/workspaces/:ws/coverage', (c) => c.json(vaultCoverage(ctx, c.req.param('ws'))));
   api.get('/workspaces/:ws/documents/:doc', (c) => c.json(D.documentDetail(ctx, c.req.param('ws'), c.req.param('doc'))));
   api.patch('/workspaces/:ws/documents/:doc', async (c) => {
     const b = await body(c, z.object({ name: z.string().min(1).max(200).optional(), authority: z.enum(D.AUTHORITIES).optional(), scope: nullableStr, effectiveDate: nullableStr, reviewDate: nullableStr, notes: optStr }));

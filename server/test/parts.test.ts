@@ -49,3 +49,16 @@ describe('multi-part questions', () => {
     expect(assessment.state).toBe('supported');
   });
 });
+
+describe('vault topic coverage', () => {
+  it('reports which routine topics have a statement in a current, approved source, from the vault itself', async () => {
+    const { vaultCoverage } = await import('../src/services/coverage.ts');
+    const cov = vaultCoverage(ctx, ws);
+    const byId = Object.fromEntries(cov.topics.map((t) => [t.id, t.status]));
+    expect(byId.access).toBe('evidenced');
+    expect(byId.encryption).toBe('evidenced'); // in transit
+    expect(byId.backup).toBe('missing');
+    expect(cov.topics.find((t) => t.id === 'backup')!.owner).toBe('infrastructure team');
+    expect(cov.sources).toMatchObject({ total: 1, currentApproved: 1 });
+  });
+});
