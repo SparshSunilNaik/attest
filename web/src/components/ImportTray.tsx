@@ -3,7 +3,7 @@ import { api } from '../lib/api.ts';
 import { go } from '../lib/hooks.ts';
 import { AUTHORITY, fmtBytes } from '../lib/format.ts';
 import type { Project, Workspace } from '../lib/types.ts';
-import { suggest, type Destination } from '../lib/workflow.ts';
+import { suggest, suggestAll, type Destination } from '../lib/workflow.ts';
 import { Dialog, useAction } from './ui.tsx';
 
 /**
@@ -17,7 +17,7 @@ const DEST_LABEL = (d: Destination) => (d === 'questionnaire' ? 'Client question
 const ACCEPT = '.pdf,.docx,.xlsx,.csv,.txt,.md';
 
 
-interface Row { file: File; dest: Destination; suggestion: ReturnType<typeof suggest>; result?: { ok: boolean; text: string } }
+interface Row { file: File; dest: Destination; suggestion: ReturnType<typeof suggest>; result?: { ok: boolean; text: string }; picked?: boolean }
 
 /** Opened from any screen: "Import" buttons, or files dropped anywhere in a workspace (see App). */
 export function ImportTray({ ws, files, open, onClose, prefer }: { ws: Workspace; files: File[]; open: boolean; onClose: () => void; prefer?: 'questionnaire' | 'knowledge' }) {
@@ -27,17 +27,24 @@ export function ImportTray({ ws, files, open, onClose, prefer }: { ws: Workspace
   useEffect(() => {
     if (!open) return;
     setDone(null);
-    setRows(files.map((file) => {
-      const s = suggest(file.name);
+    const sugg = suggestAll(files.map((f) => f.name));
+    setRows(files.map((file, i) => {
+      const s = sugg[i] ?? null;
       // Questionnaires are unambiguous to route; knowledge stays Unreviewed until the user decides.
       const dest: Destination = prefer === 'questionnaire' || s?.dest === 'questionnaire' ? 'questionnaire' : 'unreviewed';
       return { file, dest, suggestion: s };
     }));
   }, [open, files, prefer]);
-  const add = (list: FileList | null) => setRows((r) => [...r, ...[...(list ?? [])].map((file) => ({ file, dest: (prefer === 'questionnaire' || suggest(file.name)?.dest === 'questionnaire' ? 'questionnaire' : 'unreviewed') as Destination, suggestion: suggest(file.name) }))]);
+  const add = (list: FileList | null) => setRows((r) => {
+    const all = [...r.map((x) => x.file), ...(list ?? [])];
+    const sugg = suggestAll(all.map((f) => f.name));
+    return all.map((file, i) => r[i] ? { ...r[i]!, suggestion: r[i]!.result ? r[i]!.suggestion : sugg[i] ?? null } : { file, dest: (prefer === 'questionnaire' || suggest(file.name)?.dest === 'questionnaire' ? 'questionnaire' : 'unreviewed') as Destination, suggestion: sugg[i] ?? null });
+  });
   const pending = useMemo(() => rows.filter((r) => !r.result), [rows]);
   const hasSuggestions = pending.some((r) => r.suggestion && r.suggestion.dest !== r.dest);
   const set = (i: number, dest: Destination) => setRows((r) => r.map((x, k) => (k === i ? { ...x, dest } : x)));
+  const picked = pending.filter((r) => r.picked).length;
+  const setPicked = (dest: Destination) => setRows((r) => r.map((x) => (x.picked && !x.result ? { ...x, dest, picked: false } : x)));
 
   const submit = () => run('import', async () => {
     const projects: Project[] = [];
@@ -96,9 +103,23 @@ export function ImportTray({ ws, files, open, onClose, prefer }: { ws: Workspace
                 <button className="btn btn-sm" onClick={() => setRows((r) => r.map((x) => (x.result || !x.suggestion ? x : { ...x, dest: x.suggestion.dest })))}>Use suggestions</button>
               </div>
             )}
+            {!done && (
+              <div className="flex flex-wrap items-center gap-2 text-[12.5px] text-ink-2">
+                <label className="flex items-center gap-1.5"><input type="checkbox" checked={pending.length > 0 && picked === pending.length} onChange={(e) => setRows((r) => r.map((x) => (x.result ? x : { ...x, picked: e.target.checked })))} /> Select all</label>
+                {picked > 0 && (
+                  <label className="flex items-center gap-1.5">Set {picked} selected to
+                    <select className="field py-1 text-[12.5px]" value="" onChange={(e) => { if (e.target.value) setPicked(e.target.value as Destination); }}>
+                      <option value="">Choose…</option>
+                      {DESTS.map((d) => <option key={d} value={d}>{DEST_LABEL(d)}</option>)}
+                    </select>
+                  </label>
+                )}
+              </div>
+            )}
             <ul className="pane max-h-[46vh] divide-y divide-line rounded-[10px] border border-line" aria-label="Files to import">
               {rows.map((r, i) => (
-                <li key={`${r.file.name}-${i}`} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 px-3 py-2">
+                <li key={`${r.file.name}-${i}`} className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 px-3 py-2">
+                  <input type="checkbox" aria-label={`Select ${r.file.name}`} disabled={!!r.result} checked={!!r.picked} onChange={(e) => setRows((x) => x.map((y, k) => (k === i ? { ...y, picked: e.target.checked } : y)))} />
                   <span className="min-w-0">
                     <span className="block truncate text-[13.5px] text-ink" title={r.file.name}>{r.file.name}</span>
                     <span className="block text-[11.5px] text-ink-3">{fmtBytes(r.file.size)}{r.suggestion && !r.result ? ` · ${r.suggestion.why}${r.suggestion.dest === r.dest ? '' : ` (suggested: ${DEST_LABEL(r.suggestion.dest)})`}` : ''}</span>

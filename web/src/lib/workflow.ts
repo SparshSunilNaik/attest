@@ -22,3 +22,16 @@ export function suggest(name: string): { dest: Destination; why: string } | null
   if (/spec|architecture|schedule|sla\b|service[- ]level|agreement|terms|matrix|register|profile|list|factsheet|overview/.test(n)) return { dest: 'approved_spec', why: 'looks like a specification' };
   return null;
 }
+
+/** Suggestions for a batch: as `suggest`, plus an older version of a file that is also in the batch is suggested as superseded. */
+export function suggestAll(names: string[]): (ReturnType<typeof suggest>)[] {
+  const ver = (n: string) => { const m = /^(.*?)[-_ ]v(?:ersion)?[-_ ]?(\d+)(?:\.\d+)?\.[a-z0-9]+$/i.exec(n); return m ? { base: m[1]!.toLowerCase(), v: Number(m[2]) } : null; };
+  const newest = new Map<string, { v: number; name: string }>();
+  for (const n of names) { const x = ver(n); if (x && (newest.get(x.base)?.v ?? -1) < x.v) newest.set(x.base, { v: x.v, name: n }); }
+  return names.map((n) => {
+    const x = ver(n);
+    const top = x ? newest.get(x.base) : undefined;
+    if (x && top && top.v > x.v) return { dest: 'superseded' as const, why: `an older version of ${top.name}` };
+    return suggest(n);
+  });
+}

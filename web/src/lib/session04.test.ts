@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { isPlaceholder } from '../../../server/src/answer/verify.ts';
 import { bucketOf, statementSummary } from './queue.ts';
-import { suggest } from './workflow.ts';
+import { suggest, suggestAll } from './workflow.ts';
 import type { Claim, Question } from './types.ts';
 
 const claim = (label: Claim['label'], reasonCode = 'ok', sentence = 'x'): Claim => ({ index: 0, sentence, citations: [], label, reasonCode, reasons: [], categories: [], method: 'none', props: [], checks: [] } as unknown as Claim);
@@ -54,4 +54,12 @@ describe('import suggestions (file name only; never applied silently by the tray
     ['approved-answers-2025.md', 'approved_response'],
   ])('%s → %s', (name, dest) => expect(suggest(name)?.dest).toBe(dest));
   it('unknown names get no suggestion', () => expect(suggest('notes.txt')).toBeNull());
+});
+
+describe('batch suggestions', () => {
+  it('an older version in the same batch is suggested as superseded', () => {
+    const [v3, v4] = suggestAll(['data-retention-policy-v3.md', 'data-retention-policy-v4.md']);
+    expect(v3).toEqual({ dest: 'superseded', why: 'an older version of data-retention-policy-v4.md' });
+    expect(v4?.dest).toBe('approved_policy');
+  });
 });
