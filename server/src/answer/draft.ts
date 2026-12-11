@@ -58,7 +58,9 @@ export async function draftExtractive(ctx: Ctx, workspaceId: string, questionId:
       const best = sentences.slice(0, i === 0 ? 2 : 1).map((x) => x.s.replace(/\s*\|\s*/g, '; '));
       for (const sent of best) {
         const terms = keyTerms(sent);
-        const same = quoted.find((qq) => coverage(terms, qq.s) >= 0.85 && coverage(keyTerms(qq.s), sent) >= 0.85);
+        // The same fact: one sentence's key terms are (almost) all in the other, and they state the same figures.
+        const nums = (x: string) => (x.match(/\d+(?:\.\d+)?/g) ?? []).sort().join(',');
+        const same = quoted.find((qq) => nums(qq.s) === nums(sent) && (coverage(terms, qq.s) >= 0.85 || coverage(keyTerms(qq.s), sent) >= 0.85));
         if (same) { if (!same.marks.includes(i + 1)) same.marks.push(i + 1); }
         else quoted.push({ s: sent.replace(/[.;:]?\s*$/, ''), marks: [i + 1] });
       }

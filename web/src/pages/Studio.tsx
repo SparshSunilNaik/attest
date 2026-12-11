@@ -453,9 +453,11 @@ function ClaimText({ rev, selected, onSelect }: { rev: Revision; selected: numbe
             aria-label={`Statement ${c.index + 1}: ${CLAIM_LABEL[c.label]}. ${c.sentence}`}
             className={`claim ${CLAIM_CLASS[c.label]}`} onClick={() => onSelect(c.index)}
             onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onSelect(c.index); } }}>
-            {c.sentence.replace(/ (\[\d{1,2}\])/g, '\u00a0$1').split(/(\[\d{1,2}\])/).map((piece, i) => {
+            {c.sentence.replace(/ (\[\d{1,2}\])/g, '\u00a0$1').split(/(\[\d{1,2}\])/).map((piece, i, all) => {
               const m = /^\[(\d{1,2})\]$/.exec(piece);
-              return m ? <sup key={i} className="mx-px font-sans text-[10.5px] font-semibold text-signal">{m[1]}</sup> : <Fragment key={i}>{piece}</Fragment>;
+              // Adjacent markers get a comma so "[1][2]" reads as ¹,² rather than ¹².
+              const nextIsMark = /^\[\d{1,2}\]$/.test(all[i + 2] ?? '') && all[i + 1] === '';
+              return m ? <sup key={i} className="mx-px font-sans text-[10.5px] font-semibold text-signal">{m[1]}{nextIsMark ? ',' : ''}</sup> : <Fragment key={i}>{piece}</Fragment>;
             })}
           </span>
           {/* An unsupported statement has no thread to draw: the gap is marked in the text itself. */}
