@@ -1,4 +1,4 @@
-# Installing, building and upgrading Attest (0.3.0-rc.1)
+# Installing, building and upgrading Attest (0.3.0-rc.2)
 
 Attest is a local application: a Node.js server bound to `127.0.0.1` that serves the web interface. Nothing is deployed anywhere.
 
@@ -11,8 +11,8 @@ Attest is a local application: a Node.js server bound to `127.0.0.1` that serves
 ## Install from the release candidate source
 
 ```bash
-tar -xzf attest-0.3.0-rc.1-source.tar.gz
-cd attest-0.3.0-rc.1
+tar -xzf attest-0.3.0-rc.2-source.tar.gz
+cd attest-0.3.0-rc.2
 pnpm install --frozen-lockfile     # exact versions from pnpm-lock.yaml
 pnpm hooks:install                 # only if you will commit
 pnpm build                         # production web build into dist/
@@ -20,7 +20,7 @@ pnpm migrate                       # create or upgrade the database in the data 
 pnpm start                         # http://127.0.0.1:4317
 ```
 
-`attest-0.3.0-rc.1-web-dist.tar.gz` contains the same production web build, if you prefer not to rebuild.
+`attest-0.3.0-rc.2-web-dist.tar.gz` contains the same production web build, if you prefer not to rebuild.
 
 ## Data folder
 
@@ -30,7 +30,7 @@ pnpm start                         # http://127.0.0.1:4317
 
 1. Stop Attest.
 2. **Back up first:** `pnpm backup` (or Settings → Backups → Create), then `node server/src/cli/backup.ts verify <file>`.
-3. Install the new version, then `pnpm migrate`. Migrations are forward-only. 0.3.0-rc.1 adds schema version 4 (four columns on the provider usage ledger: generation id, serving provider, returned model, attempt number). Existing data is unchanged.
+3. Install the new version, then `pnpm migrate`. Migrations are forward-only. 0.3.0-rc.2 has **no schema change** (still schema 4), so `pnpm migrate` reports nothing to do when coming from 0.3.0-rc.1. 0.3.0-rc.1 added schema version 4 (four columns on the provider usage ledger: generation id, serving provider, returned model, attempt number). Existing data is unchanged.
 4. Start Attest and check the workspace list and one answer.
 
 To go back to an earlier version after migrating, restore the backup into a new, empty folder and start the earlier version with `ATTEST_DATA_DIR` pointing there:

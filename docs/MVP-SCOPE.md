@@ -1,5 +1,18 @@
 # MVP scope
 
+## Session 04: interaction refinement, "Project Effortless" (0.3.0-rc.2)
+
+**Release status unchanged: internal beta / assisted manual workflow.** No new intelligence scope, no change to evidence thresholds or evaluation expectations, no schema change.
+
+| Milestone | Status | Notes |
+| --- | --- | --- |
+| M34 UX baseline and friction audit | Done | `docs/UX-BASELINE.md`, `docs/UX-FRICTION-AUDIT.md` (22 findings, 2 P0) |
+| M35 Workflow and import | Done | Task-named areas; one import list with per-file types, questionnaire detection, drag and drop; start from files; Resume |
+| M36 Answers | Done | Review-by-exception queue, find, next unresolved, approve-and-next for clean answers only, kept drafts, conflict and source review in place, plain check explanations, Waiting on |
+| M37 Export and settings | Done | Recommended one-click export; grouped exclusions; advanced AI options collapsed |
+| M38 Measured outcome | Partly met | Dialogs −45% (target −40%); interactions −22% on the 20 journeys (target −30%, **not met**), −49% in the reviewer session. `docs/UX-RESULTS.md` |
+| M39 Release candidate | Done | `release-artifacts/rc/attest-0.3.0-rc.2/`; rc.1 preserved |
+
 ## Session 03: real intelligence, refinement and release candidate (0.3.0-rc.1)
 
 **Release status: internal beta / assisted manual workflow.** The manual and evidence-quoted workflow is reliable and verified; the intelligence targets were not met on an independent set, and real-model drafting has had only a small, bounded trial.
