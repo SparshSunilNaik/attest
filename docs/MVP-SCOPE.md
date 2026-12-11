@@ -1,5 +1,38 @@
 # MVP scope
 
+## Session 03: real intelligence, refinement and release candidate (0.3.0-rc.1)
+
+**Release status: internal beta / assisted manual workflow.** The manual and evidence-quoted workflow is reliable and verified; the intelligence targets were not met on an independent set, and real-model drafting is not yet validated.
+
+| Milestone | Status | Notes |
+| --- | --- | --- |
+| M22 Baseline, backups, free-only | Done | Baseline verified (`1906f24`), owner backup verified, strict free-only enforcement with a charge circuit breaker |
+| M23 Real OpenRouter connection | **Blocked: no API key configured** | Current docs reviewed; live public metadata checked (3 free structured-output models, 1 with a ZDR endpoint); harness and isolated trial server ready; no inference request sent |
+| M24 Retrieval, sufficiency, region scope | Done | Acronym and wording synonyms; per-part coverage with actionable requests; sentence-level region, tier and product scope (both Session 02 misses fixed) |
+| M25 Claims, contradictions, injection | Done | Disagreements in search results; contradicting-source, universal-claim, population, "only" and optional-modality rules; prompt-injection flags and tests |
+| M26 Real-model evaluation and selection | **Not performed** (blocked by M23) | No model selected; manual drafting remains the recommendation |
+| M27 Fresh independent evaluation | Done | Independent author, frozen before running, first run reported (70.5% evidence state, 7 safety-critical claim false positives); one bounded fix round reported separately as tuning evidence |
+| M28 Connected-mode UX and frontend | Done | Connection steps, free-only verification, connection test, key report, stop banner; preparation views and topic coverage; Studio parts and requests |
+| M29 Batch, mobile, accessibility, performance | Done | Batch pacing and per-item re-verification; phone Intake cards; axe-clean populated screens; performance back under the baseline |
+| M30 Security, export, dependencies | Done | Security regression suite extended; export fidelity unchanged; `fflate` and `unzipper` patched; licence audit clean |
+| M31 Product film | Done | 1920×1080 H.264, captions, transcript, poster, teaser, made from real application footage of the fictional sample, all drafts without AI |
+| M32 Showcase and sales kit | Done | Static interactive showcase (no network); `docs/sales/SALES-KIT.md` |
+| M33 Release candidate | Done | `release-artifacts/rc/attest-0.3.0-rc.1/` with BUILD-INFO.json and SHA256SUMS (local, not published) |
+
+### Known limitations after Session 03
+
+1. **No real model has been run.** All model paths, including free-only enforcement, are tested against mocks; the only real OpenRouter traffic was public price and endpoint metadata.
+2. **Evidence judgement on unseen material is about 70%** (independent first run, 95 questions). After one fix round, the same set (now tuning evidence) gives 73.7% with 5 unsafe "supported" states. The 85% target is not met.
+3. Five numbered-paragraph questions in one independent DOCX were not extracted; question-type inference on that DOCX was 71%.
+4. Supported-claim recall is conservative (about 57% on the held-out set after fixes): many correct statements are left as "needs review".
+5. No OCR. English only. Single local user.
+6. Secret and AI-instruction detection is pattern-based. Free-only price checks are application-side, not a billing guarantee.
+7. Firefox cannot be launched on this machine; real Safari with VoiceOver and physical devices were not tested.
+8. The final visual version was not independently re-reviewed after the round-3 fixes.
+9. No DOCX or PDF write-back; no portal integration.
+
+---
+
 ## Session 02: Evidence Studio, intelligence reliability and OpenRouter readiness
 
 | Milestone | Status | Notes |

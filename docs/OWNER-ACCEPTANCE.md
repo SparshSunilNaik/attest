@@ -49,3 +49,62 @@ Tick each step as you go. No AI, no key and no internet are needed.
 - [ ] No page scrolls as a whole on a laptop or tablet; panes scroll instead
 - [ ] The exports open in Excel and Word or Pages, and the write-back copy keeps the original layout
 - [ ] Your data folder is outside the repository (shown on the Workspaces screen)
+
+## Session 03 final acceptance checklist (0.3.0-rc.1)
+
+Status key: **Auto** = covered by an automated test that passed in the final `verify --full` run. **Done** = performed and checked in this session (how is stated). **Not performed** = not done, with the reason. Nothing unperformed is marked as passed.
+
+| # | Check | Status | Evidence |
+| --- | --- | --- | --- |
+| 1 | Open the application without an AI key | Auto | `e2e/workflow.spec.ts` (no AI configured) |
+| 2 | Create a fictional workspace | Auto | e2e `openSample`; `server/test/workflow.test.ts` |
+| 3 | Import knowledge | Auto | e2e; `workflow.test.ts`; eval ingestion |
+| 4 | Import a questionnaire | Auto | e2e; eval extraction on 4 sets |
+| 5 | Correct extracted questions | Auto | `integrity.test.ts` (edit, split, merge, reorder, remove, restore); phone Intake e2e (type change) |
+| 6 | Search evidence locally | Auto | e2e search; `disagreements.test.ts` |
+| 7 | Configure a provider securely | Auto | e2e mock (session key never shown); Keychain via stdin (`openrouter.test.ts`, mocked runner) |
+| 8 | Reject paid models | Auto | `freeonly.test.ts`, `openrouter.test.ts` (mock); the live catalogue check refused nothing that was free |
+| 9 | Reject unknown-price models | Auto | `freeonly.test.ts` (`free_check_failed`, unpublished and variable prices) |
+| 10 | Reject incompatible privacy routing | Auto + Done | `freeonly.test.ts` (no ZDR endpoint is refused); live metadata on 2026-12-11: two real free models correctly reported as having no ZDR endpoint |
+| 11 | Preview outbound evidence | Auto | `e2e/openrouter-mock.spec.ts` |
+| 12 | Perform real free inference if eligible | **Not performed** | No OpenRouter key was configured (`docs/REAL-MODEL-EVALUATION.md`) |
+| 13 | Validate structured output | Auto (mock only) | `openrouter.test.ts`, connection-test test; real model: not performed |
+| 14 | Resolve citations | Auto | eval: 100% of citations resolve on every set |
+| 15 | Inspect claim-level evidence | Auto | e2e claim thread and verdict ladder |
+| 16 | Detect unsupported certifications | Auto | eval traps; `injection.test.ts` |
+| 17 | Detect product-swapped claims | Auto | `scope-swaps.test.ts` |
+| 18 | Detect tier-swapped claims | Auto | `scope-swaps.test.ts` |
+| 19 | Detect region-swapped claims | Auto | `scope-swaps.test.ts` (both brief examples) |
+| 20 | Detect numeric and unit mismatches | Auto | `scope-swaps.test.ts`, eval traps |
+| 21 | Surface genuine contradictions | Auto | e2e conflict test; `disagreements.test.ts` |
+| 22 | Avoid false conflicts caused by scope differences | Auto | `disagreements.test.ts` (7-day Standard vs 90-day Enterprise) |
+| 23 | Preserve correct abstention | Auto | eval abstention; confirmation-only drafts cannot be approved |
+| 24 | Edit a draft | Auto | e2e |
+| 25 | Approve the exact revision | Auto | e2e; `integrity.test.ts` |
+| 26 | Revoke approval after editing | Auto | e2e; `integrity.test.ts`; eval approval integrity |
+| 27 | Revoke affected approvals after source changes | Auto | `integrity.test.ts` (replacing a cited source) |
+| 28 | Resume interrupted batch work | Auto | `batch.test.ts` (restart recovery) |
+| 29 | Cancel batch work | Auto | `batch.test.ts` |
+| 30 | Enforce the request budget | Auto | `freeonly.test.ts` (retries counted) |
+| 31 | Reject paid fallback | Auto | requests carry no `models` list and `max_price` 0 (`openrouter.test.ts`); free re-check per batch item |
+| 32 | Export approved responses | Auto | e2e; `integrity.test.ts` |
+| 33 | Preserve original XLSX documents | Auto | `integrity.test.ts`; eval write-back `originalUnchanged` |
+| 34 | Generate and restore a backup | Auto | `backup.test.ts`, `backup-stream.test.ts` |
+| 35 | Exclude credentials from backups | Auto | `openrouter.test.ts` (the fake key is absent from database and backup) |
+| 36 | Private mode makes no external requests | Auto | `openrouter.test.ts`, `freeonly.test.ts` (no transport call in Private mode) |
+| 37 | No owner data transmitted | Done (by procedure) | All OpenRouter traffic came from the isolated trial server and was public metadata without a key; the owner's data folder was only backed up, migrated and served locally |
+| 38 | No model downloads | Done | No Ollama pull or start, and no model or embedding download in the session |
+| 39 | Reported inference cost is zero where available | Not applicable | No inference was performed |
+| 40 | No expenditure authorised or initiated | Done | No key, no purchase and no paid endpoint called |
+| 41 | Supported desktop and tablet viewports | Auto | `layout-a11y.spec.ts` at 7 sizes (Chromium, WebKit) |
+| 42 | Mobile Intake | Auto | `layout-a11y.spec.ts` at 390 and 320 px |
+| 43 | Keyboard navigation | Auto | e2e keyboard test |
+| 44 | Accessibility | Auto (automated only) | axe at 1440 and 1024 on populated screens; no full conformance claim; Safari with VoiceOver not tested |
+| 45 | Complete regression tests | Auto | Final counts in `docs/HANDOVER.md` |
+| 46 | Independent evaluation | Done | `docs/EVALUATION.md`, Session 03 (target not met; reported) |
+| 47 | Product film playback | Done | Decoded end to end with ffmpeg and played in Chromium; see `docs/HANDOVER.md` |
+| 48 | Static showcase | Done | Served locally; zero external requests, no console errors, no sideways scroll at 1440 or 390 |
+| 49 | Release artifact checksums | Done | `shasum -a 256 -c SHA256SUMS` in the release folder |
+| 50 | Git authorship | Done | Every Session 03 commit is by Sparsh Sunil Naik (checked by the push hook and `git log`) |
+| 51 | No AI attribution | Done | Push hook; `git log` search |
+| 52 | Remote main matches the final verified commit | Done | `docs/HANDOVER.md` |

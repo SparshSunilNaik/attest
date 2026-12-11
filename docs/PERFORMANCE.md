@@ -62,3 +62,19 @@ Peak RSS is the whole benchmark process. That includes the in-process generation
 - ZIP limits: 4,000 entries, 120 MB per entry and 300 MB in total, plus a suspicious-ratio check.
 - Spreadsheet limit: 400,000 non-empty cells. PDF limit: 1,500 pages.
 - Backups are built in memory. Very large data folders (several GB) would need a streaming implementation, which is not done.
+
+## Session 03 (2026-12-11, same machine and benchmark as Session 02)
+
+| Phase | Session 02 baseline | Session 03 |
+| --- | --- | --- |
+| Retrieval, 200 queries over 18,152 passages | p50 3.3 ms, p95 9.3 ms | p50 3.3 ms, p95 9.3 ms |
+| Evidence assessment, 100 questions | 526 ms | 505 ms |
+| Draft from evidence (no AI), 100 / 500 questions | 675 / 3,327 ms | 656 / 3,194 ms |
+| Studio open, 100 questions | p50 5.4 ms, p95 11.4 ms | p50 5.3 ms, p95 11.4 ms |
+| Export write-back, 500 answers | 103 ms | 104 ms |
+| Import 200-page PDF | 1,035 ms | 471 ms (variation between runs; no PDF change) |
+| Peak RSS | 528 MB | 537 MB |
+
+The deeper checks (all statements per clause, parts, region aliases) first made assessment 21% and drafting 25% slower. One cached, combined pattern per name list brought both below the baseline. Real-model latency was not measured, because no real model was run. Remote requests run as jobs or awaited calls with cancellation; the interface stays responsive and batch requests are paced.
+
+Page weight: initial JavaScript 254.7 KB (79.8 KB gzip), unchanged from Session 02; CSS 49.7 KB (10.4 KB gzip); Response Studio chunk 65.9 KB (lazy); the PDF viewer (445 KB plus a 1.27 MB worker) loads only when an original PDF is opened.

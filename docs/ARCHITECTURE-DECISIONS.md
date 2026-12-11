@@ -134,3 +134,23 @@ The interface is a dark desk with documents as lit paper; one signal colour mark
 ## ADR-20: Dependency licence remediation by override
 
 `buffers@0.1.1` (no declared licence) reached Attest only through ExcelJS's `unzipper@0.10`, which serves a streaming reader Attest never calls. `pnpm-workspace.yaml` overrides `unzipper` to `0.12.3` (MIT), which no longer depends on `binary`/`buffers`. *Why:* replacing ExcelJS entirely would risk write-back fidelity for no functional gain; the override removes the unlicensed code with no behaviour change, verified by the write-back fidelity gate.
+
+## ADR-21: Strict free-only enforcement at send time (Session 03)
+
+A model's name (":free") and a cached catalogue entry are not proof that a request costs nothing. Free-only mode is on by default and cannot be combined with paid inference. Immediately before each request (and each retry and batch item), Attest confirms from OpenRouter's public per-endpoint pricing that every endpoint serving the exact id is $0 on every published price field, re-checking after 15 minutes. With zero data retention required, it also checks the public ZDR list. Requests carry `max_price` 0 and never a fallback `models` list. A reported cost above zero trips a persistent stop that returns to Private mode. Alternatives rejected: trusting `openrouter/free` (it picks a model at random); trusting `max_price` alone (its zero semantics are undocumented); relaxing privacy routing to find a free model (an owner decision, never automatic).
+
+## ADR-22: Real-model evaluation through the product's own API (Session 03)
+
+The real-model harness (`eval/real-model/run.ts`) is a client of an isolated running server rather than an in-process script, so the key stays inside the product's credential store and every request passes the same gates a user's would (preview hash, free-only, ZDR, budget, circuit breaker). Raw model output is stored with each model revision (`verification.modelOutput`), so raw and verified accuracy can be compared.
+
+## ADR-23: Sentence-level scope for data location (Session 03)
+
+In data-location statements, place names are values ("stored in Frankfurt") and only audience phrases are scope ("EU customers", "workspaces in the EU region", "UK merchant data"). An answer inherits the question's product, tier and region unless it names its own. Places compare by containment (Frankfurt is in the EU); demonyms map to places (Australian → Australia). Elliptical follow-ups ("The Australian region does not.") continue the previous statement. An unscoped claim backed only by a statement for one tier or region needs review. Universal claims fail on a named exception. Implemented as rules with cached patterns; no model is involved.
+
+## ADR-24: Confirmation-only drafts are notes, not answers (Session 03)
+
+A revision whose every sentence asks for confirmation cannot be approved (server-side `not_an_answer`). Drafts with insufficient or conflicting evidence are filed as "needs evidence" on save, so they count as blocked. This follows the independent design review's blocker: an enabled Approve button on a conflict note could send internal text to a client.
+
+## ADR-25: Held-out evaluation discipline (Session 03)
+
+The final held-out set was written by an author with no access to the engine, frozen by checksum, committed before the run and run once. Its first-run output is kept verbatim as the independent result. One bounded fix round followed, and its re-run is labelled tuning evidence. Further honest measurement requires a new untouched set; Attest does not tune repeatedly against one set.

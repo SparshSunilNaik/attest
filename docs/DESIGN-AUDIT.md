@@ -57,3 +57,24 @@ The review stopped after two rounds, as planned. The remaining open items are li
 - axe (WCAG 2.0/2.1 A and AA, serious and critical) clean at 1440 and 1024 on every screen, in Chromium and WebKit.
 - Reduced motion disables decorative animation.
 - Firefox could not be launched on this machine (one bounded attempt); Safari with VoiceOver was not tested.
+
+## Round 3 (Session 03, populated product)
+
+The same independent-reviewer setup as before: a separate agent that saw only the design documents and ten new screenshots of the fictional sample (`docs/screenshots/session-03/`), at 1440, 1024 and 390 px.
+
+**Verdict (condensed):** the populated screens, namely the claim thread, the evidence-bench conflict, the side-by-side disagreements in search and the paper package, read as an evidence workstation and not a generic dashboard. What the client asks, what Attest proposes and which evidence supports it are clear. What remains uncertain and what the person must decide were undermined by counts, scope labels and an enabled Approve button.
+
+| ID | Severity | Finding | Action |
+| --- | --- | --- | --- |
+| B1 | Blocker | Approve was enabled on a draft that only asks for confirmation (a conflict note) | **Fixed.** Such drafts cannot be approved: the server refuses (`not_an_answer`), and Studio shows "Write the answer" instead. The evaluation harness checks this. |
+| M1 | Major | The privacy pill said "Connected · model" while no key was set | **Fixed.** It reads "Connected mode, not ready (no key)" until a request could be sent. |
+| M2 | Major | Conflicts were invisible in the counts (0 blocked; Delivery "Needs evidence 0") | **Fixed.** A draft with insufficient or conflicting evidence is filed as "needs evidence", so it counts as blocked everywhere. |
+| M3 | Major | "Scope not stated" next to "✓ Applies to the asked scope" | **Fixed.** When neither side states a scope, the tile says so ("treated as the whole company"). |
+| M4 | Major | The evidence draft repeated a fact, and markers sat after the full stop | **Fixed.** A fact quoted by two sources becomes one sentence with both citations, and markers go before the full stop. |
+| M5 | Major | At 1024 px, secondary draft actions sit under the footer and the footer stacks | **Partly fixed.** The answer actions moved above the warnings (Edit answer is always reachable; a browser test checks it). The footer still wraps at 1024 px. |
+| Minors | | Developer method text; "1 sources"; drafts filling the delivery progress bar | **Fixed.** The method text is in a "How this was checked" disclosure, the plural is fixed, and drafts no longer fill the bar. |
+| Minors (open) | | Query terms not highlighted in search; two search fields while the panel is open; vault excerpts show raw metadata; hollow circles instead of the specified hollow squares in coverage; phone cards nested; out-of-palette answer-type colours; "structured check · ok" jargon | Recorded; not changed. |
+
+**Kept, per the reviewer:** the claim-to-passage thread with the four checks; the evidence-bench conflict with "What to ask for"; the side-by-side value cards in search; the sparse-workspace steps and topic coverage; the Delivery paper preview; the Settings step strip that separates configuration from permission.
+
+**Not re-reviewed:** the fixes above were checked with the browser tests and our own screenshots, but the final visual version was **not** independently re-reviewed.

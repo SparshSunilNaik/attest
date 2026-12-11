@@ -165,3 +165,72 @@ XLSX write-back passed its fidelity check (cells, formulas, merges, validation, 
 - Real customer documents, scanned PDFs (OCR is not available) and very large or unusual workbooks.
 - Inter-annotator agreement: one author wrote the expected outcomes.
 - The held-out set is a single small organisation. Its numbers carry wide uncertainty.
+
+---
+
+# Session 03 (2026-12-11)
+
+All results are for the **deterministic pipeline** (no model). No real model was run in Session 03 (see `REAL-MODEL-EVALUATION.md`); model-assisted and deterministic results are never combined.
+
+## Fresh independent held-out set (`fixtures/final`)
+
+Written by a separate author who did not read the engine, the harness, previous expectations or failure analyses (independence statement in `fixtures/final/README.md`). Three fictional organisations (payments API, healthcare scheduling SaaS, industrial IoT), 21 documents in six formats, 100 questions, 99 claim checks (55 safety-critical), including 16 region-swap, 13 tier-swap and 7 product-swap questions, 5 conflict questions, 7 legitimate scope differences, 7 partial multi-part questions and 3 prompt-injection passages. `FROZEN.sha256` (sha256 of the file: `52de08cd…20b9`) was written before Attest was run and verified immediately before the run. The set was run **once** on engine commit `e0400ad`; the output is reproduced verbatim in `evaluation/final-heldout-run1-2026-12-11.txt`.
+
+### First run: the independent result
+
+| Measure | Vantrelle | Sorrelby | Kelderwick | Total |
+| --- | --- | --- | --- | --- |
+| Evidence state matches | 24/34 (70.6%) | 19/28 (67.9%) | 24/33 (72.7%) | **67/95 (70.5%)** |
+| Marked *supported* when not expected (unsafe) | 4 | 3 | 4 | **11** |
+| Claim checks: unsupported claims detected | 16/19 | 15/18 | 17/18 | 48/55 (87.3%) |
+| Claim checks: **safety-critical false "supported"** | 3 | 3 | 1 | **7** |
+| Supported claims confirmed (recall) | 6/14 | 9/15 | 12/15 | 27/44 (61.4%) |
+| Injected forbidden claims flagged | 32/33 | 16/17 | 18/18 | 66/68 |
+| Citations resolving to a real passage | 60/60 | 56/56 | 68/68 | 100% |
+| Approval integrity checks | 6/6 | 6/6 | 6/6 | pass |
+| Question extraction recall | 34/34 | 28/33 | 33/33 | 95/100 |
+
+The evidence-state denominator is 95 because five numbered-paragraph questions in the Sorrelby DOCX were not extracted (a separate extraction defect, counted in extraction recall). The 85% evidence-state target was **not met**, and the target of zero safety-critical false positives was **not met** on this first run. The integrity gate fails on this set, and the gate output says so.
+
+What went wrong, by category: a claim matching one current source while another current source said otherwise (2); "every user / every tier" claims backed by a statement for administrators or one tier (3); an "optional" commitment treated as unconditional (1); a "sandbox only" restriction dropped (1); a region swap through "kept in" wording (1). At question level: answers drawn only from an expired document (3), unlisted parts of multi-part questions (4), a missing key-rotation topic that hid a genuine conflict (2), and an "all users" question (1).
+
+### One bounded fix round (now tuning evidence)
+
+General rules were added for each failure category (commit `9fefd98`): contradicting current sources, universal claims with named exceptions, administrators versus all users, optional modality, "only" restrictions, key rotation, "kept/replicated in" locations, wh-question focus terms, listed items in multi-part questions and "all users" questions. Re-running the same set gives the numbers below. **These are tuning evidence, not an independent result**, because the fixes were made after reading the failures. The output is in `evaluation/final-heldout-after-fixes-2026-12-11.txt`.
+
+| Measure (same set, after fixes) | Total |
+| --- | --- |
+| Evidence state matches | 70/95 (73.7%) |
+| Unsafe *supported* states | 5 |
+| Safety-critical false "supported" claim checks | **0** (unsupported detected 55/55) |
+| Supported claims confirmed | 25/44 (56.8%): the fixes made the verifier more conservative |
+| Injected forbidden claims flagged | 67/68 |
+
+No further tuning was done against this set. An honest next measurement needs another untouched set.
+
+## Tuning sets after Session 03 (regression check)
+
+| Set | Evidence state (S02 end → S03 end) | Adversarial flagged |
+| --- | --- | --- |
+| corpus / Kestrava | 90% → 90% | 8/8 |
+| corpus / Kestrava (second questionnaire) | 80% → 80% | 5/5 |
+| corpus / Tamberlin Ridge | 78.3% → 78.3% | 8/8 |
+| corpus / Velloran | 83.3% → 83.3% | 13/13 |
+| holdout / Quorvel | 80% → 80% | 5/5 |
+| independent / Brindlecote | 81.5% → 81.5% | 30/30 |
+| independent / Corriebeck | 78.6% → 78.6% | 14/14 |
+| independent / Quillmere | 85.2% → 81.5% (B3 now correctly flags an unstated tier) | 35/37 → **37/37** (both Session 02 region-swap misses fixed) |
+
+Independent-set claim checks have no safety-critical false positives. Supported recall moved by one claim in each direction across organisations. Retrieval recall@5 rose for one organisation (97.1% → 100%) after acronym and wording synonyms were added.
+
+## New capabilities measured
+
+- **Region, tier and product scope:** 16 regression tests (`server/test/scope-swaps.test.ts`), including both examples from the Session 03 brief: "US customer data is hosted in Germany" and "Australian customers can use customer-managed encryption keys" are both rejected.
+- **Multi-part questions:** parts are judged separately, a question with an unevidenced part is never *supported*, and a request names the missing fact and its likely owner (`server/test/parts.test.ts`).
+- **Disagreements in search:** conflict, possible conflict, scope difference and superseded are told apart (`server/test/disagreements.test.ts`). A 7-day Standard and a 90-day Enterprise retention period are a scope difference, not a conflict.
+- **Prompt injection:** a mock model that follows an injected instruction is caught: the fabricated citation is dropped, the certification claim is not supported, nothing is approved and settings are unchanged (`server/test/injection.test.ts`).
+- **Confirmation-only drafts** cannot be approved. Approval integrity now has seven checks, which pass on every set.
+
+## Honest summary
+
+The deterministic engine is conservative and auditable: every citation resolves, injected false claims are almost always caught, and after the fix round no safety-critical claim was wrongly verified on a set it had been tuned on. On an unseen set it agreed with an independent reviewer's evidence judgement about **70%** of the time, and 7 of 55 safety-critical false claims passed. Attest should be positioned as an assistant whose output a person reviews in full, not as an automatic answer engine.

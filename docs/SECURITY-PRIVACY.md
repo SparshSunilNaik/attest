@@ -51,3 +51,22 @@ Attest processes confidential company documents and security answers on one comp
 - Resistance to prompt injection has not been tested with a real model. No real OpenRouter request was made in Session 02; provider-side behaviour (data-collection and zero-retention routing, actual billing) is documented from OpenRouter's documentation but not observed.
 - Secret detection is pattern-based and will miss some secrets; the preview exists so a person can check.
 - Not externally penetration-tested. No third-party security review.
+
+## Session 03 additions (2026-12-11)
+
+| Risk | Control | Test |
+| --- | --- | --- |
+| Paid inference despite "free" naming | Free-only mode (default, cannot be combined with paid): before every request, the exact model and every provider endpoint must publish $0 for every price field; unknown, variable, missing or conditional prices fail; the check is repeated when older than 15 minutes; requests carry `max_price` 0 and no fallback `models`, `plugins` or `tools` | `freeonly.test.ts` (paid, partly paid `:free`, unknown, stale, batch re-check, embeddings) |
+| Charges discovered after the fact | A reported cost above zero, or a response from another model family, stops all remote requests, switches to Private mode and keeps the response unsaved; only a person clears it | `freeonly.test.ts` |
+| Retries multiplying requests | Each attempt is checked against the daily limit before sending and recorded with its attempt number | `freeonly.test.ts` |
+| Privacy weakened to make a free model work | A free model with no zero-data-retention endpoint is refused before sending when ZDR is required; the setting is never relaxed automatically | `freeonly.test.ts` |
+| Stale queued batch requests | Every batch item re-runs consent, preview hash, price and ZDR checks; a price change pauses the batch; requests are paced (≥3.5 s) to respect free-model rate limits | `freeonly.test.ts`, `openrouter.test.ts` |
+| Prompt injection in imported documents | AI-directed instructions are flagged in the outbound preview and need acknowledgement; drafting rules state that evidence and questions are data and that the model has no tools and cannot approve; a fabricated citation is dropped; a certification backed only by unreviewed text is a blocker; settings cannot be changed by model output | `injection.test.ts` |
+| Approving a note instead of an answer | Confirmation-only revisions cannot be approved (server-side `not_an_answer`) | eval approval-integrity check 7 |
+| Dependency advisories | `fflate` patched to 0.8.3 (ZIP64 loop); ExcelJS's `unzipper` pinned to 0.12.4 (Zip Slip fix; still no unlicensed `buffers`); two moderate advisories remain inside ExcelJS (`uuid` with caller-supplied buffers, `glob` ignore patterns), with no user-controlled path | `pnpm audit --prod` (2026-12-11) |
+| Public metadata requests | Price, endpoint and ZDR checks send no key and no document content, and only in Connected mode or at send time | `openrouter.test.ts` (no authorization header on metadata requests) |
+| Owner data | Real-model testing used only an isolated data folder (`.data/model-trial`) with fictional workspaces; the owner's workspace stayed in Private mode and was never opened or transmitted | session record |
+
+Unchanged and re-verified by the full test suite: DNS-rebinding and cross-site request protection, cross-workspace isolation, upload limits and archive bomb protection, malicious XML, formula-injection escaping, credential exclusion from backups and exports, redirect refusal and provider error sanitisation.
+
+Limits: application-side price checks are not a billing guarantee (use a key credit limit); secret and instruction detection is pattern-based; OpenRouter's privacy routing is a request Attest cannot verify.
