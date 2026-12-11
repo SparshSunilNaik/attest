@@ -75,7 +75,7 @@ export function Delivery({ ws, projects, projectId }: { ws: Workspace; projects:
         </div>
         {pre && <Recommended ws={ws} project={project} pre={pre} policy={policy} onMore={() => setPanel('export')} />}
         <div className="flex gap-1 border-b border-line px-3 pt-2" role="tablist" aria-label="Export details">
-          {([['check', `Check${pre ? ` (${pre.excluded.length + pre.blockers.length})` : ''}`], ['export', 'All formats'], ['history', `History${exports ? ` (${exports.length})` : ''}`]] as const).map(([t, l]) => (
+          {([['check', `Check${pre ? ` (${pre.excluded.length + pre.blockers.length + pre.unresolved.filter((u) => !pre.excluded.some((e) => e.questionId === u.questionId)).length})` : ''}`], ['export', 'All formats'], ['history', `History${exports ? ` (${exports.length})` : ''}`]] as const).map(([t, l]) => (
             <button key={t} role="tab" aria-selected={panel === t} onClick={() => setPanel(t)} className={`px-2.5 pb-2 text-[13px] ${panel === t ? 'font-semibold text-ink shadow-[inset_0_-2px_var(--color-signal)]' : 'text-ink-3 hover:text-ink-2'}`}>{l}</button>
           ))}
         </div>
@@ -159,6 +159,7 @@ function summarise(reasons: string[]): string {
 
 function Formats({ ws, project, pre, policy, onDone }: { ws: Workspace; project: Project; pre: Preflight; policy: Policy; onDone: () => void }) {
   const { busy, run } = useAction();
+  if (/^Untitled workspace\b/.test(ws.name)) return <CompanyName ws={ws} />;
   return (
     <ul className="pane h-full space-y-2 p-3" aria-label="Export formats">
       {KINDS.map((k) => {

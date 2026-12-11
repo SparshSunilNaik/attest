@@ -104,7 +104,7 @@ function IntakeMap({ list, onPick, current }: { list: Question[]; onPick: (q: Qu
             <div className="mt-1 flex flex-wrap gap-[3px]">
               {qs.map((q) => {
                 const flagged = q.extraction.confidence === 'inferred' || q.extraction.typeConfidence === 'ambiguous';
-                return <button key={q.id} onClick={() => onPick(q)} title={`${q.ref ?? ''} ${QTYPE[q.type]}${flagged ? ' · check' : ''}`} aria-label={`${q.ref ?? 'Question'}, ${QTYPE[q.type]}${flagged ? ', needs a check' : ''}`}
+                return <button key={q.id} tabIndex={-1} onClick={() => onPick(q)} title={`${q.ref ?? ''} ${QTYPE[q.type]}${flagged ? ' · check' : ''}`} aria-label={`${q.ref ?? 'Question'}, ${QTYPE[q.type]}${flagged ? ', needs a check' : ''}`}
                   className={`relative h-[16px] w-[11px] rounded-[2px] ${current === q.id ? 'outline outline-2 outline-offset-1 outline-ink' : ''}`} style={{ background: TYPE_TONE[q.type] }}>
                   {flagged && <span className="absolute -right-[2px] -top-[2px] h-[6px] w-[6px] rounded-full border border-desk-2 bg-bad" />}
                 </button>;

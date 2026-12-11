@@ -80,7 +80,8 @@ export function ownerFor(predicate: string): string {
   if (['uptime', 'support_response', 'support_hours'].includes(predicate)) return 'customer support or service team';
   return 'responsible team';
 }
-export const fmtVal = (p: Proposition) => (p.predicate.startsWith('cert:') ? `${p.value ? p.value + ' ' : ''}${p.cert ?? (p.polarity === 'negative' ? 'not held' : 'mentioned')}` : p.value === null ? (p.polarity === 'negative' ? 'not offered' : p.modality !== 'unconditional' ? p.modality : 'offered') : `${p.comparator === '<=' ? 'within ' : p.comparator === '>=' ? 'at least ' : ''}${p.value}${p.unit && !['frequency', 'region', 'tls', '%'].includes(p.unit) ? ' ' + p.unit : p.unit === '%' ? '%' : ''}`);
+const CERT_WORDS: Record<string, string> = { type1: 'held', type2: 'held', achieved: 'held', certified: 'held', in_progress: 'in progress', planned: 'planned', expired: 'expired', not_held: 'not held' };
+export const fmtVal = (p: Proposition) => (p.predicate.startsWith('cert:') ? `${p.value ? p.value + ' ' : ''}${p.cert ? CERT_WORDS[p.cert] ?? p.cert.replace(/_/g, ' ') : (p.polarity === 'negative' ? 'not held' : 'mentioned')}` : p.value === null ? (p.polarity === 'negative' ? 'not offered' : p.modality !== 'unconditional' ? p.modality : 'offered') : `${p.comparator === '<=' ? 'within ' : p.comparator === '>=' ? 'at least ' : ''}${p.value}${p.unit && !['frequency', 'region', 'tls', '%'].includes(p.unit) ? ' ' + p.unit : p.unit === '%' ? '%' : ''}`);
 
 export const sameSubject = (a: Proposition, b: Proposition) => (a.subject === 'subprocessor' || b.subject === 'subprocessor' ? a.subject === b.subject : !a.subject || !b.subject || a.subject === b.subject);
 

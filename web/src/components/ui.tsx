@@ -165,7 +165,9 @@ export function ToastHost({ children }: { children: ReactNode }) {
     const o = typeof opts === 'string' ? { tone: opts } : opts;
     const tone = o.tone ?? 'ok';
     const id = Date.now() + Math.random();
-    setToasts((t) => [...t.filter((x) => x.text !== text).slice(-2), { id, text, tone, ...(o.action ? { action: o.action } : {}) }]); // the same message is shown once
+    // The same message is shown once, and a newer confirmation of the same kind ("Approved …", "Saved …") replaces the older one.
+    const kind = (x: string) => x.split(/\s/)[0];
+    setToasts((t) => [...t.filter((x) => x.text !== text && !(tone === 'ok' && x.tone === 'ok' && !x.action && kind(x.text) === kind(text))).slice(-2), { id, text, tone, ...(o.action ? { action: o.action } : {}) }]);
     setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), tone === 'error' ? 7000 : o.action ? 9000 : 3500);
   }, []);
   // A confirmation belongs to the screen it was shown on: plain toasts are cleared when the user moves on.

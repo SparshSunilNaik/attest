@@ -375,14 +375,14 @@ function CaseDesk({ ws, project, q, index, total, onStep, onNextUnresolved, desk
   const view = useResource<AnswerView>(`/workspaces/${ws.id}/questions/${q.id}/answer`);
   const assess = useResource<Assessment>(`/workspaces/${ws.id}/questions/${q.id}/evidence`);
   const [footRef, narrow] = useNarrow<HTMLElement>(560);
+  const { busy, run } = useAction();
+  const v = view.data;
   // Keyboard users keep their place: when the question changes and focus was lost (the button that moved here is
   // gone), focus the new question's heading instead of the top of the page.
   useEffect(() => {
     const a = document.activeElement;
     if (!a || a === document.body) document.getElementById('q-heading')?.focus({ preventScroll: true });
-  }, [q.id]);
-  const { busy, run } = useAction();
-  const v = view.data;
+  }, [q.id, v?.current?.id, v?.approved]); // also after the dialog closes or a Yes/No choice saves a new revision
   const cur = v?.current ?? null;
   const claims = cur?.verification.claims ?? [];
   const [sel, setSel] = useState<number | null>(null);
@@ -1058,7 +1058,7 @@ function ApproveDialog({ open, onClose, ws, q, rev, blockers, reviewer }: { open
         const confirmed = unsupportedClaims.filter((c) => ack.includes(`claim:${c.index}`)).map((c) => `Confirmed ${c.label === 'weak' ? 'on a weak source' : 'without a source'}: "${c.sentence.slice(0, 160)}"`);
         try { await api.post(`/workspaces/${ws.id}/questions/${q.id}/decision`, { revisionId: rev.id, textHash: rev.textHash, decision: 'approved', note: [note, ...confirmed].filter(Boolean).join('\n').slice(0, 2000), acknowledge: ack.filter((a) => !a.startsWith('claim:')) }); onClose(); }
         catch (e) { setErr(e); if (!(e instanceof ApiError)) throw e; }
-      }, `Revision ${rev.revno} approved.`)}>Approve revision {rev.revno}</button><button className="btn btn-quiet" onClick={onClose}>Cancel</button></>}>
+      }, `Approved ${q.ref ?? 'this answer'} (revision ${rev.revno}) as ${reviewer}.`)}>Approve revision {rev.revno}</button><button className="btn btn-quiet" onClick={onClose}>Cancel</button></>}>
       <blockquote className="paper doc px-4 py-3 text-[14.5px] leading-relaxed text-paper-ink">{q.type === 'yes_no' && rev.yesNo && !rev.text.toLowerCase().startsWith(YESNO[rev.yesNo].toLowerCase()) ? <b>{YESNO[rev.yesNo]}. </b> : null}{rev.text}</blockquote>
       <p className="mt-2 font-mono text-[11px] text-ink-3">Text fingerprint {rev.textHash.slice(0, 16)}…</p>
       <div className="mt-3 grid gap-3 text-[13px] sm:grid-cols-2">
