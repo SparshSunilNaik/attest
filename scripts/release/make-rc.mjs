@@ -25,7 +25,7 @@ execFileSync('git', ['archive', '--format=tar.gz', `--prefix=${name}/`, '-o', jo
 execSync(`tar -czf ${JSON.stringify(join(OUT, `${name}-web-dist.tar.gz`))} -C ${JSON.stringify(ROOT)} dist`);
 cpSync(join(ROOT, 'pnpm-lock.yaml'), join(OUT, 'pnpm-lock.yaml'));
 cpSync(join(ROOT, 'web', 'public', 'THIRD-PARTY-NOTICES.txt'), join(OUT, 'THIRD-PARTY-NOTICES.txt'));
-for (const d of ['README.md', 'docs/USER-GUIDE.md', 'docs/INSTALL.md', 'docs/SECURITY-PRIVACY.md', 'docs/EVALUATION.md', 'docs/REAL-MODEL-EVALUATION.md', 'docs/MVP-SCOPE.md', 'docs/OWNER-ACCEPTANCE.md', 'docs/OPENROUTER-INTEGRATION.md', 'docs/THIRD-PARTY-LICENCES.md', 'docs/sales/SALES-KIT.md', 'docs/SESSION-03-CHECKPOINTS.md', 'docs/PERFORMANCE.md', 'docs/DESIGN-AUDIT.md']) {
+for (const d of ['README.md', 'docs/USER-GUIDE.md', 'docs/INSTALL.md', 'docs/SECURITY-PRIVACY.md', 'docs/EVALUATION.md', 'docs/REAL-MODEL-EVALUATION.md', 'docs/MVP-SCOPE.md', 'docs/OWNER-ACCEPTANCE.md', 'docs/OPENROUTER-INTEGRATION.md', 'docs/THIRD-PARTY-LICENCES.md', 'docs/sales/SALES-KIT.md', 'docs/SESSION-03-CHECKPOINTS.md', 'docs/PERFORMANCE.md', 'docs/DESIGN-AUDIT.md', 'docs/HANDOVER.md']) {
   if (existsSync(join(ROOT, d))) cpSync(join(ROOT, d), join(OUT, 'docs', d.split('/').pop()));
   else console.warn(`missing ${d}`);
 }
@@ -35,6 +35,7 @@ for (const [from, to] of [['release-artifacts/film', 'film'], ['release-artifact
   if (existsSync(join(ROOT, from))) cpSync(join(ROOT, from), join(OUT, to), { recursive: true }); else console.warn(`missing ${from}`);
 }
 
+cpSync(join(ROOT, 'docs', 'HANDOVER.md'), join(ROOT, 'release-artifacts', 'HANDOVER.md'));
 const files = [];
 const walk = (d) => { for (const f of readdirSync(d)) { const p = join(d, f); if (statSync(p).isDirectory()) walk(p); else files.push(p); } };
 walk(OUT);
