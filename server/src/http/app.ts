@@ -12,6 +12,7 @@ import { search } from '../retrieval/search.ts';
 import { assessForQuestion, draftExtractive, draftWithModel, previewModelDraft } from '../answer/draft.ts';
 import { buildIndex, deleteIndex, embeddingStatus } from '../retrieval/semantic.ts';
 import { batchView, cancelBatch, createBatch, listBatches, pauseBatch, planBatch, resumeBatch, retryBatch } from '../answer/batch.ts';
+import { findDisagreements } from '../retrieval/disagreements.ts';
 import { CONNECTION_TEST, aiStatus, connectionTest, keyStatus, recheckFree, refreshCatalog, removeApiKey, resumeAfterHalt, setApiKey, updateAiSettings } from '../providers/service.ts';
 import { deliveryPreflight, createExport, exportFile, listExports, EXPORT_KINDS, EXPORT_POLICIES } from '../export/service.ts';
 import { createBackup, listBackups, verifyBackup } from '../backup/backup.ts';
@@ -159,11 +160,13 @@ export function createApp(ctx: Ctx) {
     const q = (c.req.query('q') ?? '').slice(0, 1000);
     W.getWorkspace(ctx, c.req.param('ws'));
     const date = (v: string | undefined) => (v && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : null);
-    return c.json(await search(ctx, c.req.param('ws'), q, {
+    const result = await search(ctx, c.req.param('ws'), q, {
       limit: Number(c.req.query('limit') ?? 12) || 12, scope: c.req.query('scope') || null, includeSuperseded: c.req.query('superseded') === '1',
       authorities: (c.req.query('authority') ?? '').split(',').filter((a) => D.AUTHORITIES.includes(a as D.Authority)),
       documentId: c.req.query('document') || null, effectiveFrom: date(c.req.query('from')), effectiveTo: date(c.req.query('to')), tier: c.req.query('tier')?.slice(0, 60) || null,
-    }));
+    });
+    // Results that disagree are flagged, never resolved by rank.
+    return c.json({ ...result, disagreements: findDisagreements(ctx, c.req.param('ws'), result.hits) });
   });
   api.get('/workspaces/:ws/revisions/:a/compare/:b', (c) => c.json(D.compareRevisions(ctx, c.req.param('ws'), c.req.param('a'), c.req.param('b'))));
   api.get('/activity', (c) => c.json(W.recentActivity(ctx, Math.min(40, Number(c.req.query('limit') ?? 12) || 12))));

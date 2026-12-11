@@ -2,7 +2,7 @@ import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { api } from '../lib/api.ts';
 import { go, useLocalPref, useResource } from '../lib/hooks.ts';
 import { AUTHORITY, age, fmtBytes, fmtDate, fmtDateTime, fmtLoc } from '../lib/format.ts';
-import type { Authority, Doc, DocDetail, SearchResult, Workspace } from '../lib/types.ts';
+import type { Authority, Disagreement, Doc, DocDetail, SearchResult, Workspace } from '../lib/types.ts';
 import { AuthorityTag, Dialog, Empty, ErrorNote, Spinner, useAction } from '../components/ui.tsx';
 import { PaperReader } from '../components/PaperReader.tsx';
 
@@ -347,6 +347,40 @@ function UploadDialog({ ws, open, onClose }: { ws: Workspace; open: boolean; onC
 
 /* ----------------------------------------------------------------- contextual search */
 
+const DISAGREE: Record<Disagreement['kind'], { title: string; tone: string; hint: string }> = {
+  conflict: { title: 'Conflict', tone: 'var(--color-bad)', hint: 'Two current, approved sources disagree about the same customers. Resolve it before answering.' },
+  potential: { title: 'Possible conflict', tone: 'var(--color-review)', hint: 'The sources differ, but scope, authority or a condition makes it unclear. Review both.' },
+  scope_difference: { title: 'Scope difference', tone: 'var(--color-ink-3)', hint: 'Different products, tiers or regions: both can be true. Not a conflict.' },
+  superseded: { title: 'Superseded', tone: 'var(--color-ink-3)', hint: 'An older, superseded document says something else. Use the current one.' },
+};
+
+/** Results that disagree, side by side. Attest never picks a winner by rank. */
+function Disagreements({ items, onOpen }: { items: Disagreement[]; onOpen: (pid: number) => void }) {
+  return (
+    <section className="mb-3 space-y-2" aria-label="Sources that disagree">
+      <h3 className="px-1 text-[12.5px] font-semibold text-ink-2">These results disagree</h3>
+      {items.map((d, i) => {
+        const k = DISAGREE[d.kind];
+        return (
+          <div key={i} className="rounded-[10px] border p-2.5" style={{ borderColor: k.tone }} data-testid={`disagreement-${d.kind}`}>
+            <p className="flex items-baseline gap-2 text-[12.5px]"><span className="font-semibold" style={{ color: k.tone }}>{k.title}</span><span className="text-ink-3">{k.hint}</span></p>
+            <div className="mt-2 grid grid-cols-2 gap-2">
+              {d.sides.map((s) => (
+                <button key={s.passageId} className="rounded-[8px] border border-line bg-desk-3 p-2 text-left hover:border-signal/60" onClick={() => onOpen(s.passageId)}>
+                  <span className="block text-[15px] font-semibold text-ink tnum">{s.value}</span>
+                  <span className="mt-0.5 block text-[11.5px] text-ink-2">{s.scope}</span>
+                  <span className="mt-1 block truncate text-[11.5px] text-ink-3" title={s.documentName}>{s.documentName}</span>
+                  <span className="block text-[11px] text-ink-3">{AUTHORITY[s.authority as Authority]?.label ?? s.authority}{s.effectiveDate ? ` · from ${s.effectiveDate}` : ''}{s.current ? '' : ' · not current'}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+        );
+      })}
+    </section>
+  );
+}
+
 function SearchInspector({ ws, initial, onClose, onOpen }: { ws: Workspace; initial: { q: string; documentId: string | null }; onClose: () => void; onOpen: (pid: number) => void }) {
   const [q, setQ] = useState(initial.q);
   const [submitted, setSubmitted] = useState(initial.q);
@@ -406,6 +440,7 @@ function SearchInspector({ ws, initial, onClose, onOpen }: { ws: Workspace; init
             </ul>
           </div>
         )}
+        {data?.disagreements && data.disagreements.length > 0 && <Disagreements items={data.disagreements} onOpen={onOpen} />}
         <ol className="space-y-2.5">
           {data?.hits.map((h, i) => (
             <li key={h.passageId}>

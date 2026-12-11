@@ -67,7 +67,7 @@ const TOPIC_LABEL: Record<string, string> = {
   log_retention: 'log retention', encryption_at_rest: 'encryption at rest', encryption_in_transit: 'encryption in transit', residency: 'data location', mfa: 'multi-factor authentication', sso: 'single sign-on',
   'cert:soc2': 'SOC 2 status', 'cert:iso27001': 'ISO 27001 status', on_premises: 'on-premises deployment', password_length: 'password length', vuln_remediation: 'vulnerability remediation time',
 };
-const label = (p: string) => TOPIC_LABEL[p] ?? p.replace(/[_:]/g, ' ');
+export const label = (p: string) => TOPIC_LABEL[p] ?? p.replace(/[_:]/g, ' ');
 
 /** Who usually owns the missing fact, for an actionable request. */
 export function ownerFor(predicate: string): string {
@@ -81,10 +81,10 @@ export function ownerFor(predicate: string): string {
 }
 export const fmtVal = (p: Proposition) => (p.predicate.startsWith('cert:') ? `${p.value ? p.value + ' ' : ''}${p.cert ?? (p.polarity === 'negative' ? 'not held' : 'mentioned')}` : p.value === null ? (p.polarity === 'negative' ? 'not offered' : p.modality !== 'unconditional' ? p.modality : 'offered') : `${p.comparator === '<=' ? 'within ' : p.comparator === '>=' ? 'at least ' : ''}${p.value}${p.unit && !['frequency', 'region', 'tls', '%'].includes(p.unit) ? ' ' + p.unit : p.unit === '%' ? '%' : ''}`);
 
-const sameSubject = (a: Proposition, b: Proposition) => (a.subject === 'subprocessor' || b.subject === 'subprocessor' ? a.subject === b.subject : !a.subject || !b.subject || a.subject === b.subject);
+export const sameSubject = (a: Proposition, b: Proposition) => (a.subject === 'subprocessor' || b.subject === 'subprocessor' ? a.subject === b.subject : !a.subject || !b.subject || a.subject === b.subject);
 
 /** Statements about the same thing for the same audience that cannot both be true. */
-function contradicts(a: Proposition, b: Proposition): Conflict['kind'] | null {
+export function contradicts(a: Proposition, b: Proposition): Conflict['kind'] | null {
   if (a.predicate.startsWith('cert:')) {
     const pos = (p: Proposition) => p.cert === 'certified' || p.cert === 'type2' || p.cert === 'type1';
     if (a.cert && b.cert && pos(a) !== pos(b)) return 'certification';
@@ -108,7 +108,7 @@ function contradicts(a: Proposition, b: Proposition): Conflict['kind'] | null {
 }
 
 /** Same audience: identical explicit scope, or one statement is explicitly universal, or neither names a scope. */
-function sameAudience(a: Scope, b: Scope): 'same' | 'different' | 'unclear' {
+export function sameAudience(a: Scope, b: Scope): 'same' | 'different' | 'unclear' {
   const named = (s: Scope) => [...s.products, ...s.tiers, ...s.regions].map((x) => x.toLowerCase()).sort().join('|');
   const na = named(a), nb = named(b);
   if (na === nb) return 'same';
