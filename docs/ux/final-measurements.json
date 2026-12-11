@@ -1,13 +1,13 @@
 {
   "variant": "final",
-  "at": "2026-12-11T18:53:03.355Z",
+  "at": "2026-12-11T19:20:52.509Z",
   "results": [
     {
       "id": 1,
       "name": "First launch",
       "ok": true,
       "error": null,
-      "ms": 190,
+      "ms": 184,
       "c": {
         "click": 1,
         "input": 0,
@@ -24,7 +24,7 @@
       "name": "Create a workspace",
       "ok": true,
       "error": null,
-      "ms": 273,
+      "ms": 279,
       "c": {
         "click": 1,
         "input": 1,
@@ -46,7 +46,7 @@
       "name": "Import one knowledge document",
       "ok": true,
       "error": null,
-      "ms": 2542,
+      "ms": 2567,
       "c": {
         "click": 4,
         "input": 1,
@@ -54,7 +54,7 @@
         "key": 0,
         "dialog": 1,
         "screen": 0,
-        "waitMs": 1303,
+        "waitMs": 1295,
         "notes": []
       }
     },
@@ -63,7 +63,7 @@
       "name": "Import multiple knowledge documents (21, five classifications)",
       "ok": true,
       "error": null,
-      "ms": 3493,
+      "ms": 3447,
       "c": {
         "click": 4,
         "input": 10,
@@ -71,7 +71,7 @@
         "key": 0,
         "dialog": 1,
         "screen": 0,
-        "waitMs": 1293,
+        "waitMs": 1291,
         "notes": [
           {
             "kind": "check",
@@ -85,7 +85,7 @@
       "name": "Find evidence",
       "ok": true,
       "error": null,
-      "ms": 577,
+      "ms": 580,
       "c": {
         "click": 1,
         "input": 1,
@@ -93,7 +93,7 @@
         "key": 0,
         "dialog": 0,
         "screen": 1,
-        "waitMs": 188,
+        "waitMs": 182,
         "notes": []
       }
     },
@@ -102,7 +102,7 @@
       "name": "Import a questionnaire",
       "ok": true,
       "error": null,
-      "ms": 2044,
+      "ms": 2020,
       "c": {
         "click": 4,
         "input": 1,
@@ -110,7 +110,7 @@
         "key": 0,
         "dialog": 1,
         "screen": 1,
-        "waitMs": 791,
+        "waitMs": 793,
         "notes": []
       }
     },
@@ -119,7 +119,7 @@
       "name": "Correct an extracted question",
       "ok": true,
       "error": null,
-      "ms": 446,
+      "ms": 432,
       "c": {
         "click": 2,
         "input": 1,
@@ -136,7 +136,7 @@
       "name": "Prepare an answer manually",
       "ok": true,
       "error": null,
-      "ms": 1030,
+      "ms": 984,
       "c": {
         "click": 4,
         "input": 1,
@@ -153,7 +153,7 @@
       "name": "Generate an answer with the mock provider",
       "ok": true,
       "error": null,
-      "ms": 1149,
+      "ms": 1112,
       "c": {
         "click": 5,
         "input": 0,
@@ -170,7 +170,7 @@
       "name": "Inspect supporting evidence",
       "ok": true,
       "error": null,
-      "ms": 888,
+      "ms": 851,
       "c": {
         "click": 5,
         "input": 0,
@@ -178,7 +178,7 @@
         "key": 0,
         "dialog": 0,
         "screen": 0,
-        "waitMs": 1,
+        "waitMs": 2,
         "notes": []
       }
     },
@@ -187,7 +187,7 @@
       "name": "Resolve contradictory evidence",
       "ok": true,
       "error": null,
-      "ms": 995,
+      "ms": 999,
       "c": {
         "click": 5,
         "input": 0,
@@ -204,7 +204,7 @@
       "name": "Review an unsupported answer",
       "ok": true,
       "error": null,
-      "ms": 763,
+      "ms": 687,
       "c": {
         "click": 4,
         "input": 1,
@@ -221,7 +221,7 @@
       "name": "Edit an answer",
       "ok": true,
       "error": null,
-      "ms": 440,
+      "ms": 428,
       "c": {
         "click": 2,
         "input": 1,
@@ -238,7 +238,7 @@
       "name": "Approve a response",
       "ok": true,
       "error": null,
-      "ms": 1295,
+      "ms": 1284,
       "c": {
         "click": 3,
         "input": 1,
@@ -264,7 +264,7 @@
       "name": "Navigate a large questionnaire (find D.27 of 120)",
       "ok": true,
       "error": null,
-      "ms": 262,
+      "ms": 260,
       "c": {
         "click": 0,
         "input": 1,
@@ -281,7 +281,7 @@
       "name": "Export reviewed answers",
       "ok": true,
       "error": null,
-      "ms": 594,
+      "ms": 570,
       "c": {
         "click": 2,
         "input": 0,
@@ -298,7 +298,7 @@
       "name": "Resume interrupted work (unsaved edit, then reload)",
       "ok": true,
       "error": null,
-      "ms": 1896,
+      "ms": 1906,
       "c": {
         "click": 4,
         "input": 1,
@@ -320,7 +320,7 @@
       "name": "Configure a mock AI provider",
       "ok": true,
       "error": null,
-      "ms": 1409,
+      "ms": 1383,
       "c": {
         "click": 5,
         "input": 2,
@@ -337,7 +337,7 @@
       "name": "Recover from an import failure",
       "ok": true,
       "error": null,
-      "ms": 2525,
+      "ms": 2511,
       "c": {
         "click": 4,
         "input": 1,
@@ -359,7 +359,7 @@
       "name": "Return to an existing project after restarting",
       "ok": true,
       "error": null,
-      "ms": 1712,
+      "ms": 1713,
       "c": {
         "click": 1,
         "input": 0,

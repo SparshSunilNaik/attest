@@ -126,6 +126,40 @@ A separate review agent ran the finished build with the same four personas, on i
 | R15 | P2 | 1024×768 cramped (middle column ~365 px; Export check list short) | **Open**: no page scroll or clipping at that size (tested); layout density unchanged |
 | R16 | P3 | "Close" and "Cancel" both in dialogs; "Private" vs "Private mode"; a cancelled files-first start leaves an empty workspace; connector line over answer text; passage count wording | **Open** |
 
+## Repeat review (round 2, on `d065b16`)
+
+A second agent re-tested every R-item and tried to break the fixes.
+
+| ID | Severity | Finding | Status |
+| --- | --- | --- | --- |
+| R1, R3 | | Exact earlier cases refused, by the server too | Confirmed fixed |
+| R2, R4, R6, R8, R10 | | | Confirmed fixed |
+| N1 | P0 | "Needs confirmation." still reached the client file: change a drafted Yes/No question's type, or save the label on another type, and the answer was approvable in one click while the export prefixed the label | **Fixed** (`534779d`): the barrier applies to the label for any type; exports write Yes/No labels only for Yes/No questions |
+| N2 | P1 | Reworded notes and placeholders passed ("Note: confirmation needed…", mid-sentence, bullet, soft hyphen, "Please confirm with legal…", "<insert date>", "[Company Name]", "XX days", FIXME, "???") | **Fixed**: whole-text matching after removing invisible characters; ordinary prose tested to pass |
+| R5 | P0 (partly) | Draft write-back left cells reading exactly "Yes"/"No" unmarked (also for non-Yes/No questions) | **Fixed**: only real drop-down cells are unmarked, and their rows' comment cells are marked |
+| R7 | P1 (partly) | Focus lost after the dialog and after Yes/No choices; Questionnaire map still 120 tab stops | **Fixed** |
+| R9 | P1 (partly) | "All formats" exported with the provisional name | **Fixed**: the server refuses every format until the company is named |
+| R11 (codes) | P2 (partly) | "Type II in_progress vs Type II type2" in conflict text | **Fixed** (status in words) |
+| R13 | P2 (partly) | Dialog approvals not named; toasts stack | **Fixed** |
+| N3 | P2 | The response XLSX and DOCX (not the client's own workbook) carry internal review columns, an exclusions sheet and "No answer included — Not approved" lines | **Open, owner decision**: these formats are documented as including the evidence appendix and exclusions. The recommended export (the client's own workbook) contains answers only |
+| N4 | P3 | Check tab count omitted answers in the file that are not fully backed | **Fixed** |
+
+## Targeted adversarial check (round 3, on `101d8f1`)
+
+A third agent tried to get notes, placeholders, the "needs confirmation" label or under-acknowledged approvals into approved-only exports, and checked ordinary answers for false refusals. **(a) The "needs confirmation" label: no hole found** (type changes, library reuse and batch drafting held).
+
+| ID | Severity | Finding | Status |
+| --- | --- | --- | --- |
+| T1 | P1 | Notes and placeholders evaded the patterns (lower case, `_TBD_`, `TBDs`, `T.B.D.`, `[Insert date here]`, `{date}`, "Needs confirmation from IT", "Awaiting confirmation", "Not yet confirmed", line breaks, invisible and look-alike characters) | **Fixed** (`74fbfa8`): normalised text; certain cases refused; likely cases need the new `possible_note` acknowledgement in the dialog, never one click |
+| T2 | P1 | False refusals of ordinary prose ("Confirmation is required before an account is deleted.", "5xx", "< four hours", "confirm with MFA", "internal note-taking tool", "to be determined by the customer") | **Fixed**: all tested to pass; an ordinary sentence the verifier reads as a request is no longer a placeholder |
+| T3 | P1 | A stored "supported" state was trusted after its cited source was deleted or superseded: one-click approval with no acknowledgement | **Fixed**: approval checks the cited sources are still current and approved; otherwise the not-fully-supported acknowledgement is required |
+| T4 | P1 | The JSON export ignored the approved-only policy (every revision, notes, decision notes) | **Fixed**: approved answers only; the full record only under the DRAFT policy |
+| T5 | P1 | DRAFT write-back: a Yes/No row whose comment cell is a formula or merged had no marker | **Fixed**: every cell in a DRAFT copy is marked |
+| T6 | P1 | The evidence appendix quotes cited passages verbatim, including any internal remark inside a source document | **Open, owner decision** (with N3): the appendix is part of the response XLSX/DOCX formats; the recommended export (the client's own workbook) has no appendix |
+| T7 | P2 | A question's section or reference can carry a note into an approved export; editing them does not withdraw approval | **Open**: these are the client's own labels from their file; not checked |
+| T8 | P2 | An XLSX write-back whose fidelity check fails still produces a file (the failure is reported) | **Open** (pre-existing behaviour; the Export screen shows the fidelity result) |
+
+
 ## Not changed, on purpose
 
 - Evidence thresholds, verification rules and expected evaluation outcomes: unchanged (evaluation gates in the checkpoint register).
