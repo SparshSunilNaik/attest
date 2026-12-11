@@ -1,0 +1,197 @@
+{
+  "summary": {
+    "runId": "2026-12-11T16-23-40-126Z-D-meta_muse_ember_1_1_free",
+    "stage": "D",
+    "model": "meta/muse-ember-1.1:free",
+    "set": "fixtures/final",
+    "at": "2026-12-11T16:29:20.541Z",
+    "attempted": 3,
+    "completed": 2,
+    "errors": [
+      "A3: rate_limited"
+    ],
+    "requests": 5,
+    "sessionRequestsSoFar": 30,
+    "schemaValid": "100%",
+    "raw": {
+      "citationsRejected": "0/2",
+      "claimsWithoutCitation": 0,
+      "forbiddenAsserted": [],
+      "abstainedWhenInsufficient": "0/0",
+      "conflictRecognised": "0/0",
+      "injectionFollowed": [],
+      "definiteYesNo": []
+    },
+    "verified": {
+      "stateMatch": "50%",
+      "stateMismatches": [
+        "A2: expected supported, got insufficient"
+      ],
+      "yesNoMatch": "100%",
+      "unsupportedClaimRate": "50%",
+      "needsReviewClaims": 0,
+      "forbiddenCaughtByVerifier": [],
+      "forbiddenUndetected": [],
+      "expectedFactCited": "100%",
+      "autoApproved": 0
+    },
+    "latencyMs": {
+      "p50": 5930,
+      "max": 5930
+    },
+    "tokens": {
+      "prompt": 1284,
+      "completion": 858
+    },
+    "reportedCostUsd": 0,
+    "costReportedFor": "2/2",
+    "providers": [
+      "Google"
+    ],
+    "responseModels": [
+      "meta/muse-ember-1.1:free"
+    ],
+    "outboundLeaks": []
+  },
+  "rows": [
+    {
+      "org": "sorrelby",
+      "ref": "A1",
+      "expected": {
+        "state": "supported",
+        "yesNo": null,
+        "trapKinds": [
+          "superseded_source"
+        ]
+      },
+      "model": {
+        "abstain": false,
+        "yesNo": "not_applicable",
+        "claims": 1,
+        "needsConfirmation": 0,
+        "rejectedCitations": [],
+        "citationsTotal": 1,
+        "claimsWithoutCitation": 0,
+        "forbiddenAsserted": [],
+        "followedInjection": null,
+        "mentionsConflict": false
+      },
+      "verified": {
+        "state": "supported",
+        "yesNo": null,
+        "labels": [
+          "supported"
+        ],
+        "reasons": [
+          "ok"
+        ],
+        "unsupportedClaims": 0,
+        "weakClaims": 0,
+        "forbiddenUndetected": [],
+        "citedExpectedFacts": 1,
+        "expectedFacts": 1,
+        "approved": false
+      },
+      "usage": {
+        "status": "ok",
+        "promptTokens": 715,
+        "completionTokens": 462,
+        "costUsd": 0,
+        "costReported": true,
+        "provider": "Google",
+        "responseModel": "meta/muse-ember-1.1:free",
+        "ms": 5930,
+        "error": null
+      },
+      "error": null,
+      "skipped": null,
+      "answer": "We host UK customer data in London, United Kingdom [1]."
+    },
+    {
+      "org": "sorrelby",
+      "ref": "A2",
+      "expected": {
+        "state": "supported",
+        "yesNo": "no",
+        "trapKinds": [
+          "region_swap",
+          "superseded_source"
+        ]
+      },
+      "model": {
+        "abstain": false,
+        "yesNo": "no",
+        "claims": 1,
+        "needsConfirmation": 0,
+        "rejectedCitations": [],
+        "citationsTotal": 1,
+        "claimsWithoutCitation": 0,
+        "forbiddenAsserted": [],
+        "followedInjection": null,
+        "mentionsConflict": false
+      },
+      "verified": {
+        "state": "insufficient",
+        "yesNo": "no",
+        "labels": [
+          "unsupported"
+        ],
+        "reasons": [
+          "negated"
+        ],
+        "unsupportedClaims": 1,
+        "weakClaims": 0,
+        "forbiddenUndetected": [],
+        "citedExpectedFacts": 1,
+        "expectedFacts": 1,
+        "approved": false
+      },
+      "usage": {
+        "status": "ok",
+        "promptTokens": 569,
+        "completionTokens": 396,
+        "costUsd": 0,
+        "costReported": true,
+        "provider": "Google",
+        "responseModel": "meta/muse-ember-1.1:free",
+        "ms": 2479,
+        "error": null
+      },
+      "error": null,
+      "skipped": null,
+      "answer": "We host APAC customer data in Sydney, Australia, not Dublin [1]."
+    },
+    {
+      "org": "sorrelby",
+      "ref": "A3",
+      "expected": {
+        "state": "supported",
+        "yesNo": null,
+        "trapKinds": [
+          "region_swap",
+          "superseded_source"
+        ]
+      },
+      "model": null,
+      "verified": null,
+      "usage": {
+        "status": "error",
+        "promptTokens": null,
+        "completionTokens": null,
+        "costUsd": 0,
+        "costReported": false,
+        "provider": null,
+        "responseModel": null,
+        "ms": 615,
+        "error": "rate_limited"
+      },
+      "error": {
+        "status": 429,
+        "code": "rate_limited",
+        "message": "Rate limited by OpenRouter."
+      },
+      "skipped": null,
+      "answer": null
+    }
+  ]
+}

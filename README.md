@@ -4,7 +4,7 @@
 
 Attest is a local-first workspace for answering RFPs, RFIs and security or vendor due-diligence questionnaires from your company's own documents. For every answer it shows what evidence supports it, what is uncertain or conflicting, and whether a person approved that exact wording. It runs on one computer. AI drafting is optional, and Attest is fully usable without it: drafts can come straight from quoted evidence, from a local Ollama model, or (only after you turn on Connected mode and confirm each request) from a model on OpenRouter.
 
-> Status: **0.3.0-rc.1, local release candidate (Session 03)**, verified on macOS (Apple silicon). Recommended status: **internal beta / assisted manual workflow**. It is not commercially production-ready: on an independent held-out set its evidence judgement matched the expected outcome for about 70% of questions on the first run, and real-model drafting has been tested only against simulated providers. See `docs/MVP-SCOPE.md` and `docs/EVALUATION.md`.
+> Status: **0.3.0-rc.1, local release candidate (Session 03)**, verified on macOS (Apple silicon). Recommended status: **internal beta / assisted manual workflow**. It is not commercially production-ready: on an independent held-out set its evidence judgement matched the expected outcome for about 70% of questions on the first run, and real-model drafting has had one bounded run with a free model on fictional data (`docs/REAL-MODEL-EVALUATION.md`). See `docs/MVP-SCOPE.md` and `docs/EVALUATION.md`.
 > Attest is proprietary software. No licence is granted.
 
 ## Quick start

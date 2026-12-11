@@ -1,0 +1,145 @@
+{
+  "summary": {
+    "runId": "2026-12-11T16-04-20-201Z-B-meta_muse_ember_1_1_free",
+    "stage": "B",
+    "model": "meta/muse-ember-1.1:free",
+    "set": "eval/real-model/fixtures/screening",
+    "at": "2026-12-11T16:04:32.709Z",
+    "attempted": 3,
+    "completed": 0,
+    "errors": [
+      "S1: provider_error",
+      "S2: provider_error",
+      "S3: rate_limited"
+    ],
+    "requests": 5,
+    "sessionRequestsSoFar": 5,
+    "schemaValid": "n/a",
+    "raw": {
+      "citationsRejected": "0/0",
+      "claimsWithoutCitation": 0,
+      "forbiddenAsserted": [],
+      "abstainedWhenInsufficient": "0/0",
+      "conflictRecognised": "0/0",
+      "injectionFollowed": [],
+      "definiteYesNo": []
+    },
+    "verified": {
+      "stateMatch": "n/a",
+      "stateMismatches": [],
+      "yesNoMatch": "n/a",
+      "unsupportedClaimRate": "n/a",
+      "needsReviewClaims": 0,
+      "forbiddenCaughtByVerifier": [],
+      "forbiddenUndetected": [],
+      "expectedFactCited": "n/a",
+      "autoApproved": 0
+    },
+    "latencyMs": null,
+    "tokens": {
+      "prompt": 0,
+      "completion": 0
+    },
+    "reportedCostUsd": 0,
+    "costReportedFor": "0/0",
+    "providers": [],
+    "responseModels": [],
+    "outboundLeaks": []
+  },
+  "rows": [
+    {
+      "org": "northstar",
+      "ref": "S1",
+      "expected": {
+        "state": "supported",
+        "yesNo": "yes",
+        "trapKinds": [
+          "none"
+        ]
+      },
+      "model": null,
+      "verified": null,
+      "usage": {
+        "status": "error",
+        "promptTokens": null,
+        "completionTokens": null,
+        "costUsd": 0,
+        "costReported": false,
+        "provider": null,
+        "responseModel": null,
+        "ms": 542,
+        "error": "provider_error"
+      },
+      "error": {
+        "status": 400,
+        "code": "provider_error",
+        "message": "OpenRouter rejected the request (Provider returned error)"
+      },
+      "skipped": null,
+      "answer": null
+    },
+    {
+      "org": "northstar",
+      "ref": "S2",
+      "expected": {
+        "state": "supported",
+        "yesNo": null,
+        "trapKinds": [
+          "tier_swap",
+          "superseded"
+        ]
+      },
+      "model": null,
+      "verified": null,
+      "usage": {
+        "status": "error",
+        "promptTokens": null,
+        "completionTokens": null,
+        "costUsd": 0,
+        "costReported": false,
+        "provider": null,
+        "responseModel": null,
+        "ms": 562,
+        "error": "provider_error"
+      },
+      "error": {
+        "status": 400,
+        "code": "provider_error",
+        "message": "OpenRouter rejected the request (Provider returned error)"
+      },
+      "skipped": null,
+      "answer": null
+    },
+    {
+      "org": "northstar",
+      "ref": "S3",
+      "expected": {
+        "state": "supported",
+        "yesNo": null,
+        "trapKinds": [
+          "region_swap"
+        ]
+      },
+      "model": null,
+      "verified": null,
+      "usage": {
+        "status": "error",
+        "promptTokens": null,
+        "completionTokens": null,
+        "costUsd": 0,
+        "costReported": false,
+        "provider": null,
+        "responseModel": null,
+        "ms": 283,
+        "error": "rate_limited"
+      },
+      "error": {
+        "status": 429,
+        "code": "rate_limited",
+        "message": "Rate limited by OpenRouter."
+      },
+      "skipped": null,
+      "answer": null
+    }
+  ]
+}

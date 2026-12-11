@@ -72,3 +72,7 @@ See `EVALUATION.md` (Session 03) for the decision. Remote embeddings remain opti
 ### Embeddings check (2026-12-11)
 
 The public embedding catalogue lists 42 models; two are priced at zero (`nvidia/nemotron-3.5-embed-1b:free`, `nvidia/nemotron-3.5-embed-8b:free`, each served by one Nvidia endpoint at $0). Neither free id has an endpoint on OpenRouter's zero-data-retention list. Under Attest's default privacy settings a remote index would therefore be refused before any text is sent, and relaxing the setting is not something Attest does on its own. **Decision: remote embeddings stay disabled; retrieval remains local SQLite FTS5 with the lexical improvements made in Session 03.** Embedding the owner's vault was never considered. The free-only check now applies the same endpoint and ZDR tests to embedding models as to chat models.
+
+## Findings from the first real requests (2026-12-11)
+
+See `REAL-MODEL-EVALUATION.md`. In short: `meta/muse-ember-1.1:free` is a reasoning model, so requests to reasoning-capable models now ask for `reasoning: {effort: "low", exclude: true}` and allow 4,096 output tokens. Its Google endpoint requires closed schemas (`additionalProperties: false`). It writes evidence labels into its prose (now removed). Every successful response reported `usage.cost` 0 and was served by Google, the ZDR endpoint. The free endpoint returned 429 after a few requests even at 20 s spacing.

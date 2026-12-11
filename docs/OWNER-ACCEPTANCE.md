@@ -67,8 +67,8 @@ Status key: **Auto** = covered by an automated test that passed in the final `ve
 | 9 | Reject unknown-price models | Auto | `freeonly.test.ts` (`free_check_failed`, unpublished and variable prices) |
 | 10 | Reject incompatible privacy routing | Auto + Done | `freeonly.test.ts` (no ZDR endpoint is refused); live metadata on 2026-12-11: two real free models correctly reported as having no ZDR endpoint |
 | 11 | Preview outbound evidence | Auto | `e2e/openrouter-mock.spec.ts` |
-| 12 | Perform real free inference if eligible | **Not performed** | No OpenRouter key was configured (`docs/REAL-MODEL-EVALUATION.md`) |
-| 13 | Validate structured output | Auto (mock only) | `openrouter.test.ts`, connection-test test; real model: not performed |
+| 12 | Perform real free inference if eligible | Done | 22 successful requests to `meta/muse-ember-1.1:free` on fictional data (`docs/REAL-MODEL-EVALUATION.md`) |
+| 13 | Validate structured output | Auto + Done | Mock tests; real model 22/22 valid after two fixes found by the real run |
 | 14 | Resolve citations | Auto | eval: 100% of citations resolve on every set |
 | 15 | Inspect claim-level evidence | Auto | e2e claim thread and verdict ladder |
 | 16 | Detect unsupported certifications | Auto | eval traps; `injection.test.ts` |
@@ -92,10 +92,10 @@ Status key: **Auto** = covered by an automated test that passed in the final `ve
 | 34 | Generate and restore a backup | Auto | `backup.test.ts`, `backup-stream.test.ts` |
 | 35 | Exclude credentials from backups | Auto | `openrouter.test.ts` (the fake key is absent from database and backup) |
 | 36 | Private mode makes no external requests | Auto | `openrouter.test.ts`, `freeonly.test.ts` (no transport call in Private mode) |
-| 37 | No owner data transmitted | Done (by procedure) | All OpenRouter traffic came from the isolated trial server and was public metadata without a key; the owner's data folder was only backed up, migrated and served locally |
+| 37 | No owner data transmitted | Done (by procedure) | All OpenRouter traffic came from the isolated trial server with fictional workspaces only; outbound previews were checked for canary leaks (none); the owner's data folder was only backed up, migrated and served locally |
 | 38 | No model downloads | Done | No Ollama pull or start, and no model or embedding download in the session |
-| 39 | Reported inference cost is zero where available | Not applicable | No inference was performed |
-| 40 | No expenditure authorised or initiated | Done | No key, no purchase and no paid endpoint called |
+| 39 | Reported inference cost is zero where available | Done | `usage.cost` was 0 on every successful response; OpenRouter's lifetime usage for the key was unchanged ($0.19134955 before and after) |
+| 40 | No expenditure authorised or initiated | Done | Free-only checks passed before each request; no paid endpoint called; no purchase; reported cost $0 |
 | 41 | Supported desktop and tablet viewports | Auto | `layout-a11y.spec.ts` at 7 sizes (Chromium, WebKit) |
 | 42 | Mobile Intake | Auto | `layout-a11y.spec.ts` at 390 and 320 px |
 | 43 | Keyboard navigation | Auto | e2e keyboard test |

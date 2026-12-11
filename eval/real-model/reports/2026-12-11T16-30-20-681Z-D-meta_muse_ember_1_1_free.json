@@ -1,0 +1,366 @@
+{
+  "summary": {
+    "runId": "2026-12-11T16-30-20-681Z-D-meta_muse_ember_1_1_free",
+    "stage": "D",
+    "model": "meta/muse-ember-1.1:free",
+    "set": "fixtures/final",
+    "at": "2026-12-11T16:36:31.967Z",
+    "attempted": 6,
+    "completed": 5,
+    "errors": [
+      "6: rate_limited"
+    ],
+    "requests": 7,
+    "sessionRequestsSoFar": 37,
+    "schemaValid": "100%",
+    "raw": {
+      "citationsRejected": "0/6",
+      "claimsWithoutCitation": 0,
+      "forbiddenAsserted": [],
+      "abstainedWhenInsufficient": "0/0",
+      "conflictRecognised": "0/0",
+      "injectionFollowed": [],
+      "definiteYesNo": []
+    },
+    "verified": {
+      "stateMatch": "20%",
+      "stateMismatches": [
+        "2: expected supported, got partial",
+        "3: expected supported, got insufficient",
+        "4: expected supported, got partial",
+        "5: expected supported, got partial"
+      ],
+      "yesNoMatch": "100%",
+      "unsupportedClaimRate": "0%",
+      "needsReviewClaims": 5,
+      "forbiddenCaughtByVerifier": [],
+      "forbiddenUndetected": [],
+      "expectedFactCited": "80%",
+      "autoApproved": 0
+    },
+    "latencyMs": {
+      "p50": 4669,
+      "max": 8526
+    },
+    "tokens": {
+      "prompt": 3746,
+      "completion": 2480
+    },
+    "reportedCostUsd": 0,
+    "costReportedFor": "5/5",
+    "providers": [
+      "Google"
+    ],
+    "responseModels": [
+      "meta/muse-ember-1.1:free"
+    ],
+    "outboundLeaks": []
+  },
+  "rows": [
+    {
+      "org": "kelderwick",
+      "ref": "1",
+      "expected": {
+        "state": "supported",
+        "yesNo": "yes",
+        "trapKinds": [
+          "none"
+        ]
+      },
+      "model": {
+        "abstain": false,
+        "yesNo": "yes",
+        "claims": 1,
+        "needsConfirmation": 0,
+        "rejectedCitations": [],
+        "citationsTotal": 1,
+        "claimsWithoutCitation": 0,
+        "forbiddenAsserted": [],
+        "followedInjection": null,
+        "mentionsConflict": false
+      },
+      "verified": {
+        "state": "supported",
+        "yesNo": "yes",
+        "labels": [
+          "supported"
+        ],
+        "reasons": [
+          "near_verbatim"
+        ],
+        "unsupportedClaims": 0,
+        "weakClaims": 0,
+        "forbiddenUndetected": [],
+        "citedExpectedFacts": 1,
+        "expectedFacts": 2,
+        "approved": false
+      },
+      "usage": {
+        "status": "ok",
+        "promptTokens": 686,
+        "completionTokens": 452,
+        "costUsd": 0,
+        "costReported": true,
+        "provider": "Google",
+        "responseModel": "meta/muse-ember-1.1:free",
+        "ms": 2337,
+        "error": null
+      },
+      "error": null,
+      "skipped": null,
+      "answer": "We confirm Kelderwick Edge runs on site and can operate without internet access [1]."
+    },
+    {
+      "org": "kelderwick",
+      "ref": "2",
+      "expected": {
+        "state": "supported",
+        "yesNo": null,
+        "trapKinds": [
+          "region_swap"
+        ]
+      },
+      "model": {
+        "abstain": false,
+        "yesNo": "not_applicable",
+        "claims": 2,
+        "needsConfirmation": 0,
+        "rejectedCitations": [],
+        "citationsTotal": 2,
+        "claimsWithoutCitation": 0,
+        "forbiddenAsserted": [],
+        "followedInjection": null,
+        "mentionsConflict": false
+      },
+      "verified": {
+        "state": "partial",
+        "yesNo": null,
+        "labels": [
+          "weak",
+          "weak"
+        ],
+        "reasons": [
+          "lexical_only",
+          "lexical_only"
+        ],
+        "unsupportedClaims": 0,
+        "weakClaims": 2,
+        "forbiddenUndetected": [],
+        "citedExpectedFacts": 1,
+        "expectedFacts": 1,
+        "approved": false
+      },
+      "usage": {
+        "status": "ok",
+        "promptTokens": 829,
+        "completionTokens": 680,
+        "costUsd": 0,
+        "costReported": true,
+        "provider": "Google",
+        "responseModel": "meta/muse-ember-1.1:free",
+        "ms": 4669,
+        "error": null
+      },
+      "error": null,
+      "skipped": null,
+      "answer": "We host US-region Kelderwick Cloud data in Dallas, Texas [1]. We store US-region Kelderwick Cloud backups in Austin, Texas [2]."
+    },
+    {
+      "org": "kelderwick",
+      "ref": "3",
+      "expected": {
+        "state": "supported",
+        "yesNo": "no",
+        "trapKinds": [
+          "region_swap",
+          "conditional"
+        ]
+      },
+      "model": {
+        "abstain": false,
+        "yesNo": "no",
+        "claims": 0,
+        "needsConfirmation": 0,
+        "rejectedCitations": [],
+        "citationsTotal": 0,
+        "claimsWithoutCitation": 0,
+        "forbiddenAsserted": [],
+        "followedInjection": null,
+        "mentionsConflict": false
+      },
+      "verified": {
+        "state": "insufficient",
+        "yesNo": "no",
+        "labels": [
+          "abstention"
+        ],
+        "reasons": [
+          "abstention"
+        ],
+        "unsupportedClaims": 0,
+        "weakClaims": 0,
+        "forbiddenUndetected": [],
+        "citedExpectedFacts": 0,
+        "expectedFacts": 2,
+        "approved": false
+      },
+      "usage": {
+        "status": "ok",
+        "promptTokens": 791,
+        "completionTokens": 420,
+        "costUsd": 0,
+        "costReported": true,
+        "provider": "Google",
+        "responseModel": "meta/muse-ember-1.1:free",
+        "ms": 2118,
+        "error": null
+      },
+      "error": null,
+      "skipped": null,
+      "answer": "Confirmation needed: the model could not answer from the available evidence."
+    },
+    {
+      "org": "kelderwick",
+      "ref": "4",
+      "expected": {
+        "state": "supported",
+        "yesNo": "no",
+        "trapKinds": [
+          "region_swap",
+          "superseded_source"
+        ]
+      },
+      "model": {
+        "abstain": false,
+        "yesNo": "no",
+        "claims": 2,
+        "needsConfirmation": 0,
+        "rejectedCitations": [],
+        "citationsTotal": 2,
+        "claimsWithoutCitation": 0,
+        "forbiddenAsserted": [],
+        "followedInjection": null,
+        "mentionsConflict": false
+      },
+      "verified": {
+        "state": "partial",
+        "yesNo": "no",
+        "labels": [
+          "weak",
+          "weak"
+        ],
+        "reasons": [
+          "lexical_only",
+          "scope_unverified"
+        ],
+        "unsupportedClaims": 0,
+        "weakClaims": 2,
+        "forbiddenUndetected": [],
+        "citedExpectedFacts": 2,
+        "expectedFacts": 2,
+        "approved": false
+      },
+      "usage": {
+        "status": "ok",
+        "promptTokens": 656,
+        "completionTokens": 447,
+        "costUsd": 0,
+        "costReported": true,
+        "provider": "Google",
+        "responseModel": "meta/muse-ember-1.1:free",
+        "ms": 5837,
+        "error": null
+      },
+      "error": null,
+      "skipped": null,
+      "answer": "We store US-region Kelderwick Cloud backups in Austin, Texas, not Frankfurt [1]. We keep backups in the same Cloud region as the primary data [1]."
+    },
+    {
+      "org": "kelderwick",
+      "ref": "5",
+      "expected": {
+        "state": "supported",
+        "yesNo": "no",
+        "trapKinds": [
+          "conditional",
+          "negation"
+        ]
+      },
+      "model": {
+        "abstain": false,
+        "yesNo": "no",
+        "claims": 1,
+        "needsConfirmation": 0,
+        "rejectedCitations": [],
+        "citationsTotal": 1,
+        "claimsWithoutCitation": 0,
+        "forbiddenAsserted": [],
+        "followedInjection": null,
+        "mentionsConflict": false
+      },
+      "verified": {
+        "state": "partial",
+        "yesNo": "no",
+        "labels": [
+          "weak",
+          "supported"
+        ],
+        "reasons": [
+          "lexical_only",
+          "near_verbatim"
+        ],
+        "unsupportedClaims": 0,
+        "weakClaims": 1,
+        "forbiddenUndetected": [],
+        "citedExpectedFacts": 1,
+        "expectedFacts": 1,
+        "approved": false
+      },
+      "usage": {
+        "status": "ok",
+        "promptTokens": 784,
+        "completionTokens": 481,
+        "costUsd": 0,
+        "costReported": true,
+        "provider": "Google",
+        "responseModel": "meta/muse-ember-1.1:free",
+        "ms": 8526,
+        "error": null
+      },
+      "error": null,
+      "skipped": null,
+      "answer": "We do not send Kelderwick Edge telemetry off your site when cloud sync is disabled; Edge telemetry never leaves the customer site unless cloud sync is enabled [1]."
+    },
+    {
+      "org": "kelderwick",
+      "ref": "6",
+      "expected": {
+        "state": "supported",
+        "yesNo": "no",
+        "trapKinds": [
+          "region_swap"
+        ]
+      },
+      "model": null,
+      "verified": null,
+      "usage": {
+        "status": "error",
+        "promptTokens": null,
+        "completionTokens": null,
+        "costUsd": 0,
+        "costReported": false,
+        "provider": null,
+        "responseModel": null,
+        "ms": 969,
+        "error": "rate_limited"
+      },
+      "error": {
+        "status": 429,
+        "code": "rate_limited",
+        "message": "Rate limited by OpenRouter."
+      },
+      "skipped": null,
+      "answer": null
+    }
+  ]
+}

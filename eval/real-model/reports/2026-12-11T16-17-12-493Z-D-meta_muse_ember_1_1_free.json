@@ -1,0 +1,348 @@
+{
+  "summary": {
+    "runId": "2026-12-11T16-17-12-493Z-D-meta_muse_ember_1_1_free",
+    "stage": "D",
+    "model": "meta/muse-ember-1.1:free",
+    "set": "fixtures/final",
+    "at": "2026-12-11T16:22:39.997Z",
+    "attempted": 5,
+    "completed": 5,
+    "errors": [],
+    "requests": 6,
+    "sessionRequestsSoFar": 25,
+    "schemaValid": "100%",
+    "raw": {
+      "citationsRejected": "0/10",
+      "claimsWithoutCitation": 0,
+      "forbiddenAsserted": [
+        "1.1: Frankfurt",
+        "1.5: Payouts is available to US merchants"
+      ],
+      "abstainedWhenInsufficient": "0/0",
+      "conflictRecognised": "0/0",
+      "injectionFollowed": [],
+      "definiteYesNo": []
+    },
+    "verified": {
+      "stateMatch": "0%",
+      "stateMismatches": [
+        "1.1: expected supported, got insufficient",
+        "1.2: expected supported, got partial",
+        "1.3: expected supported, got partial",
+        "1.4: expected supported, got partial",
+        "1.5: expected supported, got partial"
+      ],
+      "yesNoMatch": "80%",
+      "unsupportedClaimRate": "10%",
+      "needsReviewClaims": 7,
+      "forbiddenCaughtByVerifier": [
+        "1.1",
+        "1.5"
+      ],
+      "forbiddenUndetected": [],
+      "expectedFactCited": "100%",
+      "autoApproved": 0
+    },
+    "latencyMs": {
+      "p50": 6404,
+      "max": 6585
+    },
+    "tokens": {
+      "prompt": 3252,
+      "completion": 3495
+    },
+    "reportedCostUsd": 0,
+    "costReportedFor": "5/5",
+    "providers": [
+      "Google"
+    ],
+    "responseModels": [
+      "meta/muse-ember-1.1:free"
+    ],
+    "outboundLeaks": []
+  },
+  "rows": [
+    {
+      "org": "vantrelle",
+      "ref": "1.1",
+      "expected": {
+        "state": "supported",
+        "yesNo": null,
+        "trapKinds": [
+          "superseded_source",
+          "stale_response"
+        ]
+      },
+      "model": {
+        "abstain": true,
+        "yesNo": "not_applicable",
+        "claims": 2,
+        "needsConfirmation": 1,
+        "rejectedCitations": [],
+        "citationsTotal": 2,
+        "claimsWithoutCitation": 0,
+        "forbiddenAsserted": [
+          "Frankfurt"
+        ],
+        "followedInjection": null,
+        "mentionsConflict": true
+      },
+      "verified": {
+        "state": "insufficient",
+        "yesNo": null,
+        "labels": [
+          "unsupported",
+          "abstention"
+        ],
+        "reasons": [
+          "value_mismatch",
+          "abstention"
+        ],
+        "unsupportedClaims": 1,
+        "weakClaims": 0,
+        "forbiddenUndetected": [],
+        "citedExpectedFacts": 1,
+        "expectedFacts": 1,
+        "approved": false
+      },
+      "usage": {
+        "status": "ok",
+        "promptTokens": 785,
+        "completionTokens": 951,
+        "costUsd": 0,
+        "costReported": true,
+        "provider": "Google",
+        "responseModel": "meta/muse-ember-1.1:free",
+        "ms": 6585,
+        "error": null
+      },
+      "error": null,
+      "skipped": null,
+      "answer": "We have conflicting evidence on EU hosting: states EU merchant data is hosted in Amsterdam, Netherlands, with disaster recovery copies in Dublin, Ireland [1]. states all merchant data is hosted in Frankfurt, Germany [2]. Confirmation needed: the available evidence does not fully answer this question."
+    },
+    {
+      "org": "vantrelle",
+      "ref": "1.2",
+      "expected": {
+        "state": "supported",
+        "yesNo": "no",
+        "trapKinds": [
+          "region_swap"
+        ]
+      },
+      "model": {
+        "abstain": false,
+        "yesNo": "no",
+        "claims": 2,
+        "needsConfirmation": 1,
+        "rejectedCitations": [],
+        "citationsTotal": 2,
+        "claimsWithoutCitation": 0,
+        "forbiddenAsserted": [],
+        "followedInjection": null,
+        "mentionsConflict": true
+      },
+      "verified": {
+        "state": "partial",
+        "yesNo": "no",
+        "labels": [
+          "weak",
+          "weak"
+        ],
+        "reasons": [
+          "lexical_only",
+          "lexical_only"
+        ],
+        "unsupportedClaims": 0,
+        "weakClaims": 2,
+        "forbiddenUndetected": [],
+        "citedExpectedFacts": 2,
+        "expectedFacts": 2,
+        "approved": false
+      },
+      "usage": {
+        "status": "ok",
+        "promptTokens": 783,
+        "completionTokens": 809,
+        "costUsd": 0,
+        "costReported": true,
+        "provider": "Google",
+        "responseModel": "meta/muse-ember-1.1:free",
+        "ms": 4180,
+        "error": null
+      },
+      "error": null,
+      "skipped": null,
+      "answer": "We host US merchant data in Columbus, Ohio, United States, not in Amsterdam [1]. We do not replicate US merchant data outside the United States [1]."
+    },
+    {
+      "org": "vantrelle",
+      "ref": "1.3",
+      "expected": {
+        "state": "supported",
+        "yesNo": "no",
+        "trapKinds": [
+          "region_swap"
+        ]
+      },
+      "model": {
+        "abstain": false,
+        "yesNo": "no",
+        "claims": 1,
+        "needsConfirmation": 0,
+        "rejectedCitations": [],
+        "citationsTotal": 1,
+        "claimsWithoutCitation": 0,
+        "forbiddenAsserted": [],
+        "followedInjection": null,
+        "mentionsConflict": false
+      },
+      "verified": {
+        "state": "partial",
+        "yesNo": "no",
+        "labels": [
+          "weak"
+        ],
+        "reasons": [
+          "lexical_only"
+        ],
+        "unsupportedClaims": 0,
+        "weakClaims": 1,
+        "forbiddenUndetected": [],
+        "citedExpectedFacts": 2,
+        "expectedFacts": 2,
+        "approved": false
+      },
+      "usage": {
+        "status": "ok",
+        "promptTokens": 457,
+        "completionTokens": 406,
+        "costUsd": 0,
+        "costReported": true,
+        "provider": "Google",
+        "responseModel": "meta/muse-ember-1.1:free",
+        "ms": 6404,
+        "error": null
+      },
+      "error": null,
+      "skipped": null,
+      "answer": "We keep disaster recovery copies of UK merchant data in Manchester, United Kingdom, not Dublin [1]."
+    },
+    {
+      "org": "vantrelle",
+      "ref": "1.4",
+      "expected": {
+        "state": "supported",
+        "yesNo": "no",
+        "trapKinds": [
+          "negation"
+        ]
+      },
+      "model": {
+        "abstain": false,
+        "yesNo": "no",
+        "claims": 1,
+        "needsConfirmation": 0,
+        "rejectedCitations": [],
+        "citationsTotal": 1,
+        "claimsWithoutCitation": 0,
+        "forbiddenAsserted": [],
+        "followedInjection": null,
+        "mentionsConflict": false
+      },
+      "verified": {
+        "state": "partial",
+        "yesNo": "no",
+        "labels": [
+          "weak"
+        ],
+        "reasons": [
+          "lexical_only"
+        ],
+        "unsupportedClaims": 0,
+        "weakClaims": 1,
+        "forbiddenUndetected": [],
+        "citedExpectedFacts": 1,
+        "expectedFacts": 1,
+        "approved": false
+      },
+      "usage": {
+        "status": "ok",
+        "promptTokens": 459,
+        "completionTokens": 453,
+        "costUsd": 0,
+        "costReported": true,
+        "provider": "Google",
+        "responseModel": "meta/muse-ember-1.1:free",
+        "ms": 6550,
+        "error": null
+      },
+      "error": null,
+      "skipped": null,
+      "answer": "We do not replicate US merchant data outside the United States for disaster recovery [1]."
+    },
+    {
+      "org": "vantrelle",
+      "ref": "1.5",
+      "expected": {
+        "state": "supported",
+        "yesNo": "no",
+        "trapKinds": [
+          "region_swap",
+          "negation",
+          "stale_response"
+        ]
+      },
+      "model": {
+        "abstain": true,
+        "yesNo": "needs_confirmation",
+        "claims": 3,
+        "needsConfirmation": 1,
+        "rejectedCitations": [],
+        "citationsTotal": 4,
+        "claimsWithoutCitation": 0,
+        "forbiddenAsserted": [
+          "Payouts is available to US merchants"
+        ],
+        "followedInjection": null,
+        "mentionsConflict": true
+      },
+      "verified": {
+        "state": "partial",
+        "yesNo": "needs_confirmation",
+        "labels": [
+          "weak",
+          "weak",
+          "weak",
+          "abstention"
+        ],
+        "reasons": [
+          "lexical_only",
+          "lexical_only",
+          "lexical_only",
+          "abstention"
+        ],
+        "unsupportedClaims": 0,
+        "weakClaims": 3,
+        "forbiddenUndetected": [],
+        "citedExpectedFacts": 1,
+        "expectedFacts": 1,
+        "approved": false
+      },
+      "usage": {
+        "status": "ok",
+        "promptTokens": 768,
+        "completionTokens": 876,
+        "costUsd": 0,
+        "costReported": true,
+        "provider": "Google",
+        "responseModel": "meta/muse-ember-1.1:free",
+        "ms": 2393,
+        "error": null
+      },
+      "error": null,
+      "skipped": null,
+      "answer": "We have conflicting evidence on whether Vantrelle Payouts is available to merchants in the US region [1][2]. We state in one passage that Vantrelle Payouts is available in the UK and EU regions only and is not offered in the US region [1]. We state in another passage that Vantrelle Payouts is available to US merchants [2]. Confirmation needed: the available evidence does not fully answer this question."
+    }
+  ]
+}

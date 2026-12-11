@@ -39,7 +39,11 @@ Session 03 covers real free-model inference, intelligence reliability, product r
 | 20 | `5ee0207` | Design review round 3 fixes | **verify --full passed; pushed (stable)** | — | Stable checkpoint |
 | 21 | `b39ca60` | Film tooling and static showcase | Film encoded and decoded; showcase checked in a browser | — | Revert |
 | 22 | `779cf14` | `fflate` 0.8.3, `unzipper` 0.12.4 | Unit tests, eval gate, licence audit, `pnpm audit --prod` | Lockfile change | Revert |
-| 23 | (docs and release) | Documentation, sales kit, example package, release scripts, version 0.3.0-rc.1 | See the final rows below | — | — |
+| 23 | `bfa42a3` | Documentation, sales kit, example package, release scripts, version 0.3.0-rc.1 | — | — | — |
+| 24 | `08fc8cf` | Merge facts quoted by two sources; final screenshots | Unit and e2e tests | — | Revert |
+| 25 | `eab821c` | Handover | **verify --full passed; pushed (stable)**; release candidate built from this commit | — | Stable checkpoint |
+| 26 | `c1906e0` | Real-model integration fixes (reasoning, closed schema, provider reasons, inline labels, harness pacing) | **verify --full passed; pushed (stable)** | — | Stable checkpoint |
+| 27 | (final) | Real-model results and documentation updates | See `docs/HANDOVER.md` | — | — |
 
 ## Rollback
 

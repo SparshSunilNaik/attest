@@ -170,7 +170,7 @@ XLSX write-back passed its fidelity check (cells, formulas, merges, validation, 
 
 # Session 03 (2026-12-11)
 
-All results are for the **deterministic pipeline** (no model). No real model was run in Session 03 (see `REAL-MODEL-EVALUATION.md`); model-assisted and deterministic results are never combined.
+All results in this section are for the **deterministic pipeline** (no model). A bounded real-model trial is reported separately in `REAL-MODEL-EVALUATION.md`; model-assisted and deterministic results are never combined.
 
 ## Fresh independent held-out set (`fixtures/final`)
 

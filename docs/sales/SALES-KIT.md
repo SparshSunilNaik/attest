@@ -43,7 +43,7 @@ Use the fictional sample company built into Attest (Workspaces → *Open the sam
    - Remove it; approve the revision; show the seal and what approval does and does not establish.
    - B.4: the conflict, and the request it writes for the security team. Show that a confirmation-only draft cannot be approved.
 5. **Delivery (2 min).** Package preview with unapproved answers left blank; export the completed client workbook and the evidence appendix.
-6. **Privacy (1–2 min).** Settings → AI and privacy: Private by default, the four connection steps, free-only, request preview. Say plainly what has and has not been tested with real models.
+6. **Privacy (1–2 min).** Settings → AI and privacy: Private by default, the four connection steps, free-only, request preview. Say plainly what has been tested with real models: one free model, fictional data, a few dozen requests.
 
 ## 6. Customer interview questions
 
@@ -93,7 +93,7 @@ Use the fictional sample company built into Attest (Workspaces → *Open the sam
 
 ## 11. Known limitations
 
-See `docs/MVP-SCOPE.md` and the showcase's "Known limits". In short: deterministic checks rather than language understanding; about 70% evidence-state agreement on an independent held-out set (first run); no OCR; English only; single local user; real-model drafting not yet validated in this build; no independent security assessment.
+See `docs/MVP-SCOPE.md` and the showcase's "Known limits". In short: deterministic checks rather than language understanding; about 70% evidence-state agreement on an independent held-out set (first run); no OCR; English only; single local user; real-model drafting has had only a small trial with one free model; no independent security assessment.
 
 ## 12. Pilot acceptance checklist
 
