@@ -115,13 +115,23 @@ for (const r of rows.filter((x) => x.verdict !== 'eligible')) console.log(`  kep
 if (jsonOut) writeFileSync(jsonOut, JSON.stringify({ tmp: TMP, at: new Date().toISOString(), rows }, null, 2));
 
 if (DELETE) {
-  let removed = 0, bytes = 0;
+  // Fresh in-use snapshot immediately before removal (the inventory's snapshot may be minutes old).
+  let nowOpen = [];
+  try { nowOpen = execFileSync('lsof', ['-n', '-P', '-Fn', '+c', '0'], { encoding: 'utf8', maxBuffer: 256 * 1024 * 1024, stdio: ['ignore', 'pipe', 'ignore'] }).split('\n').filter((l) => l.startsWith('n/')).map((l) => l.slice(1)); }
+  catch (e) { if (e.stdout) nowOpen = String(e.stdout).split('\n').filter((l) => l.startsWith('n/')).map((l) => l.slice(1)); else { console.error('lsof is unavailable: nothing removed.'); process.exit(2); } }
+  const nowReal = nowOpen.map((x) => { try { return realpathSync(x); } catch { return x; } });
+  let removed = 0, bytes = 0, failed = 0;
   for (const r of eligible) {
-    // Re-check immediately before removal: still a real directory in tmpdir, not a link, not open.
-    const st = lstatSync(r.path);
-    if (st.isSymbolicLink() || !st.isDirectory() || dirname(realpathSync(r.path)) !== TMP) { console.log(`  skipped ${r.name}: changed since inventory`); continue; }
-    rmSync(r.path, { recursive: true, force: false }); // rm never follows symbolic links
-    removed++; bytes += r.bytes;
+    try {
+      // Re-check each folder: still a real directory in tmpdir, not a link, not open, still old enough.
+      const st = lstatSync(r.path);
+      const real = realpathSync(r.path);
+      if (st.isSymbolicLink() || !st.isDirectory() || dirname(real) !== TMP) { console.log(`  skipped ${r.name}: changed since inventory`); continue; }
+      if (nowReal.some((x) => x === real || x.startsWith(real + sep))) { console.log(`  skipped ${r.name}: now in use`); continue; }
+      if (Date.now() - st.mtimeMs < MIN_AGE_MS) { console.log(`  skipped ${r.name}: modified since inventory`); continue; }
+      rmSync(r.path, { recursive: true, force: false }); // rm never follows symbolic links
+      removed++; bytes += r.bytes;
+    } catch (e) { failed++; console.log(`  could not remove ${r.name}: ${e.code ?? e.message} (left in place)`); }
   }
-  console.log(`Removed ${removed} folders, ${mb(bytes)} MB.`);
+  console.log(`Removed ${removed} folders, ${mb(bytes)} MB.${failed ? ` ${failed} could not be removed.` : ''}`);
 }

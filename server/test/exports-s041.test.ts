@@ -127,7 +127,7 @@ describe('workbook write-back fails closed', () => {
     const before = (await env.req('GET', `/api/workspaces/${ws}/projects/${proj}/exports`)).body.length;
     const exportDir = join(env.dir, 'exports', ws);
     const filesBefore = readdirSync(exportDir).length;
-    const spy = vi.spyOn(writeback, 'writeBackXlsx').mockImplementationOnce(async (original) => ({ bytes: original, written: [], skipped: [], fidelity: { ok: false, checks: [{ name: 'formulas', ok: false, detail: '1 formula cell differs (forced by the test)' }] } }));
+    const spy = vi.spyOn(writeback, 'writeBackXlsx').mockImplementationOnce(async (original) => ({ bytes: original, written: [], skipped: [], reduced: [], fidelity: { ok: false, checks: [{ name: 'formulas', ok: false, detail: '1 formula cell differs (forced by the test)' }] } }));
     const r = await env.req('POST', `/api/workspaces/${ws}/projects/${proj}/exports`, { kind: 'xlsx_writeback', purpose: 'client' });
     spy.mockRestore();
     expect(r.status).toBe(422);
@@ -193,10 +193,59 @@ describe('metadata safeguards', () => {
     expect((await env.req('POST', `/api/workspaces/${ws}/projects/${proj}/exports`, { kind: 'docx', purpose: 'client', acknowledge: ['metadata_possible_note'] })).status).toBe(201);
     await env.req('PATCH', `/api/workspaces/${ws}/questions/${approvedId}`, { ref: '1' });
   });
+  it('working labels typed by a person are caught (review round 1), in names and edited question fields', async () => {
+    const { metaLevel } = await import('../src/export/metadata.ts');
+    for (const t of ['Waiting on: Security lead (asked 2026-12-01)', 'Security review 2026 (INTERNAL DRAFT)', 'INTERNAL ONLY - do not send', 'Not for the client: pending legal review', 'Do not send yet']) expect(metaLevel(t), t).toBe('certain');
+    for (const t of ['A.4 DRAFT', 'Section 2 (WIP)', 'Pending legal review', 'INTERNAL']) expect(metaLevel(t), t).toBe('likely');
+    for (const t of ['Security review 2026', 'Data Protection and Privacy', 'Brackenmoor Logistics (fictional)', 'Draft agreements are reviewed by legal', 'Internal controls', 'A.4']) expect(metaLevel(t), t).toBeNull();
+    await env.req('PATCH', `/api/workspaces/${ws}/projects/${proj}`, { name: 'Security review 2026 (INTERNAL DRAFT)' });
+    expect((await env.req('POST', `/api/workspaces/${ws}/projects/${proj}/exports`, { kind: 'docx', purpose: 'client', acknowledge: ['metadata_possible_note'] })).body.error.code).toBe('metadata_unsafe');
+    await env.req('PATCH', `/api/workspaces/${ws}/projects/${proj}`, { name: 'Security review' });
+    await env.req('PATCH', `/api/workspaces/${ws}/questions/${approvedId}`, { section: 'Waiting on: Security lead (asked 2026-12-01)' });
+    expect((await env.req('POST', `/api/workspaces/${ws}/projects/${proj}/exports`, { kind: 'csv', purpose: 'client', acknowledge: ['metadata_possible_note'] })).body.error.code).toBe('metadata_unsafe');
+    await env.req('PATCH', `/api/workspaces/${ws}/questions/${approvedId}`, { section: null });
+  });
   it('names in headings are checked; ordinary business names pass', async () => {
     await env.req('PATCH', `/api/workspaces/${ws}/projects/${proj}`, { client: 'TBD' });
     expect((await env.req('POST', `/api/workspaces/${ws}/projects/${proj}/exports`, { kind: 'docx', purpose: 'client' })).body.error.code).toBe('metadata_unsafe');
     await env.req('PATCH', `/api/workspaces/${ws}/projects/${proj}`, { client: 'Brackenmoor Logistics (fictional)' });
     expect((await env.req('GET', `/api/workspaces/${ws}/projects/${proj}/delivery?purpose=client`)).body.metadataIssues).toEqual([]);
+  });
+});
+
+describe('write-back respects drop-down lists (review round 1)', () => {
+  it('a Yes/No answer with an explanation writes only the allowed value; internal marks only unapproved rows', async () => {
+    const wb = new ExcelJS.Workbook();
+    const sh = wb.addWorksheet('Questions');
+    sh.getRow(1).values = ['ID', 'Question', 'Answer'];
+    sh.getRow(2).values = ['1', 'Is customer data encrypted at rest?', null];
+    sh.getRow(3).values = ['2', 'How long are backups kept?', null];
+    sh.getCell('C2').dataValidation = { type: 'list', allowBlank: true, formulae: ['"Yes,No,Partial"'] };
+    const p = (await env.req('POST', `/api/workspaces/${ws}/projects`, { name: 'Dropdowns', client: 'Brackenmoor Logistics (fictional)' })).body.id;
+    await env.upload(`/api/workspaces/${ws}/projects/${p}/questionnaire`, 'dropdown.xlsx', new Uint8Array(await wb.xlsx.writeBuffer()));
+    await env.idle();
+    const qs = (await env.req('GET', `/api/workspaces/${ws}/projects/${p}/questions`)).body;
+    const yn = qs.find((q: any) => /encrypted/.test(q.text));
+    expect(yn.type).toBe('yes_no');
+    const d = (await env.req('POST', `/api/workspaces/${ws}/questions/${yn.id}/draft`, { mode: 'extractive' })).body.current;
+    const yes = (await env.req('POST', `/api/workspaces/${ws}/questions/${yn.id}/revisions`, { text: `Yes. ${d.text}`, yesNo: 'yes', parentRevisionId: d.id })).body.current;
+    expect((await approveExplicitly(env, ws, yn.id, yes)).status).toBe(200);
+    const other = qs.find((q: any) => /backups/.test(q.text));
+    await env.req('POST', `/api/workspaces/${ws}/questions/${other.id}/revisions`, { text: 'Backups are kept for 35 days.' });
+    const e = await env.req('POST', `/api/workspaces/${ws}/projects/${p}/exports`, { kind: 'xlsx_writeback', purpose: 'client' });
+    expect(e.status, JSON.stringify(e.body)).toBe(201);
+    expect(e.body.summary.fidelity.ok).toBe(true);
+    expect(e.body.summary.reduced).toEqual([expect.objectContaining({ cell: 'C2', kept: 'Yes' })]);
+    const back = new ExcelJS.Workbook();
+    await back.xlsx.load(exportFile(env.ctx, ws, e.body.id).bytes as never);
+    expect(back.getWorksheet('Questions')!.getCell('C2').text).toBe('Yes');
+    expect(back.getWorksheet('Questions')!.getCell('C3').text).toBe(''); // not approved: not in the client file
+    const i = (await env.req('POST', `/api/workspaces/${ws}/projects/${p}/exports`, { kind: 'xlsx_writeback', purpose: 'internal' })).body;
+    expect(i.summary.fidelity.ok).toBe(true);
+    const ib = new ExcelJS.Workbook();
+    await ib.xlsx.load(exportFile(env.ctx, ws, i.id).bytes as never);
+    expect(ib.getWorksheet('Questions')!.getCell('C3').text).toMatch(/^\[DRAFT – not approved\] Backups/);
+    // The approved drop-down answer is an allowed value, unmarked; a marked value would violate the list.
+    expect(ib.getWorksheet('Questions')!.getCell('C2').text).toBe('Yes');
   });
 });

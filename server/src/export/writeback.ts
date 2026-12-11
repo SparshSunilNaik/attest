@@ -8,7 +8,33 @@ export interface WriteBackResult {
   bytes: Uint8Array;
   written: CellWrite[];
   skipped: { sheet: string; cell: string; reason: string }[];
+  /** Cells whose drop-down list only accepts certain values: the matching value was written, the rest was not. */
+  reduced: { sheet: string; cell: string; kept: string; reason: string }[];
   fidelity: FidelityReport;
+}
+
+/** Literal list validations of a sheet ("Yes,No,Partial"); a list that refers to a range is reported as unknown. */
+function listValidations(xml: string): { refs: string[]; values: string[] | null }[] {
+  return [...xml.matchAll(/<dataValidation\b([^>]*)>([\s\S]*?)<\/dataValidation>/g)]
+    .filter((m) => /\btype="list"/.test(m[1]!))
+    .map((m) => {
+      const f = /<formula1>([\s\S]*?)<\/formula1>/.exec(m[2]!)?.[1]?.trim() ?? '';
+      const lit = /^(?:&quot;|")([\s\S]*)(?:&quot;|")$/.exec(f);
+      return { refs: (/\bsqref="([^"]+)"/.exec(m[1]!)?.[1] ?? '').split(/\s+/).filter(Boolean), values: lit ? lit[1]!.split(',').map((v) => v.trim()).filter(Boolean) : null };
+    });
+}
+function inRange(range: string, col: number, row: number): boolean {
+  const [a, b] = range.toUpperCase().split(':');
+  const p = parseRef(a!); const q = b ? parseRef(b) : p;
+  return col >= Math.min(p.col, q.col) && col <= Math.max(p.col, q.col) && row >= Math.min(p.row, q.row) && row <= Math.max(p.row, q.row);
+}
+/** The list value an answer starts with ("Yes. Customer data…" → "Yes"; "Partially" → "Partial"), longest first. */
+function listValueFor(text: string, values: string[]): string | null {
+  const t = text.trim().toLowerCase();
+  const exact = values.find((v) => v.toLowerCase() === t);
+  if (exact) return exact;
+  const pre = values.filter((v) => v && (t.startsWith(v.toLowerCase()) && !/[a-z0-9]/.test(t.charAt(v.length)) || (v.toLowerCase() === 'partial' && t.startsWith('partially')))).sort((a, b) => b.length - a.length);
+  return pre[0] ?? null;
 }
 export interface FidelityReport {
   ok: boolean;
@@ -49,7 +75,9 @@ export async function writeBackXlsx(original: Uint8Array, writes: CellWrite[]): 
   for (const e of entries) if (!e.name.endsWith('/')) files.set(e.name, readEntry(original, e));
   const targets = sheetTargets(files);
   const skipped: WriteBackResult['skipped'] = [];
+  const reduced: WriteBackResult['reduced'] = [];
   const written: CellWrite[] = [];
+  const violations: string[] = [];
   const bySheet = new Map<string, CellWrite[]>();
   for (const w of writes) bySheet.set(w.sheet, [...(bySheet.get(w.sheet) ?? []), w]);
 
@@ -59,6 +87,7 @@ export async function writeBackXlsx(original: Uint8Array, writes: CellWrite[]): 
     let xml = files.get(path)!.toString('utf8');
     assertSafeXml(xml, path);
     const merges = [...xml.matchAll(/<mergeCell\b[^>]*\bref="([^"]+)"/g)].map((m) => m[1]!);
+    const lists = listValidations(xml);
     for (const w of ws) {
       const ref = w.cell.toUpperCase();
       const { col, row } = parseRef(ref);
@@ -66,6 +95,16 @@ export async function writeBackXlsx(original: Uint8Array, writes: CellWrite[]): 
       if (merge && merge.split(':')[0] !== ref) { skipped.push({ sheet, cell: ref, reason: `Inside merged range ${merge} but not its first cell` }); continue; }
       let text = w.text;
       if (text.length > 32_000) text = text.slice(0, 31_990) + ' […]';
+      // A drop-down cell keeps only an allowed value (Session 04.1 review): never a sentence the list would reject.
+      const list = lists.find((l) => l.values && l.refs.some((r) => inRange(r, col, row)));
+      if (list?.values) {
+        // An unapproved answer cannot carry its DRAFT marker in a drop-down cell, so it is not written there at all.
+        if (/^\[DRAFT – not approved\]/.test(text)) { skipped.push({ sheet, cell: ref, reason: 'Unapproved answer not written into a drop-down cell (it could not be marked DRAFT there)' }); continue; }
+        const v = listValueFor(text, list.values);
+        if (!v) { skipped.push({ sheet, cell: ref, reason: `The cell only accepts ${list.values.join(', ')}; the answer does not start with one of them` }); continue; }
+        if (v !== text) reduced.push({ sheet, cell: ref, kept: v, reason: `The cell only accepts ${list.values.join(', ')}; the rest of the answer was not written` });
+        text = v;
+      }
       const rowRe = new RegExp(`<row\\b[^>]*\\br="${row}"[^>]*?(?:/>|>([\\s\\S]*?)</row>)`);
       const rm = rowRe.exec(xml);
       const newCell = (style: string) => `<c r="${ref}"${style} t="inlineStr"><is><t xml:space="preserve">${xmlEscape(text)}</t></is></c>`;
@@ -98,6 +137,8 @@ export async function writeBackXlsx(original: Uint8Array, writes: CellWrite[]): 
         else xml = xml.replace('</sheetData>', `${rowXml}</sheetData>`);
       }
       written.push({ sheet, cell: ref, text });
+      const after = lists.find((l) => l.values && l.refs.some((r) => inRange(r, col, row)));
+      if (after?.values && !after.values.includes(text)) violations.push(`${sheet}!${ref}`);
     }
     files.set(path, Buffer.from(xml, 'utf8'));
   }
@@ -109,7 +150,9 @@ export async function writeBackXlsx(original: Uint8Array, writes: CellWrite[]): 
   }
   const bytes = zipSync(zippable);
   const fidelity = await checkFidelity(original, bytes, written);
-  return { bytes, written, skipped, fidelity };
+  fidelity.checks.push({ name: 'drop-down answers', ok: violations.length === 0, detail: violations.length ? `${violations.length} written cell(s) hold a value their drop-down list does not allow: ${violations.slice(0, 5).join(', ')}` : 'Every answer written into a drop-down cell is one of its allowed values.' });
+  fidelity.ok = fidelity.checks.every((c) => c.ok);
+  return { bytes, written, skipped, reduced, fidelity };
 }
 
 /** Compare original and written workbooks: only the written cells may differ. */

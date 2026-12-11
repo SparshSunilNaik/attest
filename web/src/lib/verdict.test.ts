@@ -32,4 +32,17 @@ describe('verification indicators agree with the overall verdict', () => {
     expect(verdictView({ label: 'supported', reasons: [] }, check()).tiles.some((t) => t.key === 'certification')).toBe(false);
     expect(verdictView({ label: 'unsupported', reasons: [] }, check({ cert: false })).tiles.find((t) => t.key === 'certification')!.state).toBe('fail');
   });
+  it('review round 1: a scope downgrade shows on the Scope tile and the explanation quotes the decisive reason', () => {
+    const v = verdictView({ label: 'unsupported', reasonCode: 'answers_other_scope', reasons: ['Matches a cited statement field by field (log retention)', 'This sentence is about Enterprise tier, but the question asks about Starter tier'] }, check());
+    expect(v.tiles.find((t) => t.key === 'scope')).toMatchObject({ state: 'fail' });
+    expect(v.explanation ?? '').not.toMatch(/Matches a cited statement/);
+    expect(v.tiles.every((t) => t.state !== 'pass')).toBe(true);
+  });
+  it('review round 1: certification not shown as achieved fails the Certification tile even when the comparison passed', () => {
+    const v = verdictView({ label: 'unsupported', reasonCode: 'certification_unsupported', reasons: ['The evidence does not show this certification or report as achieved'] }, check({ cert: true }));
+    expect(v.tiles.find((t) => t.key === 'certification')!.state).toBe('fail');
+  });
+  it('an unstated scope is not assessed, not failed', () => {
+    expect(verdictView({ label: 'weak', reasons: [] }, check({ fit: 'unstated' })).tiles.find((t) => t.key === 'scope')!.state).toBe('unknown');
+  });
 });

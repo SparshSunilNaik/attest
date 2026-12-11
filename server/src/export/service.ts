@@ -112,7 +112,7 @@ export function deliveryPreflight(ctx: Ctx, workspaceId: string, projectId: stri
     // Exactly what each row will carry for this purpose: a client or evidence file never shows review reasons.
     preview: rows.map((r) => ({ questionId: r.questionId, ref: r.ref, section: r.section, question: r.question, included: r.included, excludedReason: purpose === 'internal' ? r.excludedReason : null, answer: r.included ? answerCellText(r) : '', state: purpose === 'internal' ? r.state : (r.included ? 'approved' : 'unanswered'), sources: r.sources.filter((x) => x.role === 'cited').length, approvedBy: purpose === 'internal' ? r.approvedBy : null, approvedAt: purpose === 'internal' ? r.approvedAt : null, revno: purpose === 'internal' ? r.revno : null })),
     // Citations that may be selected for an evidence package (approved answers only), with the exact quoted text.
-    citations: purpose === 'evidence' ? rows.filter((r) => r.included).flatMap((r) => r.sources.map((s) => ({ questionId: r.questionId, ref: r.ref, ord: s.ord, documentName: s.documentName, location: fmtLoc(s.loc), quote: s.quote.slice(0, 1200), removed: s.removed }))) : [],
+    citations: purpose === 'evidence' ? rows.filter((r) => r.included).flatMap((r) => r.sources.filter((s) => !s.removed).map((s) => ({ questionId: r.questionId, ref: r.ref, ord: s.ord, documentName: s.documentName, location: fmtLoc(s.loc), quote: s.quote.slice(0, 1200), removed: s.removed }))) : [],
     meta: { client: p.client, project: p.name },
     // Text a person entered that would reach a client file and looks like a note or placeholder (internal: not checked).
     metadataIssues: purpose === 'internal' ? [] : metadataIssues(ctx, requireWorkspace(ctx, workspaceId), { id: p.id, name: p.name, client: p.client }, listQuestions(ctx, workspaceId, projectId)),
@@ -337,10 +337,10 @@ export async function createExport(ctx: Ctx, workspaceId: string, projectId: str
   if (purpose === 'evidence') {
     // Only citations the user explicitly selected, and only ones an included (approved) answer actually cites.
     const all = buildRows(ctx, workspaceId, projectId, policy);
-    const allowed = new Set(all.filter((r) => r.included).flatMap((r) => r.sources.map((s) => `${r.questionId}#${s.ord}`)));
+    const allowed = new Set(all.filter((r) => r.included).flatMap((r) => r.sources.filter((s) => !s.removed).map((s) => `${r.questionId}#${s.ord}`)));
     selection = (opts.evidence ?? []).filter((x) => allowed.has(`${x.questionId}#${x.ord}`));
     if (!selection.length) throw badRequest('Select at least one supporting citation for the evidence package.');
-    if (selection.length !== (opts.evidence ?? []).length) throw badRequest('Some selected citations do not belong to an approved answer. Reload the Export screen and select again.');
+    if (selection.length !== (opts.evidence ?? []).length) throw badRequest('Some selected citations do not belong to an approved answer or their source has since been replaced. Reload the Export screen and select again.');
   }
   const rows = buildRows(ctx, workspaceId, projectId, policy, purpose === 'evidence' ? selection : purpose === 'client' ? [] : undefined);
   const meta = { company: ws.name, project: p.name, client: p.client };
@@ -364,17 +364,19 @@ export async function createExport(ctx: Ctx, workspaceId: string, projectId: str
       for (const r of rows) {
         const loc = r.answerLoc;
         if (!loc?.sheet || !loc.cell || !r.included) continue;
+        const first = writes.length;
         const isYesNo = r.type === 'yes_no';
         if (isYesNo && loc.commentCell) {
           // Keep Yes/No drop-down cells valid: the decision goes in the answer cell, the explanation in the comments cell.
           if (r.yesNo === 'yes' || r.yesNo === 'no') writes.push({ sheet: loc.sheet, cell: loc.cell, text: YESNO_LABEL[r.yesNo]! });
           if (r.answer) writes.push({ sheet: loc.sheet, cell: loc.commentCell, text: r.yesNo && r.yesNo !== 'yes' && r.yesNo !== 'no' ? `${YESNO_LABEL[r.yesNo]}. ${r.answer}` : r.answer });
         } else writes.push({ sheet: loc.sheet, cell: loc.cell, text: answerCellText(r) });
+        if (policy === 'draft' && r.state !== 'approved') for (const w of writes.slice(first)) w.text = `[DRAFT – not approved] ${w.text}`;
       }
       if (policy === 'draft') extra.draftNote = 'Internal write-back: the workbook copy contains unapproved answers, each marked. The file name is prefixed INTERNAL-.';
       // Every cell in a DRAFT copy is marked, Yes/No drop-down cells included: the comment cell may be a formula or
       // merged and then cannot carry the marker (Session 04 review). A draft copy is not meant to pass validation.
-      if (policy === 'draft') for (const w of writes) w.text = `[DRAFT – not approved] ${w.text}`;
+      // (applied per row above: only answers that are not approved carry the marker)
       const res = await writeBackXlsx(original, writes);
       // Fail closed: the copy is built and validated in memory; a workbook that fails its fidelity check is never
       // stored, listed or downloadable. Answers and approvals are untouched; the original is never written.
@@ -387,7 +389,7 @@ export async function createExport(ctx: Ctx, workspaceId: string, projectId: str
       bytes = Buffer.from(res.bytes);
       fileName = `${base}-${rev.original_name.replace(/\.xlsx$/i, '').replace(/[^A-Za-z0-9 _-]/g, '').slice(0, 60)}-completed.xlsx`;
       mime = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
-      Object.assign(extra, { written: res.written.length, skipped: res.skipped, fidelity: res.fidelity, originalSha256: rev.sha256, originalUnchanged });
+      Object.assign(extra, { written: res.written.length, skipped: res.skipped, reduced: res.reduced, fidelity: res.fidelity, originalSha256: rev.sha256, originalUnchanged });
       break;
     }
   }

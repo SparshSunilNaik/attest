@@ -1,5 +1,17 @@
 import type { Ctx } from '../context.ts';
-import { noteLevel } from '../answer/verify.ts';
+import { normaliseForChecks, noteLevel } from '../answer/verify.ts';
+
+// Labels people put on their own working text. Checked only in fields a person typed or edited (never in the client's
+// wording, never in answers): certain ones block a client export, likely ones need a tick.
+const META_CERTAIN = /\b(internal only|internal draft|not for (the )?clients?|do not send|don'?t send|not to be sent)\b|^\s*waiting on\s*:/i;
+const META_LIKELY = [/\bDRAFT\b/, /\bINTERNAL\b/, /\bWIP\b/, /\bpending (legal |security |internal )?(review|sign-?off|approval)\b/i, /\bwaiting on\b/i, /\bfor internal use\b/i];
+export function metaLevel(text: string): 'certain' | 'likely' | null {
+  const t = normaliseForChecks(text);
+  const base = noteLevel(text);
+  if (base === 'certain' || META_CERTAIN.test(t)) return 'certain';
+  if (base === 'likely' || META_LIKELY.some((re) => re.test(t))) return 'likely';
+  return null;
+}
 
 /**
  * Text other than answers that reaches a client-facing file (Session 04.1): the company, questionnaire and client
@@ -15,7 +27,7 @@ export function metadataIssues(ctx: Ctx, ws: { name: string }, project: { id: st
   const out: MetadataIssue[] = [];
   const check = (field: string, value: string | null, questionId: string | null = null, ref: string | null = null) => {
     if (!value) return;
-    const level = noteLevel(value);
+    const level = metaLevel(value);
     if (level) out.push({ field, value: value.slice(0, 160), level, questionId, ref });
   };
   check('Company name', ws.name);

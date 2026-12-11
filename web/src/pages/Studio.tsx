@@ -809,7 +809,7 @@ function ClaimInspector({ ws, rev, claim, claims, onSelect, onOpenSource }: { ws
           <section className="mt-3" aria-label="Verdict ladder">
             <h3 className="mb-1.5 text-[12px] font-semibold text-ink-2">{vv.heading} [{check.ord}]</h3>
             <div className="grid grid-cols-2 gap-1.5">
-              {vv.tiles.map((t) => <Rung key={t.key} state={t.state} label={t.label} detail={detail[t.key]!} />)}
+              {vv.tiles.map((t) => <Rung key={t.key} state={t.state} label={t.label} detail={t.note ?? detail[t.key] ?? ''} />)}
             </div>
             {vv.explanation && <p className="mt-1.5 rounded-[8px] border border-review/40 px-2.5 py-1.5 text-[12px] text-ink" data-testid="verdict-explanation">{vv.explanation}</p>}
           </section>

@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { openImport } from '../lib/workflow.ts';
 import { api } from '../lib/api.ts';
 import { go, useResource } from '../lib/hooks.ts';
@@ -21,7 +21,7 @@ interface Preflight {
   preview: PreviewRow[]; meta: { client: string; project: string }; citations: Citation[]; metadataIssues: MetaIssue[];
   writeBack: { available: boolean; mappedQuestions: number; note: string };
 }
-interface ExportRec { id: string; kind: string; policy: string; fileName: string; size: number; sha256: string; createdAt: string; summary: { included: number; total: number; written?: number; skipped?: { sheet: string; cell: string; reason: string }[]; fidelity?: { ok: boolean; checks: { name: string; ok: boolean; detail: string }[] }; originalUnchanged?: boolean } }
+interface ExportRec { id: string; kind: string; policy: string; fileName: string; size: number; sha256: string; createdAt: string; summary: { included: number; total: number; written?: number; skipped?: { sheet: string; cell: string; reason: string }[]; reduced?: { sheet: string; cell: string; kept: string; reason: string }[]; fidelity?: { ok: boolean; checks: { name: string; ok: boolean; detail: string }[] }; originalUnchanged?: boolean } }
 
 const KINDS: { kind: string; label: string; hint: Record<Purpose, string> }[] = [
   { kind: 'xlsx_writeback', label: 'Completed copy of the client’s workbook', hint: { client: 'Approved answers in the original answer cells of a copy. Everything else is preserved and checked; a copy that fails the check is not created.', evidence: '', internal: 'Every current answer in a copy, each marked DRAFT unless approved.' } },
@@ -41,6 +41,10 @@ export function Delivery({ ws, projects, projectId }: { ws: Workspace; projects:
   const [selected, setSelected] = useState<string[]>([]); // "questionId#ord", chosen explicitly for an evidence package
   const [ackMeta, setAckMeta] = useState(false);
   const { data: pre } = useResource<Preflight>(project ? `/workspaces/${ws.id}/projects/${project.id}/delivery?purpose=${purpose}` : null);
+  // An acknowledgement covers the issues it was given for: it resets when they or the questionnaire change.
+  const issueKey = JSON.stringify(pre?.metadataIssues ?? []);
+  useEffect(() => { setAckMeta(false); setSelected([]); }, [project?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { setAckMeta(false); }, [issueKey]);
   const { data: exports } = useResource<ExportRec[]>(project ? `/workspaces/${ws.id}/projects/${project.id}/exports` : null);
   const [panel, setPanel] = useState<Panel>('check');
 
@@ -260,6 +264,7 @@ function History({ ws, exports }: { ws: Workspace; exports: ExportRec[] | null }
                 <summary className={`cursor-pointer ${e.summary.fidelity.ok ? 'text-ok' : 'text-bad'}`}>{e.summary.fidelity.ok ? 'Fidelity check passed' : 'Fidelity check failed: do not send'} · {e.summary.written} cells written{e.summary.originalUnchanged ? ' · original unchanged' : ''}</summary>
                 <ul className="mt-1 space-y-0.5 text-ink-2">{e.summary.fidelity.checks.map((c) => <li key={c.name}>{c.ok ? '✓' : '✕'} {c.name}: {c.detail}</li>)}</ul>
                 {e.summary.skipped && e.summary.skipped.length > 0 && <ul className="mt-1 text-review">{e.summary.skipped.map((s, i) => <li key={i}>Skipped {s.sheet}!{s.cell}: {s.reason}</li>)}</ul>}
+                {e.summary.reduced && e.summary.reduced.length > 0 && <ul className="mt-1 text-review">{e.summary.reduced.map((s, i) => <li key={i}>{s.sheet}!{s.cell}: wrote “{s.kept}”. {s.reason}</li>)}</ul>}
               </details>
             )}
           </li>

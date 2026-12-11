@@ -13,7 +13,7 @@ export interface TestEnv {
   req: <T = any>(method: string, path: string, body?: unknown, headers?: Record<string, string>) => Promise<{ status: number; body: T; headers: Headers }>;
   upload: <T = any>(path: string, name: string, bytes: Uint8Array, fields?: Record<string, string>) => Promise<{ status: number; body: T }>;
   idle: () => Promise<void>;
-  close: () => void;
+  close: () => Promise<void>;
 }
 
 export function makeEnv(overrides: Partial<AttestConfig> = {}): TestEnv {
@@ -41,7 +41,8 @@ export function makeEnv(overrides: Partial<AttestConfig> = {}): TestEnv {
   return {
     ctx, dir, req, upload,
     idle: () => ctx.jobs.whenIdle(),
-    close: () => { void ctx.jobs.stop(); ctx.db.close(); rmSync(dir, { recursive: true, force: true }); },
+    // Wait for background jobs to stop before closing the database and removing the folder.
+    close: async () => { await ctx.jobs.stop(); ctx.db.close(); rmSync(dir, { recursive: true, force: true }); },
   };
 }
 
