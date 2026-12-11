@@ -197,8 +197,8 @@ describe('metadata safeguards', () => {
     const { metaLevel } = await import('../src/export/metadata.ts');
     for (const t of ['Waiting on: Security lead (asked 2026-12-01)', 'Security review 2026 (INTERNAL DRAFT)', 'INTERNAL ONLY - do not send', 'Not for the client: pending legal review', 'Do not send yet']) expect(metaLevel(t), t).toBe('certain');
     // Round 2 of the review: separators, curly apostrophes, case and look-alike letters.
-    for (const t of ['Internal-only', 'internal-draft', 'Internal_draft', 'internal\u2014only', 'Do-not-send', 'not-for-the-client', 'Don\u2019t send', 'Internal use only', '\u0406nternal only', '\u0399\u039D\u03A4\u0395R\u039D\u0391L ONLY', 'Acme (Waiting on: legal)']) expect(metaLevel(t), t).toBe('certain');
-    for (const t of ['A.4 DRAFT', 'Section 2 (WIP)', 'Pending legal review', 'INTERNAL', 'Draft', 'draft', 'Q3 review (draft)', 'Internal', 'wip', 'Pending-review', 'Internal controls']) expect(metaLevel(t), t).toBe('likely');
+    for (const t of ['Internal-only', 'internal-draft', 'Internal_draft', 'internal\u2014only', 'Do-not-send', 'not-for-the-client', 'Don\u2019t send', 'Internal use only', '\u0406nternal only', '\u0399\u039D\u03A4\u0395R\u039D\u0391L ONLY', 'Acme (Waiting on: legal)', 'Don\u00B4t send', 'Do\u2800not\u2800send', 'Not for distribution', 'Do not share', 'Not for external use']) expect(metaLevel(t), t).toBe('certain');
+    for (const t of ['A.4 DRAFT', 'Section 2 (WIP)', 'Pending legal review', 'INTERNAL', 'Draft', 'draft', 'Q3 review (draft)', 'Internal', 'wip', 'Pending-review', 'Internal controls', 'DRAFTS', 'Draft2']) expect(metaLevel(t), t).toBe('likely');
     // Proper names that contain placeholder-like words need a tick, never a hard block.
     expect(metaLevel('TBD', 'Client name')).toBe('certain');
     for (const [t, f] of [['TBC Bank', 'Client name'], ['Todo Mundo SA', 'Company name'], ['TBA Group', 'Client name'], ['XX Holdings', 'Client name'], ['Acme [UK] Ltd', 'Client name']] as [string, string][]) expect(metaLevel(t, f), t).toBe('likely');
@@ -315,5 +315,25 @@ describe('evidence packages use current, approved sources only (review round 2)'
     const r = await env.req('POST', `/api/workspaces/${ws}/projects/${proj}/exports`, { kind: 'json', purpose: 'evidence', evidence: [{ questionId: approvedId, ord: enc.ord }] });
     expect(r.status).toBe(400);
     await env.req('PATCH', `/api/workspaces/${ws}/documents/${doc.id}`, { authority: 'approved_policy' });
+  });
+});
+
+describe('write-back reads Excel 2010+ cross-sheet lists (review round 3)', () => {
+  it('an x14:dataValidation list in the extension list is respected', async () => {
+    const { unzipSync, zipSync } = await import('fflate');
+    const wb = new ExcelJS.Workbook();
+    const sh = wb.addWorksheet('Q');
+    const lists = wb.addWorksheet('Lists'); lists.state = 'hidden';
+    lists.getCell('A1').value = 'Yes'; lists.getCell('A2').value = 'No'; lists.getCell('A3').value = 'Partial';
+    sh.getCell('B6').value = 'Are backups taken?';
+    const files = unzipSync(new Uint8Array(await wb.xlsx.writeBuffer()));
+    const name = Object.keys(files).find((f) => /xl\/worksheets\/sheet1\.xml$/.test(f))!;
+    const ext = '<extLst><ext uri="{CCE6A557-97BC-4b89-ADB6-D9C93CAAB3DF}" xmlns:x14="http://schemas.microsoft.com/office/spreadsheetml/2009/9/main"><x14:dataValidations xmlns:xm="http://schemas.microsoft.com/office/excel/2006/main" count="1"><x14:dataValidation type="list" allowBlank="1"><x14:formula1><xm:f>Lists!$A$1:$A$3</xm:f></x14:formula1><xm:sqref>D6</xm:sqref></x14:dataValidation></x14:dataValidations></ext></extLst>';
+    files[name] = strToU8(strFromU8(files[name]!).replace('</worksheet>', `${ext}</worksheet>`));
+    const original = zipSync(files);
+    const r = await writeback.writeBackXlsx(original, [{ sheet: 'Q', cell: 'D6', text: 'Yes. Production databases are backed up every 4 hours.' }]);
+    expect(r.written).toEqual([expect.objectContaining({ cell: 'D6', text: 'Yes' })]);
+    expect(r.reduced).toEqual([expect.objectContaining({ cell: 'D6', kept: 'Yes' })]);
+    expect(r.fidelity.checks.find((c) => c.name === 'drop-down answers')!.ok).toBe(true);
   });
 });

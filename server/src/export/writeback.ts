@@ -52,9 +52,18 @@ function listResolver(files: Map<string, Buffer>, targets: Map<string, string>) 
     }
     return out.length ? out : null;
   };
-  return (sheetXml: string) => [...sheetXml.matchAll(/<dataValidation\b([^>]*)>([\s\S]*?)<\/dataValidation>/g)]
-    .filter((m) => /\btype="list"/.test(m[1]!))
-    .map((m) => ({ refs: (/\bsqref="([^"]+)"/.exec(m[1]!)?.[1] ?? '').split(/\s+/).filter(Boolean), values: resolve(/<formula1>([\s\S]*?)<\/formula1>/.exec(m[2]!)?.[1] ?? '', sheetXml) }));
+  return (sheetXml: string) => [
+    ...[...sheetXml.matchAll(/<dataValidation\b([^>]*)>([\s\S]*?)<\/dataValidation>/g)]
+      .filter((m) => /\btype="list"/.test(m[1]!))
+      .map((m) => ({ refs: (/\bsqref="([^"]+)"/.exec(m[1]!)?.[1] ?? '').split(/\s+/).filter(Boolean), values: resolve(/<formula1>([\s\S]*?)<\/formula1>/.exec(m[2]!)?.[1] ?? '', sheetXml) })),
+    // Excel 2010+ stores cross-sheet lists in the sheet's extension list (x14:dataValidation with xm:f / xm:sqref).
+    ...[...sheetXml.matchAll(/<(\w+):dataValidation\b([^>]*)>([\s\S]*?)<\/\1:dataValidation>/g)]
+      .filter((m) => /\btype="list"/.test(m[2]!))
+      .map((m) => ({
+        refs: (/<\w+:sqref>([\s\S]*?)<\/\w+:sqref>/.exec(m[3]!)?.[1] ?? /\bsqref="([^"]+)"/.exec(m[2]!)?.[1] ?? '').trim().split(/\s+/).filter(Boolean),
+        values: resolve(/<\w+:formula1>[\s\S]*?<\w+:f>([\s\S]*?)<\/\w+:f>/.exec(m[3]!)?.[1] ?? /<\w+:formula1>([\s\S]*?)<\/\w+:formula1>/.exec(m[3]!)?.[1] ?? '', sheetXml),
+      })),
+  ];
 }
 function inRange(range: string, col: number, row: number): boolean {
   const [a, b] = range.toUpperCase().split(':');

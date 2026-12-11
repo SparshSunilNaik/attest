@@ -3,10 +3,10 @@ import { certainKind, normaliseForChecks, noteLevel } from '../answer/verify.ts'
 
 // Labels people put on their own working text. Checked only in fields a person typed or edited (never in the client's
 // wording, never in answers). Separators and curly apostrophes are normalised first ("Internal-only", "Don’t send").
-const META_CERTAIN = /\b(internal (use )?only|for internal use( only)?|internal draft|not for (the )?clients?|do ?n[o']?t send|not to be sent|waiting on ?:)/i;
-const META_LIKELY = [/\bdraft\b/i, /\binternal\b/i, /\bwip\b/i, /\bpending (legal |security |internal )?(review|sign ?off|approval)\b/i, /\bwaiting on\b/i];
+const META_CERTAIN = /\b(internal (use )?only|for internal use( only)?|internal draft|not for (the )?clients?|not for (external )?(use|distribution|circulation)|not for external|do ?n[o']?t (send|share|distribute|circulate)|not to be (sent|shared)|waiting on ?:)/i;
+const META_LIKELY = [/\bdraft(s|\d+)?\b/i, /\binternal\b/i, /\bwip\b/i, /\bpending (legal |security |internal )?(review|sign ?off|approval)\b/i, /\bwaiting on\b/i];
 const NAME_FIELDS = new Set(['Company name', 'Client name', 'Questionnaire name']);
-const prep = (t: string) => normaliseForChecks(t).replace(/[\u2018\u2019\u02BC\u2032`]/g, "'").replace(/[-_\u2010-\u2015]+/g, ' ').replace(/\s+/g, ' ');
+const prep = (t: string) => normaliseForChecks(t.replace(/[\u2018\u2019\u02BC\u2032\u00B4`]/g, "'")).replace(/[-_\u2010-\u2015\u2800\u3000\u00A0]+/g, ' ').replace(/\s+/g, ' ');
 export function metaLevel(text: string, field = ''): 'certain' | 'likely' | null {
   const t = prep(text);
   const kind = certainKind(text) ?? certainKind(t);
