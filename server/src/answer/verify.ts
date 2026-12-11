@@ -185,8 +185,10 @@ export const isPlaceholder = (v: Pick<Verification, 'claims'>) => v.claims.lengt
  * - contains_placeholder: placeholder text such as TBD, TODO, [insert …] or lorem ipsum.
  */
 export type ApprovalBarrier = 'not_an_answer' | 'yes_no_undecided' | 'contains_team_note' | 'contains_placeholder';
-const TEAM_NOTE = /^\s*(confirmation (is )?(needed|required)|needs confirmation|to be confirmed|tbc)\b/i;
-const PLACEHOLDER_TEXT = /\b(TBD|TODO|lorem ipsum)\b|\[\s*(insert|add|placeholder|tbd|tbc|todo)\b[^\]]*\]|\{\{[^}]*\}\}/i;
+// Matched anywhere, after removing invisible characters (soft hyphens, zero-width spaces) and normalising.
+const TEAM_NOTE = /\b(confirmation (is )?(needed|pending)|confirmation required(?=\s*[:.)])|pending confirmation|needs? confirmation\b(?=\s*[:.,;)\-–—]|\s*$)|to be (confirmed|determined|advised)|internal note|note to (self|team|reviewer)s?|please (confirm|check|verify) (with|before|this)|(confirm|check|verify) with [A-Z][a-z]+ before)\b/i;
+const PLACEHOLDER_TEXT = /\b(TBD|TBC|TBA|TODO|FIXME|lorem ipsum)\b|\[\s*(insert|add|placeholder|tbd|tbc|todo)\b[^\]]*\]|\[[A-Z][A-Za-z]*(?: [A-Z][A-Za-z]*)*\]|<\s*[A-Za-z][^<>]{0,40}>|\{\{[^}]*\}\}|(^|[^A-Za-z])[Xx]{2,}([^A-Za-z]|$)|\?{2,}/;
+const visible = (t: string) => t.normalize('NFKC').replace(/[­​-‍⁠﻿]/g, '');
 export const BARRIER_TEXT: Record<ApprovalBarrier, string> = {
   not_an_answer: 'This revision only asks for confirmation; it is a note to your team, not an answer for the client. Write or draft an answer first.',
   yes_no_undecided: 'Choose Yes, No or Partial before approving: the client sees that choice.',
@@ -195,9 +197,11 @@ export const BARRIER_TEXT: Record<ApprovalBarrier, string> = {
 };
 export function approvalBarrier(input: { questionType: string; yesNo: string | null; text: string; claims: Verification['claims'] }): ApprovalBarrier | null {
   if (isPlaceholder(input)) return 'not_an_answer';
-  if (input.questionType === 'yes_no' && !['yes', 'no', 'partial'].includes(input.yesNo ?? '')) return 'yes_no_undecided';
-  if (input.claims.some((c) => c.label === 'abstention' && TEAM_NOTE.test(c.sentence))) return 'contains_team_note';
-  if (PLACEHOLDER_TEXT.test(input.text)) return 'contains_placeholder';
+  // The "needs confirmation" label is never sent, whatever the question type says now (types can change after drafting).
+  if ((input.questionType === 'yes_no' && !['yes', 'no', 'partial'].includes(input.yesNo ?? '')) || input.yesNo === 'needs_confirmation') return 'yes_no_undecided';
+  const text = visible(input.text);
+  if (TEAM_NOTE.test(text) || input.claims.some((c) => c.label === 'abstention' && /^\s*(tbc|confirmation)\b/i.test(visible(c.sentence)))) return 'contains_team_note';
+  if (PLACEHOLDER_TEXT.test(text)) return 'contains_placeholder';
   return null;
 }
 /** Approving a revision whose overall support is not "supported" needs this explicit acknowledgement as well. */

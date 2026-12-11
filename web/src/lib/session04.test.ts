@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isPlaceholder } from '../../../server/src/answer/verify.ts';
+import { approvalBarrier, isPlaceholder } from '../../../server/src/answer/verify.ts';
 import { bucketOf, statementSummary } from './queue.ts';
 import { suggest, suggestAll } from './workflow.ts';
 import type { Claim, Question } from './types.ts';
@@ -69,5 +69,40 @@ describe('batch suggestions', () => {
     const [v3, v4] = suggestAll(['data-retention-policy-v3.md', 'data-retention-policy-v4.md']);
     expect(v3).toEqual({ dest: 'superseded', why: 'an older version of data-retention-policy-v4.md' });
     expect(v4?.dest).toBe('approved_policy');
+  });
+});
+
+describe('approval barriers (server rule): reworded notes and placeholders are caught; ordinary prose is not', () => {
+  const b = (text: string, questionType = 'long_text', yesNo: string | null = null) => approvalBarrier({ questionType, yesNo, text, claims: [] });
+  it.each([
+    'Note: confirmation needed from IT before sending.',
+    '(Confirmation needed: the retention period.)',
+    '- Confirmation needed: whether backups are encrypted.',
+    'Backups are encrypted, confirmation needed from IT.',
+    'Con\u00ADfirmation needed for the EU region.',
+    'Please confirm with legal before sending.',
+    'Pending confirmation from the security team.',
+    'Internal note: check with Dave before sending.',
+    'Retention is to be confirmed.',
+  ])('team note: %s', (t) => expect(b(t)).toBe('contains_team_note'));
+  it.each([
+    'Data is deleted after <insert number> days.',
+    'Contracts are signed by [Company Name].',
+    'Data is deleted after XX days.',
+    'FIXME: add the number.',
+    'Logs are kept for ??? days.',
+    'The RTO is TBD.',
+  ])('placeholder: %s', (t) => expect(b(t)).toBe('contains_placeholder'));
+  it.each([
+    'All deletions require review by a second engineer.',
+    'Confirmation is required before an account is deleted.',
+    'Each deletion request needs confirmation from the account owner.',
+    'Customer data is encrypted at rest with AES-256 [1].',
+    'The recovery time objective is <4 hours for the XXL plan [2].',
+    'We hold a SOC 2 Type II report [SOC 2] covering 2025.',
+  ])('ordinary answer: %s', (t) => expect(b(t)).toBeNull());
+  it('the "needs confirmation" label is refused for any question type', () => {
+    expect(b('Customer data is encrypted at rest.', 'short_text', 'needs_confirmation')).toBe('yes_no_undecided');
+    expect(b('Customer data is encrypted at rest.', 'yes_no', 'yes')).toBeNull();
   });
 });

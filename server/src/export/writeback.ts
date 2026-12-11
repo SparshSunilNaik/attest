@@ -3,7 +3,7 @@ import ExcelJS from 'exceljs';
 import { assertSafeXml, listZip, readEntry } from '../ingest/safe-zip.ts';
 import { colNumber, expandRange, parseRef } from '../ingest/parsers/xlsx.ts';
 
-export interface CellWrite { sheet: string; cell: string; text: string }
+export interface CellWrite { sheet: string; cell: string; text: string; dropdown?: boolean }
 export interface WriteBackResult {
   bytes: Uint8Array;
   written: CellWrite[];

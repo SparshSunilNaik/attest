@@ -9,7 +9,7 @@ import type { SourceLoc } from '../ingest/types.ts';
 import { answerView } from '../review/service.ts';
 import { getProject, listQuestions } from '../services/projects.ts';
 import { requireWorkspace } from '../services/documents.ts';
-import { badRequest, notFound } from '../util/errors.ts';
+import { AppError, badRequest, notFound } from '../util/errors.ts';
 import { newId, nowIso, sha256 } from '../util/ids.ts';
 import { writeBackXlsx, type CellWrite } from './writeback.ts';
 import { SCHEMA_VERSION } from '../db/migrations.ts';
@@ -62,7 +62,7 @@ function buildRows(ctx: Ctx, workspaceId: string, projectId: string, policy: Exp
     return {
       questionId: q.id, ref: q.ref, section: q.section, question: q.text, type: q.type, answerLoc: q.answerLoc,
       included, excludedReason, state: q.reviewState, supportState: cur?.supportState ?? null,
-      answer: included && cur ? stripCitations(cur.text) : '', yesNo: included && cur ? cur.yesNo : null,
+      answer: included && cur ? stripCitations(cur.text) : '', yesNo: included && cur && q.type === 'yes_no' ? cur.yesNo : null, // a Yes/No label only ever belongs to a Yes/No question
       approvedBy: approval?.reviewer ?? null, approvedAt: approval?.at ?? null, revno: cur?.revno ?? null, revisionId: cur?.id ?? null,
       blockers: cur ? cur.verification.warnings.filter((w) => w.severity === 'blocker').map((w) => w.message) : [],
       needsConfirmation: cur?.needsConfirmation ?? [],
@@ -224,6 +224,8 @@ function makeJson(ctx: Ctx, workspaceId: string, projectId: string, rows: Row[],
 
 export async function createExport(ctx: Ctx, workspaceId: string, projectId: string, kind: ExportKind, policy: ExportPolicy) {
   const ws = requireWorkspace(ctx, workspaceId);
+  // Every format is headed with the company name; a provisional name (files-first start) must be replaced first.
+  if (/^Untitled workspace\b/.test(ws.name)) throw new AppError(409, 'company_name_required', 'Give the company its name before exporting: the response is headed with it. Settings → Workspace, or the field on the Export screen.');
   const p = getProject(ctx, workspaceId, projectId);
   const rows = buildRows(ctx, workspaceId, projectId, policy);
   const meta = { company: ws.name, project: p.name, client: p.client };
@@ -250,14 +252,15 @@ export async function createExport(ctx: Ctx, workspaceId: string, projectId: str
         const isYesNo = r.type === 'yes_no';
         if (isYesNo && loc.commentCell) {
           // Keep Yes/No drop-down cells valid: the decision goes in the answer cell, the explanation in the comments cell.
-          if (r.yesNo === 'yes' || r.yesNo === 'no') writes.push({ sheet: loc.sheet, cell: loc.cell, text: YESNO_LABEL[r.yesNo]! });
+          if (r.yesNo === 'yes' || r.yesNo === 'no') writes.push({ sheet: loc.sheet, cell: loc.cell, dropdown: true, text: YESNO_LABEL[r.yesNo]! });
           if (r.answer) writes.push({ sheet: loc.sheet, cell: loc.commentCell, text: r.yesNo && r.yesNo !== 'yes' && r.yesNo !== 'no' ? `${YESNO_LABEL[r.yesNo]}. ${r.answer}` : r.answer });
           // A drop-down cell cannot carry the marker itself, so a draft Yes/No always marks its row's comment cell.
           else if (policy === 'draft' && (r.yesNo === 'yes' || r.yesNo === 'no')) writes.push({ sheet: loc.sheet, cell: loc.commentCell, text: 'The Yes/No answer in this row is not approved.' });
         } else writes.push({ sheet: loc.sheet, cell: loc.cell, text: answerCellText(r) });
       }
       if (policy === 'draft') extra.draftNote = 'Draft write-back: the workbook copy contains unapproved answers. The file name is prefixed DRAFT-.';
-      if (policy === 'draft') for (const w of writes) if (w.text !== 'Yes' && w.text !== 'No') w.text = `[DRAFT – not approved] ${w.text}`;
+      // Every draft cell is marked, except a Yes/No drop-down cell (its row's comment cell carries the marker instead).
+      if (policy === 'draft') for (const w of writes) if (!w.dropdown) w.text = `[DRAFT – not approved] ${w.text}`;
       const res = await writeBackXlsx(original, writes);
       bytes = Buffer.from(res.bytes);
       fileName = `${base}-${rev.original_name.replace(/\.xlsx$/i, '').replace(/[^A-Za-z0-9 _-]/g, '').slice(0, 60)}-completed.xlsx`;
