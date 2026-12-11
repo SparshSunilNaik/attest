@@ -11,6 +11,8 @@ export interface StructuredChatRequest {
   schemaName: string;
   maxTokens: number;
   timeoutMs: number;
+  /** Reasoning models: ask for low effort and keep reasoning text out of the response (it still uses output tokens). */
+  reasoning?: { effort: 'low' | 'medium' | 'high'; exclude: boolean } | null;
   signal?: AbortSignal;
 }
 
@@ -43,6 +45,8 @@ export interface ModelInfo {
   name: string | null;
   contextLength: number | null;
   structuredOutputs: boolean | null;
+  /** The model accepts the `reasoning` parameter (it may spend output tokens on hidden reasoning). */
+  reasoning?: boolean | null;
   /** USD per million tokens (converted from OpenRouter's per-token strings). null = unknown. */
   /** Raw published pricing object (USD per token strings), kept so eligibility can be re-checked strictly. */
   pricing?: Record<string, unknown> | null;

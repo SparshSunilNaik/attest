@@ -97,11 +97,13 @@ export const DRAFT_SCHEMA = {
     yes_no: { type: 'string', enum: ['yes', 'no', 'partial', 'needs_confirmation', 'not_applicable'] },
     claims: {
       type: 'array',
-      items: { type: 'object', properties: { text: { type: 'string' }, evidence: { type: 'array', items: { type: 'string' } } }, required: ['text', 'evidence'] },
+      items: { type: 'object', properties: { text: { type: 'string' }, evidence: { type: 'array', items: { type: 'string' } } }, required: ['text', 'evidence'], additionalProperties: false },
     },
     needs_confirmation: { type: 'array', items: { type: 'string' } },
   },
   required: ['abstain', 'yes_no', 'claims', 'needs_confirmation'],
+  // Strict structured outputs (OpenAI-style, and some Google endpoints) require closed objects.
+  additionalProperties: false,
 } as const;
 
 const DraftOutput = z.object({
@@ -156,8 +158,19 @@ export function resolveModelOutput(raw: string, candidates: Candidate[]) {
       if (ord < 0) { used.push(c.passageId); ord = used.length - 1; }
       if (!marks.includes(ord + 1)) marks.push(ord + 1);
     }
-    const text = claim.text.replace(/\[(?:E?\d+)\]/gi, '').replace(/\bE\d+\b/g, '').trim();
-    lines.push(`${text.replace(/\s+([.,;])/g, '$1')}${marks.length ? ' ' + marks.map((m) => `[${m}]`).join('') : ''}`);
+    // Models sometimes write their evidence labels into the sentence ("(E1)", "[E2]", "(E1, E3)", "per E2"); the
+    // citation markers are added from the structured field, so inline labels are removed with their brackets.
+    const text = claim.text
+      .replace(/\s*[([]\s*(?:(?:evidence\s*)?E?\d+\s*(?:,|and|&)?\s*)+[)\]]/gi, '')
+      .replace(/\s*\b(?:per|see|from)\s+E\d+\b/gi, '')
+      .replace(/\bE\d+\b/g, '')
+      .replace(/\(\s*\)|\[\s*\]/g, '')
+      .replace(/\s{2,}/g, ' ')
+      .replace(/\s*,\s*([.;:])/g, '$1')
+      .trim();
+    // Citation markers go before the final full stop, as in evidence drafts.
+    const body = text.replace(/\s+([.,;])/g, '$1').replace(/[\s.;:,]+$/, '');
+    lines.push(`${body}${marks.length ? ' ' + marks.map((m) => `[${m}]`).join('') : ''}.`);
   }
   if (out.data.abstain && !lines.some((l) => /confirm/i.test(l))) lines.push('Confirmation needed: the available evidence does not fully answer this question.');
   if (!lines.length) lines.push('Confirmation needed: the model could not answer from the available evidence.');

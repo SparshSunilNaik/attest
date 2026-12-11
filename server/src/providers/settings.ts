@@ -35,7 +35,7 @@ export interface AiSettings {
 }
 
 export const DEFAULT_OPENROUTER: OpenRouterSettings = {
-  model: null, embedModel: null, timeoutMs: 60_000, maxOutputTokens: 1024, contextBudgetChars: 12_000, maxEvidencePassages: 6, retries: 1,
+  model: null, embedModel: null, timeoutMs: 60_000, maxOutputTokens: 4096, contextBudgetChars: 12_000, maxEvidencePassages: 6, retries: 1,
   freeOnly: true, allowPaid: false, sessionBudgetUsd: 0, dailyRequestLimit: 50, denyDataCollection: true, zeroDataRetention: true, keyStorage: 'session', redactSecrets: true, sendDocumentNames: false,
 };
 

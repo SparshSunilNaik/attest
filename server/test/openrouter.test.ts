@@ -50,7 +50,7 @@ const transport: Transport = async (url, init) => {
 const ok = (content: unknown, usage: Record<string, unknown> = { prompt_tokens: 900, completion_tokens: 120, cost: 0 }): Reply => () => ({ status: 200, body: JSON.stringify({ id: 'gen-fictional-1', provider: 'FictionalHost', model: (calls.at(-1)?.body as { model?: string } | null)?.model ?? 'acme/fictional-model', choices: [{ finish_reason: 'stop', message: { role: 'assistant', content: JSON.stringify(content) } }], usage }) });
 const CATALOG = { data: [
   { id: 'acme/fictional-model', name: 'Fictional', context_length: 32000, pricing: { prompt: '0.0000005', completion: '0.0000015' }, supported_parameters: ['structured_outputs', 'response_format'] },
-  { id: 'acme/fictional-free:free', name: 'Fictional free', context_length: 8000, pricing: { prompt: '0', completion: '0' }, supported_parameters: ['structured_outputs'] },
+  { id: 'acme/fictional-free:free', name: 'Fictional free', context_length: 8000, pricing: { prompt: '0', completion: '0' }, supported_parameters: ['structured_outputs', 'reasoning'] },
   { id: 'acme/no-json', name: 'No JSON', context_length: 8000, pricing: { prompt: '0', completion: '0' }, supported_parameters: ['temperature'] },
   { id: 'acme/fictional-embed:free', name: 'Fictional embeddings', context_length: 8000, pricing: { prompt: '0', completion: '0' }, supported_parameters: ['structured_outputs'] },
 ] };
@@ -191,6 +191,8 @@ describe('connected mode with a mock transport', () => {
     // Free-only: a zero price ceiling, and nothing that could route to another model or a paid feature.
     expect(b.provider.max_price).toEqual({ prompt: 0, completion: 0, request: 0, image: 0 });
     for (const k of ['models', 'plugins', 'tools', 'usage', 'route']) expect(b).not.toHaveProperty(k);
+    // Reasoning models spend output tokens thinking: ask for low effort and leave reasoning text out (found in the first real run).
+    expect(b.reasoning).toEqual({ effort: 'low', exclude: true });
     expect(b.response_format.type).toBe('json_schema');
     expect(b.response_format.json_schema.strict).toBe(true);
     expect(b.stream).toBe(false);

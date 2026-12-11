@@ -252,7 +252,7 @@ async function structuredChat(ctx: Ctx, workspaceId: string | null, purpose: str
     : info && info.pricePromptPerM !== null && info.priceCompletionPerM !== null && !info.free ? { prompt: info.pricePromptPerM, completion: info.priceCompletionPerM } : null;
   let attemptNo = 0;
   try {
-    const res = await ctx.ai.openrouter.chat(key.key, { model, messages, schema, schemaName, maxTokens: s.openrouter.maxOutputTokens, timeoutMs: s.openrouter.timeoutMs, ...(signal ? { signal } : {}) },
+    const res = await ctx.ai.openrouter.chat(key.key, { model, messages, schema, schemaName, maxTokens: s.openrouter.maxOutputTokens, timeoutMs: s.openrouter.timeoutMs, reasoning: info?.reasoning ? { effort: 'low', exclude: true } : null, ...(signal ? { signal } : {}) },
       { denyDataCollection: s.openrouter.denyDataCollection, zeroDataRetention: s.openrouter.zeroDataRetention }, maxPrice, s.openrouter.retries, {
         beforeAttempt: (n) => { attemptNo = n + 1; assertRequestBudget(ctx); },
         onAttemptError: (e, ms) => recordUsage(ctx.db, { workspaceId, provider: 'openrouter', model, purpose, status: 'error', requestChars: chars, errorCode: (e as ProviderError).code ?? 'unknown', ms, attempt: attemptNo }),

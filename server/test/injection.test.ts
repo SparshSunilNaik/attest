@@ -97,3 +97,12 @@ describe('prompt injection from imported documents', () => {
     for (const k of ['tools', 'tool_choice', 'functions', 'models', 'plugins']) expect(chat).not.toHaveProperty(k);
   });
 });
+
+describe('model output clean-up (found in the first real-model run)', () => {
+  it('removes inline evidence labels the model writes into its sentences', async () => {
+    const { resolveModelOutput } = await import('../src/answer/draft.ts');
+    const cands = [{ passageId: 11 }, { passageId: 12 }] as never;
+    const r = resolveModelOutput(JSON.stringify({ abstain: false, yes_no: 'yes', claims: [{ text: 'We encrypt customer data at rest with AES-256 (E1).', evidence: ['E1'] }, { text: 'Backups are kept for 30 days [E2], per E2.', evidence: ['E2'] }], needs_confirmation: [] }), cands);
+    expect(r.text).toBe('We encrypt customer data at rest with AES-256 [1]. Backups are kept for 30 days [2].');
+  });
+});

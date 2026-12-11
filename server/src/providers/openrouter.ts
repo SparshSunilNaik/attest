@@ -35,13 +35,20 @@ function mapError(status: number, body: string, headers: { get(name: string): st
   let code = '';
   let msg = '';
   try {
-    const j = JSON.parse(body) as { error?: { code?: number | string; message?: string; metadata?: { error_type?: string } } };
+    const j = JSON.parse(body) as { error?: { code?: number | string; message?: string; metadata?: { error_type?: string; raw?: unknown; provider_name?: string } } };
     code = String(j.error?.metadata?.error_type ?? j.error?.code ?? '');
     msg = String(j.error?.message ?? '').slice(0, 160).replace(/[\r\n]+/g, ' ');
+    // "Provider returned error" hides the upstream reason in metadata.raw. Keep a short, sanitised version
+    // (quoted strings removed, so request text cannot be echoed back) to make failures diagnosable.
+    const raw = j.error?.metadata?.raw;
+    if (raw !== undefined && /provider returned error/i.test(msg)) {
+      const r = (typeof raw === 'string' ? raw : JSON.stringify(raw)).replace(/"[^"]{40,}"/g, '"…"').replace(/[\r\n]+/g, ' ').slice(0, 220);
+      msg = `${msg}: ${j.error?.metadata?.provider_name ? `${String(j.error.metadata.provider_name).slice(0, 40)}: ` : ''}${r}`;
+    }
   } catch { /* non-JSON */ }
-  const safe = (m: string) => (msg && !/prompt|content|input/i.test(msg) ? `${m} (${msg})` : m);
+  const safe = (m: string) => (msg && !/\bprompt\b|\binput text\b/i.test(msg) ? `${m} (${msg.slice(0, 300)})` : m);
   switch (status) {
-    case 400: return new ProviderError(/schema|response_format|structured|json/i.test(msg) ? 'unsupported_structured_outputs' : 'provider_error', safe('OpenRouter rejected the request'), { status: 400 });
+    case 400: return new ProviderError(/schema|response_format|structured|json|additionalProperties/i.test(msg) ? 'unsupported_structured_outputs' : 'provider_error', safe('OpenRouter rejected the request'), { status: 400 });
     case 401: return new ProviderError('invalid_key', 'The OpenRouter API key was rejected. Check or replace the key in Settings.', { status: 401 });
     case 402: return new ProviderError('insufficient_credits', safe('OpenRouter reports insufficient credits or a key limit for this request'), { status: 402, retryAfterMs: /in_flight/.test(code) ? retryAfter(headers.get('retry-after')) : null, retryable: /in_flight/.test(code) });
     case 403: return new ProviderError('forbidden', safe('OpenRouter refused the request (moderation, permissions or a key limit)'), { status: 403 });
@@ -101,6 +108,7 @@ export class OpenRouterAdapter {
       seed: 7,
       stream: false,
       response_format: { type: 'json_schema', json_schema: { name: req.schemaName, strict: true, schema: req.schema } },
+      ...(req.reasoning ? { reasoning: req.reasoning } : {}),
       provider: {
         ...(policy.denyDataCollection ? { data_collection: 'deny' } : {}),
         ...(policy.zeroDataRetention ? { zdr: true } : {}),
@@ -233,6 +241,7 @@ export function parseModels(text: string): ModelInfo[] {
       id, name: m.name ? String(m.name).slice(0, 120) : null, pricing: m.pricing && typeof m.pricing === 'object' ? (m.pricing as Record<string, unknown>) : null,
       contextLength: typeof m.context_length === 'number' ? m.context_length : null,
       structuredOutputs: params ? params.includes('structured_outputs') || params.includes('response_format') : null,
+      reasoning: params ? params.includes('reasoning') : null,
       pricePromptPerM: prompt, priceCompletionPerM: completion,
       // Free only when every published price is exactly zero. A ":free" suffix alone is not enough.
       free: zeroPricing(m.pricing).zero,

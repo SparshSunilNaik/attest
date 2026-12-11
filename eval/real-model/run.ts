@@ -28,6 +28,8 @@ const ONLY = arg('--only')?.split(',').map((s) => s.trim()) ?? null;
 const ORG = arg('--org');
 const SESSION_CAP = Number(arg('--session-cap', '100'));
 const STAGE = arg('--stage', 'B');
+const PACE_MS = Number(arg('--pace-ms', '8000'));
+const BACKOFF_MS = Number(arg('--backoff-ms', '65000'));
 const ROOT = new URL('../..', import.meta.url).pathname;
 const RUNS = join(ROOT, '.data', 'real-model-runs');
 const REPORTS = join(ROOT, 'eval', 'real-model', 'reports');
@@ -97,9 +99,16 @@ for (const org of orgs) {
     const leaks = ['Evaluator', exp.organization.name, '.data/', '/Users/'].filter((c) => outboundText.includes(c));
     const row: any = { org, ref: q.ref, question: q.text, expected: q.expected, outbound, leaks };
     if (DRY || outbound.blockers.length) { row.skipped = DRY ? 'dry run' : `blocked: ${outbound.blockers.join(' ')}`; rows.push(row); continue; }
+    // Pace requests well under free-model rate limits; after a 429, wait and try once more (counted in the budget).
+    if (sent > 0) await new Promise((r) => setTimeout(r, PACE_MS));
     const before = await ledgerCount();
     const t0 = Date.now();
-    const d = await api('POST', `/workspaces/${ws}/questions/${qid}/draft`, { mode: 'model', previewHash: preview.hash, acknowledgeSensitive: true });
+    let d = await api('POST', `/workspaces/${ws}/questions/${qid}/draft`, { mode: 'model', previewHash: preview.hash, acknowledgeSensitive: true });
+    if (d.status === 429 || d.body?.error?.code === 'rate_limited') {
+      console.error(`${q.ref}: rate limited; waiting ${BACKOFF_MS / 1000} s before one more try`);
+      await new Promise((r) => setTimeout(r, BACKOFF_MS));
+      d = await api('POST', `/workspaces/${ws}/questions/${qid}/draft`, { mode: 'model', previewHash: preview.hash, acknowledgeSensitive: true });
+    }
     row.wallMs = Date.now() - t0;
     const after = await ledgerCount();
     const used = Math.max(0, after.today - before.today);
