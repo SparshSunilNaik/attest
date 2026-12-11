@@ -1,0 +1,11 @@
+KELDERWICK DATA RETENTION STANDARD
+Standard KI-STD-09 | Version 3.2 | Status: Approved
+Effective: 2024-03-01 | Review by: 2027-03-01
+
+TELEMETRY
+Kelderwick Cloud telemetry is retained for 12 months.
+Telemetry is deleted within 90 days after the subscription ends.
+
+BACKUPS
+All Kelderwick Cloud backups are stored in Frankfurt, Germany.
+Backups are retained for 14 days.

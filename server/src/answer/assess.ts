@@ -39,9 +39,16 @@ export interface Conflict {
 
 export interface ScopeDifference { topic: string; summary: string; sides: { passageId: number; documentName: string; value: string; scope: string }[] }
 
+/** One part of a multi-part question, judged on its own (Session 03). */
+export interface QuestionPart { label: string; predicates: string[]; status: 'supported' | 'unresolved' | 'other_scope'; passageIds: number[] }
+
 export interface Assessment {
   state: SupportState;
   reasons: string[];
+  /** Parts of the question (one per topic asked about) and which are covered by current, approved evidence. */
+  parts: QuestionPart[];
+  /** Actionable requests for missing information ("confirm X with the infrastructure team"). */
+  requests: string[];
   categories: { id: string; label: string }[];
   scope: { asked: string; products: string[]; tiers: string[]; regions: string[] };
   predicates: string[];
@@ -52,6 +59,8 @@ export interface Assessment {
 }
 
 const STRONG_AUTH = new Set(['approved_policy', 'approved_spec']);
+/** Closely related topics: a statement about one is not evidence for the other, however similar the wording. */
+const SIBLINGS: string[][] = [['encryption_at_rest', 'encryption_in_transit'], ['backup_frequency', 'backup_retention'], ['rto', 'rpo'], ['support_hours', 'support_response'], ['sso', 'scim', 'mfa'], ['retention', 'deletion', 'log_retention', 'backup_retention']];
 const TOPIC_LABEL: Record<string, string> = {
   retention: 'data retention period', deletion: 'deletion period after contract end', breach_notification: 'breach notification time', rpo: 'recovery point objective', rto: 'recovery time objective',
   backup_frequency: 'backup frequency', backup_retention: 'backup retention', uptime: 'uptime / availability figure', pentest: 'penetration testing', support_response: 'support response time',
@@ -59,6 +68,17 @@ const TOPIC_LABEL: Record<string, string> = {
   'cert:soc2': 'SOC 2 status', 'cert:iso27001': 'ISO 27001 status', on_premises: 'on-premises deployment', password_length: 'password length', vuln_remediation: 'vulnerability remediation time',
 };
 const label = (p: string) => TOPIC_LABEL[p] ?? p.replace(/[_:]/g, ' ');
+
+/** Who usually owns the missing fact, for an actionable request. */
+export function ownerFor(predicate: string): string {
+  if (/^cert:/.test(predicate)) return 'compliance team';
+  if (['encryption_at_rest', 'encryption_in_transit', 'cmk', 'residency', 'backup_frequency', 'backup_retention', 'rpo', 'rto', 'on_premises'].includes(predicate)) return 'infrastructure team';
+  if (['pentest', 'vuln_remediation', 'breach_notification', 'audit_logs', 'log_retention'].includes(predicate)) return 'security team';
+  if (['mfa', 'sso', 'scim', 'access_review', 'password_length'].includes(predicate)) return 'IT or identity team';
+  if (['retention', 'deletion'].includes(predicate)) return 'data protection team';
+  if (['uptime', 'support_response', 'support_hours'].includes(predicate)) return 'customer support or service team';
+  return 'responsible team';
+}
 export const fmtVal = (p: Proposition) => (p.predicate.startsWith('cert:') ? `${p.value ? p.value + ' ' : ''}${p.cert ?? (p.polarity === 'negative' ? 'not held' : 'mentioned')}` : p.value === null ? (p.polarity === 'negative' ? 'not offered' : p.modality !== 'unconditional' ? p.modality : 'offered') : `${p.comparator === '<=' ? 'within ' : p.comparator === '>=' ? 'at least ' : ''}${p.value}${p.unit && !['frequency', 'region', 'tls', '%'].includes(p.unit) ? ' ' + p.unit : p.unit === '%' ? '%' : ''}`);
 
 const sameSubject = (a: Proposition, b: Proposition) => (a.subject === 'subprocessor' || b.subject === 'subprocessor' ? a.subject === b.subject : !a.subject || !b.subject || a.subject === b.subject);
@@ -128,7 +148,9 @@ export async function assessQuestion(ctx: Ctx, workspaceId: string, q: Pick<Ques
     propsByPassage.set(h.passageId, props);
     const relevant = frame.predicates.length ? props.filter(matchesQuestion) : [];
     const hCats = categoriesIn(h.text + ' ' + (h.heading ?? ''));
-    const categoryOk = !qCats.length || qCats.some((c) => hCats.includes(c));
+    // A structured statement that answers one part of the question qualifies even when the passage does not
+    // mention the question's other risk categories (multi-part questions).
+    const categoryOk = !qCats.length || qCats.some((c) => hCats.includes(c)) || relevant.length > 0;
     if (!categoryOk && !flags.includes('low_coverage')) flags.push('low_coverage');
 
     let applicability: Qualification['applicability'] = 'not_assessed';
@@ -147,6 +169,9 @@ export async function assessQuestion(ctx: Ctx, workspaceId: string, q: Pick<Ques
       if (usable.length && usable.every((p) => p.polarity === 'negative')) flags.push('negative');
     } else if (frame.predicates.length) {
       flags.push('no_matching_statement');
+      // The passage makes structured statements, but about something else (e.g. encryption in transit when the
+      // question asks about encryption at rest): shared wording is not proof.
+      if (props.some((pr) => SIBLINGS.some((g) => g.includes(pr.predicate) && frame.predicates.some((fp) => g.includes(fp))))) specific = false;
       // Passage-level scope (document scope or heading) still decides applicability for unrecognised statements.
       if (wantsScope) {
         const fit = scopeFit(frame.scope, inheritedScope(lex, h.scope, h.heading));
@@ -300,13 +325,55 @@ export async function assessQuestion(ctx: Ctx, workspaceId: string, q: Pick<Ques
     state = 'insufficient';
     reasons.push('No passage in the knowledge vault addresses this question.');
   }
+  /* -------------------------------------------------------- parts and requests */
+  // Topics that belong together are one part (retention questions also match deletion statements, etc.).
+  const PART_GROUPS: string[][] = [['retention', 'deletion'], ['log_retention', 'audit_logs']];
+  const partPreds: string[][] = [];
+  let partTopics = frame.predicates.slice();
+  // Generic retention wording is part of a specific retention topic when one is asked ("backups ... retention").
+  if (partTopics.some((p) => p === 'log_retention' || p === 'backup_retention')) partTopics = partTopics.filter((p) => p !== 'retention' && p !== 'deletion');
+  // "hosted" or "located" alone does not make data location a separate part of the question.
+  if (partTopics.length > 1 && !/\b(where|which (country|countries|region)|residency|stored in|processed in|located in|location)\b/i.test(q.text)) partTopics = partTopics.filter((p) => p !== 'residency');
+  // Only questions that are built from several parts ("X and Y", "X, Y", two questions) are split.
+  if (!/\band\b|,|;|\?[^?]+\?/i.test(q.text)) partTopics = partTopics.slice(0, 1);
+  for (const p of partTopics) {
+    const g = PART_GROUPS.find((x) => x.includes(p));
+    const existing = g ? partPreds.find((x) => x.some((y) => g.includes(y))) : undefined;
+    if (existing) existing.push(p); else partPreds.push([p]);
+  }
+  const parts: QuestionPart[] = partPreds.map((preds) => {
+    const supporting = strong.filter((c) => (propsByPassage.get(c.passageId) ?? []).some((pr) => preds.includes(pr.predicate) && (!wantsScope || ['applies', 'universal'].includes(scopeFit(frame.scope, pr.scope)))));
+    const elsewhere = candidates.filter((c) => c.flags.includes('other_scope') && (propsByPassage.get(c.passageId) ?? []).some((pr) => preds.includes(pr.predicate)));
+    return { label: label(preds[0]!), predicates: preds, status: supporting.length ? 'supported' : elsewhere.length ? 'other_scope' : 'unresolved', passageIds: supporting.map((c) => c.passageId) };
+  });
+  const requests: string[] = [];
+  const covered = parts.filter((p) => p.status === 'supported');
+  const missing = parts.filter((p) => p.status !== 'supported');
+  if (parts.length >= 2 && covered.length && missing.length && state === 'supported') {
+    state = 'partial';
+    reasons.push(`The question has ${parts.length} parts; current evidence covers ${covered.map((p) => p.label).join(' and ')} but not ${missing.map((p) => p.label).join(' or ')}.`);
+  }
+  if (state !== 'supported') {
+    const scopeText = wantsScope ? ` for ${describeScope(frame.scope)}` : '';
+    if (covered.length && missing.length) {
+      requests.push(`Current documentation establishes ${covered.map((p) => p.label).join(' and ')} but does not establish ${missing.map((p) => p.label).join(' or ')}${scopeText}. ${missing.map((p) => `Confirm ${p.label} with the ${ownerFor(p.predicates[0]!)}`).join('; ')}.`);
+    } else if (state === 'conflicting') {
+      requests.push(`Sources disagree about ${[...new Set(hard.map((c) => label(c.topic)))].join(' and ')}. Ask the ${ownerFor(hard[0]?.topic ?? '')} which value is current, then update or retire the other document.`);
+    } else if (missing.length) {
+      for (const p of missing) requests.push(p.status === 'other_scope'
+        ? `The evidence about ${p.label} covers a different product, tier or region. Confirm ${p.label}${scopeText} with the ${ownerFor(p.predicates[0]!)}.`
+        : `No current, approved document states ${p.label}${scopeText}. Confirm it with the ${ownerFor(p.predicates[0]!)} and add the approved source to the knowledge vault.`);
+    } else if (state === 'insufficient') {
+      requests.push(`No current, approved document answers this question${scopeText}. Ask the responsible team for an approved source and add it to the knowledge vault.`);
+    }
+  }
   if (otherScope.length && state !== 'insufficient') reasons.push(`${otherScope.length} passage(s) describe another product or tier and were not used.`);
   if (scopeDifferences.length && wantsScope) reasons.push(`Scope differences noted (not conflicts): ${scopeDifferences.map((s) => s.summary).join(' ')}`);
   const cautions = conflicts.filter((c) => c.severity === 'caution');
   if (cautions.length) reasons.push(...cautions.map((c) => `Caution: ${c.summary}`));
   if (result.diagnostics.excludedByScope) reasons.push(`${result.diagnostics.excludedByScope} passage(s) from other products' documents were excluded by the project scope.`);
   return {
-    state, reasons, categories: qCats.map((id) => ({ id, label: categoryLabel(id) })),
+    state, reasons, parts, requests, categories: qCats.map((id) => ({ id, label: categoryLabel(id) })),
     scope: { asked: describeScope(frame.scope), products: frame.scope.products, tiers: frame.scope.tiers, regions: frame.scope.regions },
     predicates: frame.predicates, candidates, conflicts, scopeDifferences, diagnostics: result.diagnostics,
   };

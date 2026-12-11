@@ -1,0 +1,7 @@
+Vantrelle Data Retention Schedule,Version 1.3,Status: Approved,Effective: 2025-01-01,Review by: 2025-12-31
+Data category,Retention period,Applies to,Notes
+Transaction records,7 years,All products,Financial audit requirement
+API request logs,90 days,Vantrelle Gateway,Card numbers are never logged
+Payout beneficiary bank details,30 days after account closure,Vantrelle Payouts,
+Dashboard session idle timeout,15 minutes,All plans,Security setting
+Disputed transaction evidence,18 months,Vantrelle Gateway,

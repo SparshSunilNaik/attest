@@ -56,7 +56,7 @@ export async function draftExtractive(ctx: Ctx, workspaceId: string, questionId:
       if (best.length) lines.push(best.map((s) => `${s.replace(/[.;:]?$/, '.')} [${i + 1}]`).join(' '));
     });
     if (assessment.state === 'partial') {
-      lines.push('Confirmation needed: the evidence covers this only partly (see warnings).');
+      lines.push(assessment.requests.length ? `Confirmation needed: ${assessment.requests[0]}` : 'Confirmation needed: the evidence covers this only partly (see warnings).');
       needs.push(...assessment.reasons);
     }
   }
@@ -65,6 +65,7 @@ export async function draftExtractive(ctx: Ctx, workspaceId: string, questionId:
     needs.push('No quotable sentence matched the question.');
   }
   for (const c of assessment.conflicts.filter((x) => x.severity === 'caution')) needs.push(c.summary);
+  for (const r of assessment.requests) if (!needs.includes(r)) needs.push(r);
   const conflicts = assessment.conflicts.map((c) => ({ summary: c.summary, severity: c.severity }));
   const yesNo: YesNo = q.type === 'yes_no' ? 'needs_confirmation' : null;
   return saveRevision(ctx, workspaceId, q.id, {

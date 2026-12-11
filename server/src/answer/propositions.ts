@@ -154,8 +154,8 @@ export const PREDICATES: PredicateDef[] = [
   { id: 'rpo', re: /\bRPO\b|recovery point objective/i, value: 'duration' },
   { id: 'rto', re: /\bRTO\b|recovery time objective/i, value: 'duration' },
   { id: 'breach_notification', re: /\b(notif(y|ied|ies|ication)|inform(ed)?|alert(ed)?|tell)\b[^.]{0,80}\b(breach|incident|security event)|\b(breach|incident)\b[^.]{0,80}\b(notif(y|ied|ication)|inform(ed)?)\b/i, value: 'duration' },
-  { id: 'backup_retention', re: /\bbackups?\b[^.]{0,60}\b(kept|retained|stored|held|overwritten|retention|deleted)\b|\b(retain|retention of|keep)\b[^.]{0,30}\bbackups?\b/i, value: 'duration' },
-  { id: 'backup_frequency', re: /\bbackups?\b[^.]{0,40}\b(daily|hourly|weekly|every \S+ (minutes?|hours?)|taken|run|performed)\b|\b(daily|hourly|weekly)\b[^.]{0,20}\bbackups?\b/i, value: 'frequency' },
+  { id: 'backup_retention', re: /\bbackups?\b[^.]{0,60}\b(kept|retained|stored|held|overwritten|retention|deleted|purged|expired?|destroyed|erased)\b|\b(retain|retention of|keep)\b[^.]{0,30}\bbackups?\b/i, value: 'duration' },
+  { id: 'backup_frequency', re: /\bbackups?\b[^.]{0,40}\b(daily|hourly|weekly|nightly|every \S+ (minutes?|hours?)|taken|run|performed)\b|\b(daily|hourly|weekly|nightly)\b[^.]{0,20}\bbackups?\b|\bbacked up\b[^.]{0,30}\b(daily|hourly|weekly|nightly|every|each|once|twice|continuously)\b/i, value: 'frequency' },
   { id: 'log_retention', re: /\b(audit )?logs?\b[^.]{0,60}\b(retain(ed)?|retention|kept|stored for|deleted)\b|\b(retain|retention)\b[^.]{0,40}\b(audit )?logs?\b|\blog retention\b/i, value: 'duration' },
   { id: 'deletion', re: /\b(delet(e|ed|es|ion)|destroy(ed)?|purg(e|ed)|eras(e|ed)|return(ed)?)\b[^.]{0,80}\b(after|following|within|upon|on|of)\b[^.]{0,40}\b(terminat\w*|exit|end|clos(e|ure)|cancell?ation|contract|engagement|offboarding)/i, value: 'duration' },
   { id: 'retention', re: /\b(retain(ed|s)?|retention|kept for|stored for|held for)\b/i, value: 'duration' },
@@ -183,6 +183,15 @@ export const PREDICATES: PredicateDef[] = [
 
 // "Enterprise workspaces store customer content in Frankfurt": a storage verb followed by a known place.
 PREDICATES.find((p) => p.id === 'residency')!.re = new RegExp(`${PREDICATES.find((p) => p.id === 'residency')!.re.source}|\\b(stor(e|es|ing)|keeps?|hosts?|host(ed|ing)|process(es|ing)?|resides?)\\b[^.]{0,50}\\b(in|within) (the )?(${REGION_WORDS.map(esc).join('|')})(?![A-Za-z])`, 'i');
+
+/** A generic predicate is dropped when a more specific one matches the same clause. */
+const SUPERSEDED_BY: Record<string, string[]> = { retention: ['backup_retention', 'log_retention', 'deletion'], audit_logs: ['log_retention'], 'cert:soc2': ['cert:soc2_type2'], 'cert:iso': ['cert:iso27001'] };
+/** Distinguishing keyword of each duration predicate, used to attach values to the right statement. */
+const ANCHOR: Record<string, RegExp> = {
+  rto: /\bRTO\b|recovery time/i, rpo: /\bRPO\b|recovery point/i, backup_retention: /\b(retain\w*|retention|kept|held|overwritten|purged|expire\w*|deleted|destroyed|erased)\b/i,
+  log_retention: /\b(retain\w*|retention|kept|stored for)\b/i, breach_notification: /\bnotif\w*|\binform\w*/i, support_response: /\b(respon\w*|acknowledg\w*)/i,
+  vuln_remediation: /\b(patch\w*|remediat\w*|fix\w*)/i, deletion: /\b(delet\w*|destroy\w*|purg\w*|eras\w*|return\w*)/i, retention: /\b(retain\w*|retention|kept for|stored for|held for)\b/i,
+};
 
 const WORDNUM: Record<string, number> = { a: 1, an: 1, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12, fourteen: 14, fifteen: 15, thirty: 30, sixty: 60, ninety: 90, hundred: 100 };
 const UNIT_HOURS: [RegExp, number, string][] = [
@@ -421,8 +430,19 @@ export function extractPropositions(text: string, opts: ExtractOptions): Proposi
     const { modality, condition } = modalityOf(clause);
     const subject = /\bsub-?processors?\b/i.test(sentence) ? 'subprocessor' : subjectOf(clause);
     const event: Proposition['event'] = /terminat|contract (exit|end)|on exit|end of (the )?(contract|engagement|agreement|subscription)|offboard|cancell?ation|after (the )?(contract|engagement|agreement|project)|project closure|account clos/i.test(clause) ? 'after_exit' : 'ongoing';
-    // Use the most specific predicate; cert:soc2_type2 also counts as cert:soc2.
-    const def = defs[0]!;
+    // Every distinct statement in the clause is extracted ("backups run nightly and are retained for 30 days" is a
+    // frequency AND a retention statement). A generic predicate gives way to a more specific one.
+    const chosen = defs.filter((d, i) => defs.findIndex((o) => o.id === d.id) === i && !(SUPERSEDED_BY[d.id] ?? []).some((x) => defs.some((o) => o.id === x)));
+    // Several duration statements in one clause ("RTO: 8 hours RPO: 24 hours"): each value belongs to the nearest
+    // preceding predicate keyword.
+    const durDefs = chosen.filter((d) => d.value === 'duration');
+    const anchors = durDefs.map((d) => ({ id: d.id, at: clause.search(ANCHOR[d.id] ?? d.re) }));
+    const ownerOf = (index: number) => {
+      if (durDefs.length < 2) return durDefs[0]?.id;
+      const before = anchors.filter((a) => a.at >= 0 && a.at <= index).sort((a, b) => b.at - a.at)[0];
+      return (before ?? anchors.filter((a) => a.at >= 0).sort((a, b) => a.at - b.at)[0])?.id;
+    };
+    for (const def of chosen.slice(0, 4)) {
     const base = { text: clause.trim(), predicate: def.id, subject, polarity, modality, condition, event, scope, scopeExplicit: explicit, cert: null as CertStatus, comparator: '=' as Comparator, value: null as number | string | null, unit: null as string | null, norm: null as number | string | null };
     if (def.id.startsWith('cert:')) {
       const cs = certStatusOf(clause);
@@ -431,7 +451,7 @@ export function extractPropositions(text: string, opts: ExtractOptions): Proposi
     }
     switch (def.value) {
       case 'duration': {
-        const ds = parseDurations(clause);
+        const ds = parseDurations(clause).filter((d) => ownerOf(d.index) === def.id);
         if (!ds.length) { out.push(base); break; }
         for (const d of ds) out.push({ ...base, value: d.value, unit: d.unit, norm: d.hours, comparator: comparatorBefore(clause, d.index) });
         break;
@@ -479,6 +499,7 @@ export function extractPropositions(text: string, opts: ExtractOptions): Proposi
         }
         out.push(base);
     }
+    }
   }
   return out;
 }
@@ -495,7 +516,7 @@ const QUESTION_TOPICS: [RegExp, string[]][] = [
   [/\b(delet\w*|destroy\w*|purg\w*|return\w*|erase\w*)\b[^?]*\b(terminat\w*|exit|end|closure|cancel\w*|contract|engagement)/i, ['deletion', 'retention']],
   [/\b(retain\w*|retention|how long)\b/i, ['retention', 'deletion']],
   [/\buptime|availability|\bSLA\b|service level/i, ['uptime']],
-  [/\b(response|respond)\b[^?]*\b(P[1-4]|priority|severity|ticket|alert)|\b(P[1-4]|priority \d|severity \d)\b/i, ['support_response']],
+  [/\b(response|respond)\b[^?]*\b(P[1-4]|priority|severity|ticket|alert)|\b(P[1-4]|priority \d|severity \d)\b[^?]*\b(respon\w*|acknowledg\w*|within|how (quickly|fast|soon))\b|\b(how (quickly|fast|soon)|within how)\b[^?]*\b(P[1-4]|priority|severity)\b/i, ['support_response']],
   [/\bsupport hours|\bhours of (operation|support)|\breach (your|the) support|\b24\s*[x×\/]\s*7\b|\bservice desk hours/i, ['support_hours']],
   [/penetration test|pen[\s-]?test/i, ['pentest']],
   [/\bpatch\w*|\bvulnerabilit\w+/i, ['vuln_remediation']],

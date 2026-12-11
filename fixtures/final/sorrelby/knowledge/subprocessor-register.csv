@@ -1,0 +1,7 @@
+Sorrelby Health subprocessor register,Status: Approved,Effective: 2026-05-01,Review by: 2027-05-01,
+Subprocessor,Purpose,Product,Regions served,Processing location
+Kittering Cloud Services,Infrastructure hosting,All products,EU; UK; US; APAC,Customer's hosting region
+Fallowmere Messaging,SMS and email reminders,Sorrelby Reminders,EU,Dublin
+Quarrendon SMS,SMS reminders,Sorrelby Reminders,UK,London
+Tessaly Asia Messaging,SMS and email reminders,Sorrelby Reminders,APAC,Singapore
+Helvan Support Desk,Support ticketing,All products,EU; UK; US; APAC,Frankfurt

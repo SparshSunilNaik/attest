@@ -1,0 +1,24 @@
+VANTRELLE PAYMENTS - PLATFORM SECURITY STANDARD 2024
+Document VP-SEC-01 | Version 2024.2 | Status: Approved
+Effective: 2024-02-01 | Review by: 2026-02-01
+
+1. Hosting
+All merchant data is hosted in Frankfurt, Germany.
+Vantrelle Payouts is available in the EU region only.
+
+2. Encryption
+Cardholder data is encrypted at rest using AES-128.
+Data encryption keys are rotated every 24 months.
+Public API endpoints accept TLS 1.1 and later.
+
+3. Access control
+Dashboard multi-factor authentication is optional on every plan.
+
+4. Incident response
+Affected merchants are notified of a confirmed security incident within 72 hours.
+
+5. Logging
+Security event logs are retained for 90 days.
+
+6. Penetration testing
+Independent penetration tests are performed once a year.

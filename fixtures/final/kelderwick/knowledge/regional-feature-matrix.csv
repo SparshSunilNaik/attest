@@ -1,0 +1,8 @@
+Kelderwick regional feature matrix,Status: Approved,Effective: 2026-09-01,Review by: 2027-09-01
+Feature,Kelderwick Edge (on-premises),Kelderwick Cloud EU,Kelderwick Cloud US
+Customer-managed encryption keys,Not applicable,Available,Not available
+SAML single sign-on,Available,Available,Available
+Private network connectivity,Not applicable,Available,Available
+Predictive maintenance models,Available,Available,Available
+Offline operation,Available,Not applicable,Not applicable
+Air-gapped installation,Critical Operations plan only,Not applicable,Not applicable

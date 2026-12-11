@@ -99,3 +99,15 @@ describe('tier and product swaps', () => {
     expect(judge('Do you support SSO?', ev, 'We support SAML single sign-on [1].').label).toBe('weak');
   });
 });
+
+describe('multi-statement clauses', () => {
+  it('extracts every statement in a clause and attaches each value to its own predicate', async () => {
+    const { extractPropositions } = await import('../src/answer/propositions.ts');
+    const ps = extractPropositions('Recovery time objective (RTO): 8 hours Recovery point objective (RPO): 24 hours', { lex });
+    expect(ps.filter((p) => p.predicate === 'rto').map((p) => p.norm)).toEqual([8]);
+    expect(ps.filter((p) => p.predicate === 'rpo').map((p) => p.norm)).toEqual([24]);
+    const b = extractPropositions('Backups of hosted client data run nightly and are retained for 30 days.', { lex });
+    expect(b.map((p) => [p.predicate, p.value])).toEqual([['backup_retention', 30], ['backup_frequency', 'daily']]);
+    expect(extractPropositions('Production databases are backed up every 4 hours.', { lex })[0]).toMatchObject({ predicate: 'backup_frequency', value: 'every 4 hours' });
+  });
+});

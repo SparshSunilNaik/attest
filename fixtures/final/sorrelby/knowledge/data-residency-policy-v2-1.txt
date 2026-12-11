@@ -1,0 +1,14 @@
+SORRELBY HEALTH - DATA RESIDENCY POLICY
+Policy SH-POL-04 | Version 2.1 | Status: Approved
+Effective: 2024-05-01 | Review by: 2027-01-31
+
+HOSTING
+EU and UK customer data is hosted in Dublin, Ireland.
+US customer data is hosted in Portland, Oregon.
+APAC customers are served from the EU region in Dublin.
+
+BACKUPS
+Backups for every region are stored in Amsterdam, the Netherlands.
+
+SORRELBY REMINDERS
+Sorrelby Reminders is available in every region, including the US.
