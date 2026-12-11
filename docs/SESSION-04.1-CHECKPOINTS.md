@@ -42,9 +42,19 @@ No commit changes the database schema or stored data; every rollback is a code r
 - The approved-only policy is the client submission: no approver names, statuses, evidence appendix or exclusion reasons; the client JSON has `responses` instead of `answers`.
 - The evaluation's sample write-back writes 10 of 29 answers (13 in rc.2): three approved answers aimed at drop-down cells do not start with an allowed value and are skipped with a reason instead of filling the client's list cells with sentences. Integrity gates and all stored evidence, citation and claim metrics are unchanged.
 
+## Release
+
+| Item | Value |
+| --- | --- |
+| Verified release commit | `6068fbe` (tree `ee0a9a44de`): `verify --full` passed; pushed (`e7d36a9..6068fbe`) |
+| Release candidate | `release-artifacts/rc/attest-0.3.0-rc.3/`: 59 files, all checksums OK; rc.2 (56) and rc.1 (52) preserved and still pass |
+| Owner data | Backed up and verified at the start (`attest-2026-12-11T19-37-47-272Z`) and again before the final restart (`attest-2026-12-11T20-24-21-379Z`, integrity ok, schema 4); contents never opened; no migration |
+| Owner app | Restarted on the rc.3 build at http://127.0.0.1:4317, Private mode, provider none |
+| Test processes | None left running; no test server listening |
+
 ## Temporary folder cleanup (2026-12-12)
 
-`node scripts/clean-test-temp.mjs` dry run, then `--delete`: 1,826 candidates named `attest*` in the user's temporary folder; 1,385 removed (953 MB of files; the temporary folder shrank by 1,009 MB); 441 left because they were modified within two hours (created by this session's earlier test runs); none ambiguous after matching the backup-stream and security test fixtures; none open by a process; nothing outside the temporary folder considered. The Trash was not touched.
+`node scripts/clean-test-temp.mjs` dry run, then `--delete`: 1,826 candidates named `attest*` in the user's temporary folder; 1,385 removed (953 MB of files; the temporary folder shrank by 1,009 MB); 441 left because they were modified within two hours (created by this session's earlier test runs); none ambiguous after matching the backup-stream and security test fixtures; none open by a process; nothing outside the temporary folder considered. The Trash was not touched. A second run at the end of the session removed 29 more that had passed the two-hour mark: **1,414 folders, 978.6 MB in total**. 412 remain, all created by this session's own test runs before the teardown fix and younger than two hours; `node scripts/clean-test-temp.mjs --delete` removes them safely later.
 
 ## Independent review
 
