@@ -403,7 +403,7 @@ function CaseDesk({ ws, project, q, index, total, onStep, onNextUnresolved, desk
     const d = localGet(draftKey);
     if (!d) return;
     try { const o = JSON.parse(d) as { text: string; yesNo: YesNo; at: string }; if (o.text?.trim()) { startEdit(o); setRestored(o.at); } } catch { localDel(draftKey); }
-  }, [v?.current?.id, draftKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [!!v, v?.current?.id, draftKey]); // eslint-disable-line react-hooks/exhaustive-deps -- re-run once the view loads, even for unanswered questions
   useEffect(() => {
     if (!editing) return;
     const t = setTimeout(() => { if (text.trim() && text !== (cur?.text ?? '')) localSet(draftKey, JSON.stringify({ text, yesNo, at: new Date().toISOString() })); else localDel(draftKey); }, 300);

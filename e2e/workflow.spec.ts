@@ -150,3 +150,22 @@ test('keyboard: J/K move between questions, [ ] move between statements, E edits
   await page.keyboard.press('Escape');
   await expect(page.locator('#answer-text')).toHaveCount(0);
 });
+
+test('an answer being typed survives leaving the question and reloading, and Resume returns to it', async ({ page }) => {
+  await openSample(page);
+  await importSampleQuestionnaire(page, 'Draft keeping');
+  await openStudio(page);
+  await openQuestion(page, 'A.3');
+  await page.getByRole('button', { name: /^(Write it myself|Edit answer)$/ }).first().click();
+  await page.locator('#answer-text').fill('Typed but not saved yet.');
+  await page.waitForTimeout(500);
+  await page.goto('/');
+  await page.getByRole('button', { name: /^Resume:/ }).click();
+  await expect(page.locator('#answer-text')).toHaveValue('Typed but not saved yet.');
+  await expect(page.getByRole('status').filter({ hasText: /Restored your unsaved answer/ })).toBeVisible();
+  // Nothing was saved or approved by restoring it.
+  await expect(page.getByText(/^Revision \d+ ·/)).toHaveCount(0);
+  await page.getByRole('button', { name: 'Discard changes' }).click();
+  await page.reload();
+  await expect(page.locator('#answer-text')).toHaveCount(0);
+});
