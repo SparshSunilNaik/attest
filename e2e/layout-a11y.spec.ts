@@ -101,3 +101,37 @@ test('reduced motion: decorative animations are effectively disabled', async ({ 
   const d = await page.evaluate(() => { const el = document.createElement('div'); el.className = 'rise'; document.body.appendChild(el); const v = getComputedStyle(el).animationDuration; el.remove(); return v; });
   expect(parseFloat(d)).toBeLessThan(0.01);
 });
+
+test('empty states, the import tray and the shortcut list: no page scroll and no serious axe violations', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  // First launch, as a new install sees it (the workspace list is empty).
+  await page.route('**/api/workspaces', (r) => (r.request().method() === 'GET' ? r.fulfill({ json: [] }) : r.continue()));
+  await page.goto('/');
+  await expect(page.getByText('Start with your files').first()).toBeVisible();
+  await noPageScroll(page, 'first launch'); await axe(page, 'first launch');
+  await page.unroute('**/api/workspaces');
+  // A new, empty workspace through each area.
+  await page.goto('/');
+  await page.getByRole('button', { name: 'New empty workspace' }).click();
+  await page.getByLabel('Company name').fill(`Empty ${Date.now()} (fictional)`);
+  await page.getByRole('button', { name: 'Create workspace' }).click();
+  await page.waitForURL(/knowledge/);
+  for (const area of ['Knowledge', 'Questionnaire', 'Answers', 'Export']) {
+    await nav(page, area);
+    await page.waitForTimeout(300);
+    await noPageScroll(page, `empty ${area}`); await axe(page, `empty ${area}`);
+  }
+  await nav(page, 'Knowledge');
+  await page.getByRole('button', { name: 'Import files' }).first().click();
+  await page.getByRole('dialog', { name: 'Import files' }).locator('input[type=file]').setInputFiles([
+    { name: 'information-security-policy.md', mimeType: 'text/markdown', buffer: Buffer.from('# Policy\n\nData is encrypted at rest.') },
+    { name: 'vendor-security-questionnaire.csv', mimeType: 'text/csv', buffer: Buffer.from('ID,Question\n1,Do you encrypt data?\n') },
+  ]);
+  await expect(page.getByLabel('What is vendor-security-questionnaire.csv?')).toHaveValue('questionnaire');
+  await expect(page.getByLabel('What is information-security-policy.md?')).toHaveValue('unreviewed'); // never classified silently
+  await axe(page, 'import tray');
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('?');
+  await expect(page.getByRole('dialog', { name: 'Keyboard shortcuts' })).toBeVisible();
+  await axe(page, 'shortcut list');
+});

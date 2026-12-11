@@ -142,9 +142,11 @@ export function Home({ workspaces, missing }: { workspaces: Workspace[] | null; 
             <p className="text-[13px] text-ink-2">or <button className="font-semibold text-signal underline-offset-2 hover:underline" onClick={() => void sample()} disabled={busy === 'sample'}>{busy === 'sample' ? 'creating the sample…' : 'try the fictional sample company'}</button> first.</p>
           </div>
         )}
-        <div className={`pane -mx-1 grid min-h-0 flex-1 grid-cols-1 content-start gap-4 px-1 pb-1 ${list.length > 1 ? 'xl:grid-cols-2' : ''}`} tabIndex={list.length ? 0 : -1} aria-label="Workspace list">
-          {list.slice(page * PER, page * PER + PER).map((w) => <Dossier key={w.id} w={w} />)}
-        </div>
+        {list.length > 0 && (
+          <div role="region" className={`pane -mx-1 grid min-h-0 flex-1 grid-cols-1 content-start gap-4 px-1 pb-1 ${list.length > 1 ? 'xl:grid-cols-2' : ''}`} tabIndex={0} aria-label="Workspace list">
+            {list.slice(page * PER, page * PER + PER).map((w) => <Dossier key={w.id} w={w} />)}
+          </div>
+        )}
       </section>
       <aside className="flex min-h-0 flex-col gap-4" aria-label="Start">
         <section className="desk-panel p-5">
