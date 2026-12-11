@@ -1236,11 +1236,11 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ================================================================
-fflate 0.8.2, 0.8.4 — MIT (runtime)
+fflate 0.8.3, 0.8.4 — MIT (runtime)
 ----------------------------------------------------------------
 MIT License
 
-Copyright (c) 2023 Arjun Barrett
+Copyright (c) 2026 Arjun Barrett
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
@@ -1286,7 +1286,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 
 ================================================================
-fs-extra 11.4.1 — MIT (runtime)
+fs-extra 11.3.1 — MIT (runtime)
 ----------------------------------------------------------------
 (The MIT License)
 
@@ -3815,7 +3815,7 @@ IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
 CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 ================================================================
-unzipper 0.12.3 — MIT (runtime)
+unzipper 0.12.4 — MIT (runtime)
 ----------------------------------------------------------------
 Copyright (c) 2012 - 2013 Near Infinity Corporation
 

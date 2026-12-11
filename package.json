@@ -37,7 +37,7 @@
     "docx": "9.16.0",
     "exceljs": "4.4.0",
     "fast-xml-parser": "5.12.1",
-    "fflate": "0.8.2",
+    "fflate": "0.8.3",
     "hono": "4.13.21",
     "pdfjs-dist": "6.5.438",
     "zod": "4.6.7"

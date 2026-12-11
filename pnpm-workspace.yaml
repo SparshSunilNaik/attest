@@ -1,7 +1,7 @@
 # Project settings for pnpm (this is a single-package repository, not a monorepo).
 # exceljs@4.4.0 depends on unzipper@0.10.x -> binary@0.3.0 -> buffers@0.1.1, and buffers declares no licence.
 # Attest only uses ExcelJS's in-memory load/writeBuffer (never its unzipper-based streaming reader), so this pins
-# exceljs's unzipper to 0.12.3 (MIT, July 2024), which no longer depends on binary or buffers.
+# exceljs's unzipper to 0.12.4 (MIT), which no longer depends on binary or buffers and includes the Zip Slip fix.
 # See docs/THIRD-PARTY-LICENCES.md.
 overrides:
-  unzipper: 0.12.3
+  unzipper: 0.12.4
