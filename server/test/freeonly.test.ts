@@ -19,6 +19,7 @@ type Reply = { status: number; body: string; headers?: Record<string, string> };
 const calls: Call[] = [];
 let replies: (() => Reply)[] = [];
 let endpoints: Record<string, Record<string, unknown>[]> = {};
+let zdr: string[] = [];
 const transport: Transport = async (url, init) => {
   calls.push({ url, method: init.method, headers: init.headers, body: init.body ? JSON.parse(init.body) : null });
   const m = url.match(/\/api\/v1\/models\/(.+)\/endpoints$/);
@@ -26,6 +27,8 @@ const transport: Transport = async (url, init) => {
   if (m) {
     const eps = endpoints[m[1]!];
     r = eps ? { status: 200, body: JSON.stringify({ data: { id: m[1], endpoints: eps.map((pricing, i) => ({ provider_name: `P${i + 1}`, pricing })) } }) } : { status: 404, body: '{}' };
+  } else if (url.endsWith('/endpoints/zdr')) {
+    r = { status: 200, body: JSON.stringify({ data: zdr.map((model_id) => ({ model_id, provider_name: 'P1', safety_retention: true })) }) };
   } else if (url.endsWith('/embeddings/models')) {
     r = { status: 200, body: JSON.stringify({ data: [{ id: 'acme/embed-free:free', pricing: { prompt: '0', completion: '0' } }, { id: 'acme/embed-paid', pricing: { prompt: '0.00000002', completion: '0' } }] }) };
   } else r = (replies.shift() ?? (() => ({ status: 500, body: '{}' })))();
@@ -73,7 +76,8 @@ beforeAll(async () => {
 });
 beforeEach(async () => {
   replies = [];
-  endpoints = { 'acme/free:free': [{ prompt: '0', completion: '0', request: '0' }] };
+  endpoints = { 'acme/free:free': [{ prompt: '0', completion: '0', request: '0' }], 'acme/logs:free': [{ prompt: '0', completion: '0' }] };
+  zdr = ['acme/free:free', 'acme/logs']; // the paid variant of acme/logs is ZDR; its free variant is not
   ctx.db.run("DELETE FROM settings WHERE key IN ('openrouter.freecheck', 'openrouter.halt')");
   await connect();
 });
@@ -119,6 +123,19 @@ describe('free-only enforcement at send time', () => {
     expect(r.body.error.code).toBe('not_free');
     expect(checks()).toBe(n + 1);
     expect(chats().length).toBe(before);
+  });
+
+  it('refuses a free model with no zero-data-retention endpoint when ZDR is required, without relaxing the setting', async () => {
+    await req('PUT', '/api/ai/settings', { openrouter: { model: 'acme/logs:free' } });
+    const before = chats().length;
+    const r = await draft();
+    expect(r.body.error.code).toBe('no_provider');
+    expect(r.body.error.message).toMatch(/zero data retention/);
+    expect(chats().length).toBe(before);
+    const st = (await req('GET', '/api/ai/status')).body;
+    expect(st.openrouter.zeroDataRetention).toBe(true);
+    expect(st.freeCheck.privacy).toMatchObject({ zdrRequired: true, compatible: false });
+    await req('PUT', '/api/ai/settings', { openrouter: { model: 'acme/free:free' } });
   });
 
   it('counts every retry against the request budget and stops before an attempt that would exceed it', async () => {

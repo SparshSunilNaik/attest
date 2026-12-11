@@ -202,6 +202,7 @@ export function planOutbound(ctx: Ctx, questionText: string, questionType: strin
   const fc = cachedFreeCheck(ctx, o.model, 'chat');
   if (o.freeOnly) {
     if (fc && !fc.eligible) blockers.push(`Free-only mode: this model could not be confirmed as free (${fc.reasons.slice(0, 2).join('; ')}).`);
+    else if (fc && o.zeroDataRetention && fc.privacy?.compatible === false) blockers.push('None of this model\'s free endpoints is listed as zero data retention, which your privacy settings require.');
     else if (model && !model.free) blockers.push('Free-only mode: the catalogue lists a non-zero or unknown price for this model.');
   } else if (pricing !== 'free' && !o.allowPaid) blockers.push(pricing === 'unknown' ? 'The cost of this model cannot be determined, and paid inference is not allowed. Allow paid inference in Settings, or select a model whose catalogue price is free.' : 'This model is paid, and paid inference is not allowed in Settings.');
   if (model && model.structuredOutputs === false) blockers.push('The catalogue says this model does not support structured outputs.');
@@ -230,7 +231,7 @@ export async function guardSend(ctx: Ctx, plan: OutboundPlan, opts: { previewHas
   if (plan.findings.length && !opts.acknowledgeSensitive) throw new AppError(409, 'sensitive_content', 'The request may contain sensitive material. Review the flagged items and confirm before sending.', { findings: plan.findings });
   if (plan.blockers.length) throw new AppError(409, 'policy_blocked', plan.blockers.join(' '));
   // Live, fail-closed price verification immediately before sending (re-fetched when older than 15 minutes).
-  if (s.openrouter.freeOnly) await assertFreeEligible(ctx, plan.model, 'chat', Math.min(s.openrouter.timeoutMs, 20_000));
+  if (s.openrouter.freeOnly) await assertFreeEligible(ctx, plan.model, 'chat', Math.min(s.openrouter.timeoutMs, 20_000), undefined, s.openrouter.zeroDataRetention);
 }
 
 /** Request budget, checked before every attempt (retries included). */
@@ -284,7 +285,7 @@ export async function connectionTest(ctx: Ctx, signal?: AbortSignal) {
   const r = readiness(ctx, s, (await ctx.ai.credentials.status(s.openrouter.keyStorage === 'keychain')).configured);
   if (!r.ok) throw new AppError(409, s.mode !== 'connected' ? 'private_mode' : 'not_configured', r.reason!);
   const model = s.openrouter.model!;
-  const check = s.openrouter.freeOnly ? await assertFreeEligible(ctx, model, 'chat', Math.min(s.openrouter.timeoutMs, 20_000), signal) : null;
+  const check = s.openrouter.freeOnly ? await assertFreeEligible(ctx, model, 'chat', Math.min(s.openrouter.timeoutMs, 20_000), signal, s.openrouter.zeroDataRetention) : null;
   const messages: ChatMessage[] = [{ role: 'system', content: CONNECTION_TEST.system }, { role: 'user', content: CONNECTION_TEST.user }];
   const res = await structuredChat(ctx, null, 'connection test', model, messages, CONNECTION_TEST.schema, 'attest_connection_test', CONNECTION_TEST.system.length + CONNECTION_TEST.user.length, 0, signal);
   let parsed: unknown = null;
@@ -323,7 +324,7 @@ export async function recheckFree(ctx: Ctx, signal?: AbortSignal) {
   const s = getAiSettings(ctx.db);
   if (s.mode !== 'connected' || s.provider !== 'openrouter') throw new AppError(409, 'private_mode', 'Checking prices contacts OpenRouter. Enable Connected mode first.');
   if (!s.openrouter.model) throw new AppError(409, 'not_configured', 'Select a model first.');
-  return checkFreeModel(ctx, s.openrouter.model, 'chat', Math.min(s.openrouter.timeoutMs, 20_000), signal);
+  return checkFreeModel(ctx, s.openrouter.model, 'chat', Math.min(s.openrouter.timeoutMs, 20_000), signal, s.openrouter.zeroDataRetention);
 }
 
 export function resumeAfterHalt(ctx: Ctx) { clearHalt(ctx); return aiStatus(ctx); }

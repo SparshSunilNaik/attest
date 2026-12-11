@@ -37,6 +37,7 @@ const metadata = (url: string): ReturnType<Reply> | null => {
     return eps ? { status: 200, body: JSON.stringify({ data: { id: m[1], endpoints: eps.map((pricing, i) => ({ provider_name: `Provider${i + 1}`, pricing, status: 0 })) } }) } : { status: 404, body: JSON.stringify({ error: { code: 404, message: 'Model not found' } }) };
   }
   if (url.endsWith('/api/v1/embeddings/models')) return { status: 200, body: JSON.stringify(EMBED_CATALOG) };
+  if (url.endsWith('/api/v1/endpoints/zdr')) return { status: 200, body: JSON.stringify({ data: Object.keys(ENDPOINTS).map((model_id) => ({ model_id, provider_name: 'Provider1', safety_retention: false })) }) };
   return null;
 };
 const transport: Transport = async (url, init) => {

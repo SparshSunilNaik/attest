@@ -52,6 +52,11 @@ export interface FreeCheck {
   eligible: boolean;
   reasons: string[];
   endpoints: { provider: string; free: boolean }[];
+  /**
+   * Whether a free endpoint can satisfy the zero-data-retention setting, from OpenRouter's public ZDR list.
+   * null = not checked or the list was unavailable (routing still enforces the setting).
+   */
+  privacy: { zdrRequired: boolean; zdrEndpoints: { provider: string; safetyRetention: boolean | null }[] | null; compatible: boolean | null };
   checkedAt: string;
 }
 
@@ -71,9 +76,10 @@ export function cachedFreeCheck(ctx: Ctx, model: string | null, kind: FreeCheck[
 export function clearFreeChecks(ctx: Ctx) { writeChecks(ctx, {}); }
 
 /** Fetch current pricing for the exact model and decide. Network: metadata only, never prompts or the key. */
-export async function checkFreeModel(ctx: Ctx, model: string, kind: FreeCheck['kind'], timeoutMs: number, signal?: AbortSignal): Promise<FreeCheck> {
+export async function checkFreeModel(ctx: Ctx, model: string, kind: FreeCheck['kind'], timeoutMs: number, signal?: AbortSignal, zdrRequired = false): Promise<FreeCheck> {
   const reasons: string[] = [];
   let endpoints: FreeCheck['endpoints'] = [];
+  let privacy: FreeCheck['privacy'] = { zdrRequired, zdrEndpoints: null, compatible: null };
   try {
     if (kind === 'chat') {
       const eps = await ctx.ai.openrouter.modelEndpoints(model, timeoutMs, signal);
@@ -97,7 +103,13 @@ export async function checkFreeModel(ctx: Ctx, model: string, kind: FreeCheck['k
     const code = e instanceof ProviderError ? e.code : 'unknown';
     throw new AppError(502, 'free_check_failed', `Attest could not confirm that "${model}" is free right now (${code}), so nothing was sent.`);
   }
-  const check: FreeCheck = { model, kind, eligible: reasons.length === 0, reasons: reasons.slice(0, 12), endpoints: endpoints.slice(0, 40), checkedAt: new Date().toISOString() };
+  if (kind === 'chat' && zdrRequired && reasons.length === 0) {
+    try {
+      const zdr = (await ctx.ai.openrouter.zdrEndpoints(timeoutMs, signal)).filter((z) => z.model === model);
+      privacy = { zdrRequired, zdrEndpoints: zdr.map((z) => ({ provider: z.provider, safetyRetention: z.safetyRetention })), compatible: zdr.length > 0 };
+    } catch { /* the public list is a convenience; request routing still enforces zdr */ }
+  }
+  const check: FreeCheck = { model, kind, eligible: reasons.length === 0, reasons: reasons.slice(0, 12), endpoints: endpoints.slice(0, 40), privacy, checkedAt: new Date().toISOString() };
   const all = readChecks(ctx);
   all[`${kind}:${model}`] = check;
   writeChecks(ctx, all);
@@ -105,11 +117,12 @@ export async function checkFreeModel(ctx: Ctx, model: string, kind: FreeCheck['k
 }
 
 /** Fail closed unless the exact model is verified free within the TTL (re-checked here if stale). */
-export async function assertFreeEligible(ctx: Ctx, model: string, kind: FreeCheck['kind'], timeoutMs: number, signal?: AbortSignal): Promise<FreeCheck> {
+export async function assertFreeEligible(ctx: Ctx, model: string, kind: FreeCheck['kind'], timeoutMs: number, signal?: AbortSignal, zdrRequired = false): Promise<FreeCheck> {
   assertNotHalted(ctx);
   if (/^openrouter\//.test(model) || model.startsWith('~')) throw new AppError(409, 'not_free', 'Router aliases can switch models silently and are not allowed in free-only mode. Choose an exact model id.');
   const cached = cachedFreeCheck(ctx, model, kind);
-  const check = cached?.fresh ? cached : await checkFreeModel(ctx, model, kind, timeoutMs, signal);
+  const check = cached?.fresh && (cached.privacy?.zdrRequired ?? false) === zdrRequired ? cached : await checkFreeModel(ctx, model, kind, timeoutMs, signal, zdrRequired);
+  if (check.eligible && check.privacy?.compatible === false) throw new AppError(409, 'no_provider', `"${model}" is free, but none of its free endpoints is listed as zero data retention, which your privacy settings require. Nothing was sent, and Attest does not relax privacy settings to make a request work. Choose another model, or draft without AI.`);
   if (!check.eligible) throw new AppError(409, 'not_free', `Free-only mode: "${model}" cannot be confirmed as free (${check.reasons.slice(0, 3).join('; ')}). Nothing was sent. Choose a model whose every price is zero.`);
   return check;
 }

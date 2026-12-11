@@ -149,6 +149,15 @@ export class OpenRouterAdapter {
     }));
   }
 
+  /** Endpoints OpenRouter currently lists as zero data retention (public metadata; no key needed). */
+  async zdrEndpoints(timeoutMs: number, signal?: AbortSignal): Promise<{ model: string; provider: string; safetyRetention: boolean | null }[]> {
+    const text = await this.send('/endpoints/zdr', null, undefined, timeoutMs, signal, 'GET');
+    let j: { data?: Record<string, unknown>[] };
+    try { j = JSON.parse(text); } catch { throw new ProviderError('malformed_response', 'The ZDR endpoint list was not valid JSON.'); }
+    if (!Array.isArray(j.data)) throw new ProviderError('malformed_response', 'The ZDR endpoint list had an unexpected shape.');
+    return j.data.slice(0, 20_000).map((e) => ({ model: String(e.model_id ?? ''), provider: String(e.provider_name ?? '').slice(0, 80), safetyRetention: typeof e.safety_retention === 'boolean' ? e.safety_retention : null }));
+  }
+
   /** Embedding model catalogue (metadata only; no key needed). */
   async listEmbeddingModels(timeoutMs: number, signal?: AbortSignal): Promise<ModelInfo[]> {
     return parseModels(await this.send('/embeddings/models', null, undefined, timeoutMs, signal, 'GET'));
