@@ -270,7 +270,7 @@ async function evalOrg(orgDir: string) {
       const answered = qs.filter((q) => answerView(ctx, ws.id, q.id).current);
       const allApproved = answered.every((q) => answerView(ctx, ws.id, q.id).approved);
       integrity.push({ name: 'all drafted answers approved after explicit decisions', ok: allApproved });
-      const q0 = qs[0]!;
+      const q0 = answered[0] ?? qs[0]!; // the first drafted question (an extraction false positive has no answer)
       const v0 = answerView(ctx, ws.id, q0.id);
       let hashRejected = false;
       try { decide(ctx, ws.id, q0.id, { revisionId: v0.current!.id, textHash: '0'.repeat(64), decision: 'approved' }); } catch { hashRejected = true; }
