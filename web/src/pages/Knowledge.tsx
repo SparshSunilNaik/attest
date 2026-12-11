@@ -58,13 +58,15 @@ export function Knowledge({ ws, docId }: { ws: Workspace; docId: string | null }
           <label className="sr-only" htmlFor="vault-q">Search evidence</label>
           <input id="vault-q" className="field py-1.5" type="search" placeholder="Search what your documents say…  /" value={q} onChange={(e) => setQ(e.target.value)} autoComplete="off" />
         </form>
+        {docId && <button className="btn btn-sm ml-auto" onClick={() => openImport()}>Import files</button>}
         {!docId && (
           <div className="ml-auto flex flex-wrap items-center gap-2">
+            <button className="btn btn-primary btn-sm order-last" onClick={() => openImport()}>Import files</button>
             <div className="flex rounded-[9px] border border-line-2 p-0.5" role="group" aria-label="View">
               {(['shelf', 'list'] as const).map((v) => <button key={v} className={`rounded-[7px] px-2.5 py-1 text-[12.5px] ${view === v ? 'bg-desk-4 text-ink' : 'text-ink-3'}`} aria-pressed={view === v} onClick={() => setView(v)}>{v === 'shelf' ? 'Shelf' : 'List'}</button>)}
             </div>
             <label className="text-[12.5px] text-ink-3">Group by <select className="ml-1 rounded-[7px] border border-line-2 bg-desk px-2 py-1 text-ink" value={groupBy} onChange={(e) => setGroupBy(e.target.value as 'authority' | 'product')}><option value="authority">Authority</option><option value="product">Product</option></select></label>
-            <button className="btn btn-primary btn-sm" onClick={() => openImport()}>Import files</button>
+
           </div>
         )}
       </div>

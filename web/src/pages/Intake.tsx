@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { openImport } from '../lib/workflow.ts';
 import { api } from '../lib/api.ts';
 import { go, useResource } from '../lib/hooks.ts';
 import { useMedia } from '../lib/media.ts';
@@ -23,7 +24,7 @@ export function Intake({ ws, projects, projectId }: { ws: Workspace; projects: P
     <div className="stack-on-narrow grid h-full grid-cols-[minmax(0,1fr)] grid-rows-[auto_minmax(0,1fr)] gap-3 p-3 lg:grid-cols-[260px_minmax(0,1fr)] lg:grid-rows-[minmax(0,1fr)]">
       <ProjectList ws={ws} projects={projects} selected={project?.id ?? null} />
       {project ? <ProjectQuestions key={project.id} ws={ws} project={project} /> : (
-        <section className="desk-panel"><Empty title="Choose or create a questionnaire">A questionnaire holds one client’s questions, your answers and the exports. Create one, then import the client’s file.</Empty></section>
+        <section className="desk-panel"><Empty title={projects?.length ? 'Choose a questionnaire' : 'Import the client’s questionnaire'} action={<button className="btn btn-primary" onClick={() => openImport([], 'questionnaire')}>Import questionnaire</button>}>XLSX, DOCX, PDF or CSV. Attest creates the questionnaire from the file, finds the questions and keeps each one’s location; the file itself is never modified. You can also drop it anywhere.</Empty></section>
       )}
     </div>
   );
