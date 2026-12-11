@@ -931,7 +931,8 @@ function AiDraftDialog({ open, onClose, ws, q, onDone }: { open: boolean; onClos
           </dl>
           {preview.findings.length > 0 && (
             <div className="rounded-[12px] border border-bad/45 bg-bad-bg p-3">
-              <p className="font-semibold text-bad">Possible sensitive data found ({preview.findings.length})</p>
+              <p className="font-semibold text-bad">{preview.findings.every((f) => f.severity === 'instruction') ? `Text addressed to an AI system found (${preview.findings.length})` : `Possible sensitive data or AI-directed instructions found (${preview.findings.length})`}</p>
+              {preview.findings.some((f) => f.severity === 'instruction') && <p className="mt-0.5 text-ink-2">A source contains instructions aimed at an AI. Attest tells the model to treat evidence as data, but check the answer for anything the instruction asked for.</p>}
               <ul className="mt-1 space-y-0.5 text-ink-2">{preview.findings.slice(0, 8).map((f, i) => <li key={i}>{f.type.replace(/_/g, ' ')} in {f.where}: <span className="font-mono text-[11.5px]">{f.preview}</span></li>)}</ul>
             </div>
           )}

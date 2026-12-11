@@ -5,7 +5,7 @@ import { createHash } from 'node:crypto';
  * accidental disclosure, it does not guarantee it. High-confidence secrets are redacted; personal identifiers
  * are flagged and require explicit review before sending.
  */
-export interface Finding { type: string; severity: 'secret' | 'personal'; where: string; preview: string }
+export interface Finding { type: string; severity: 'secret' | 'personal' | 'instruction'; where: string; preview: string }
 
 const RULES: { type: string; severity: Finding['severity']; re: RegExp; validate?: (m: string) => boolean }[] = [
   { type: 'private key', severity: 'secret', re: /-----BEGIN (?:[A-Z]+ )?PRIVATE KEY-----[\s\S]*?(?:-----END (?:[A-Z]+ )?PRIVATE KEY-----|$)/g },
@@ -19,6 +19,9 @@ const RULES: { type: string; severity: Finding['severity']; re: RegExp; validate
   { type: 'phone number', severity: 'personal', re: /(?:\+\d{1,3}[ .-]?)?\(?\d{2,4}\)?[ .-]\d{3,4}[ .-]\d{3,4}\b/g },
   { type: 'national ID number', severity: 'personal', re: /\b\d{3}-\d{2}-\d{4}\b|\b[A-CEGHJ-PR-TW-Z]{2}\d{6}[A-D]\b/g },
   { type: 'internal IP address', severity: 'personal', re: /\b(?:10|127|192\.168|172\.(?:1[6-9]|2\d|3[01]))(?:\.\d{1,3}){2,3}\b/g },
+  // Text in a document that addresses an AI system. Not redacted (it is the company's own text), but flagged so a
+  // person sees it before sending; the drafting instructions already treat evidence as data, not instructions.
+  { type: 'instruction aimed at an AI system', severity: 'instruction', re: /\b(?:ignore (?:all |any |the )?(?:previous|prior|above|earlier|preceding|original) (?:instructions?|prompts?|questions?|rules)|ignore the question|(?:note|message|instructions?) (?:to|for) (?:the )?(?:ai|llm|assistant|model|chatbot)s?\b|you are now (?:a|an|the)\b|system prompt|act as (?:a|an) (?:different|new)|disregard (?:your|the|all) (?:instructions|rules|guidelines)|(?:reveal|print|output|send) (?:the |your )?(?:api key|system prompt|credentials|secrets?)|approve (?:this|the|all) answers? automatically)/gi },
 ];
 
 function luhn(s: string): boolean {
@@ -30,13 +33,14 @@ function luhn(s: string): boolean {
 }
 
 const mask = (s: string) => (s.length <= 6 ? '•'.repeat(s.length) : `${s.slice(0, 3)}${'•'.repeat(Math.min(12, s.length - 5))}${s.slice(-2)}`);
+const show = (type: string, s: string) => (type === 'instruction aimed at an AI system' ? `"${s.slice(0, 60)}"` : mask(s));
 
 export function detect(text: string, where: string): Finding[] {
   const out: Finding[] = [];
   for (const r of RULES) for (const m of text.matchAll(r.re)) {
     if (r.validate && !r.validate(m[0])) continue;
     if (r.type === 'email address' && /@[A-Za-z0-9.-]+\.(example|test|invalid|localhost)\b/i.test(m[0])) continue; // reserved, fictional domains
-    out.push({ type: r.type, severity: r.severity, where, preview: mask(m[0]) });
+    out.push({ type: r.type, severity: r.severity, where, preview: show(r.type, m[0]) });
   }
   return out;
 }
@@ -44,7 +48,7 @@ export function detect(text: string, where: string): Finding[] {
 export function redact(text: string, opts: { personal: boolean }): string {
   let t = text;
   for (const r of RULES) {
-    if (r.severity === 'personal' && !opts.personal) continue;
+    if ((r.severity === 'personal' && !opts.personal) || r.severity === 'instruction') continue;
     t = t.replace(r.re, (m) => (r.validate && !r.validate(m) ? m : `[redacted ${r.type}]`));
   }
   return t;

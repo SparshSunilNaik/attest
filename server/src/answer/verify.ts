@@ -287,7 +287,9 @@ export function verifyAnswer(input: VerifyInput): Verification {
     }
     if (label === 'supported' && !supportedBy.size && method === 'lexical') for (const e of usable) supportedBy.add(e.ord);
     if ((label === 'unsupported' || label === 'weak') && (cats.length || method === 'structured')) {
-      warnings.push({ code: 'unsupported_commitment', severity: label === 'unsupported' ? 'blocker' : 'caution', message: `Sentence ${index + 1}: ${reasons[reasons.length - 1]}.`, claim: index });
+      // A certification backed only by unreviewed, historical or expired text must be confirmed before approval.
+      const certOnWeakSource = code === 'weak_source' && cats.some((c) => c.startsWith('soc') || c.startsWith('iso'));
+      warnings.push({ code: 'unsupported_commitment', severity: label === 'unsupported' || certOnWeakSource ? 'blocker' : 'caution', message: `Sentence ${index + 1}: ${reasons[reasons.length - 1]}.`, claim: index });
     } else if (label === 'unsupported') {
       warnings.push({ code: 'unsupported_claim', severity: 'caution', message: `Sentence ${index + 1} is not supported by the linked evidence.`, claim: index });
     }
