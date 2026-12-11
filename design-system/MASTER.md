@@ -68,8 +68,23 @@ Status is always shape plus label plus colour, never colour alone:
 - `Inspector`: a non-modal side panel.
 - `Sheet`: a modal overlay used for narrow layouts only.
 - `Dialog`: native `<dialog>`, which returns focus to its opener.
+- `ImportTray` (Session 04): one list for every file, each row with its own type select; suggestions are labelled and applied only on request; results stay on each row.
+- `Toast`: `ok`, `error`, and with an action (`Undo`). Plain confirmations clear when the area changes; errors and toasts with an action stay until they time out.
+
+## Interaction model (Session 04)
+
+- **Workflow names.** The four areas are named for the work, in order: Knowledge → Questionnaire → Answers → Export. Each tab carries a quiet progress hint (sources, questions, approved/total).
+- **Next step always offered.** Every stage ends with the button for the next one: import results → "Check the questions" → "Start answering" → "Approve and next" → "Download the completed workbook".
+- **Review by exception.** The Answers rail groups questions from stored state only: Not started, Ready to review, Missing evidence, Conflicting sources, Needs clarification, Approved. No confidence percentages.
+- **Dialogs are for decisions with consequences.** Approval opens a dialog only when something must be acknowledged (an unsupported, weak or unchecked statement, or a blocker). A clean answer is approved inline. Reversible changes (mark superseded, review a source) use an inline confirmation that states the consequence, then a toast with Undo.
+- **Never lose typing.** Unsaved answers are kept on the device and restored with a visible notice and a Discard action; they are never saved or approved implicitly.
+- **Ask late.** Workspace creation asks only for a name; the reviewer name is asked at the first approval; questionnaires are named from their file.
+- **Keyboard.** `/` find, `n` next unresolved, `j`/`k` move, `e` edit, `⌘S` save, `[`/`]` statements, `?` list of shortcuts. No approve shortcut exists, and none acts while the editor is open.
+- **Narrow columns shorten labels, never wrap actions.** Accessible names keep the full wording ("Approve revision 3 and next") when the visible label shortens.
 
 ## Copy
 
 - Plain verbs, sentence case, and errors that say what to do next.
 - Approval copy always states what approval does **not** establish: it is internal, not certification, and not a signature.
+- Check results are explained as what to do next ("The source does not say whether it applies to the plan asked about. Confirm that, or cite a source that states it."). Internal codes appear only under "Technical detail".
+- One wording for statement counts everywhere, for example: 2 of 3 statements backed by current evidence, 1 without a source.

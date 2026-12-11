@@ -1,14 +1,16 @@
 # Attest user guide
 
-Attest helps you answer a client's security or RFP questionnaire from your company's own approved documents, and shows the evidence behind every sentence before you send anything. Start with the fictional sample company (Workspaces → **Open the sample company**) to try every step without your own documents.
+Attest helps you answer a client's security or RFP questionnaire from your company's own approved documents, and shows the evidence behind every sentence before you send anything. The work runs in four areas, in order: **Knowledge** (what the company knows) → **Questionnaire** (what the client asks) → **Answers** (drafted from evidence, approved by a person) → **Export** (what is sent). Start by dropping your files on the first screen, or try the fictional sample company first. Press `?` anywhere for keyboard shortcuts.
 
 ## 1. Workspaces
 
-A workspace holds one company's knowledge, its questionnaires and their answers. Set the reviewer name (used on approvals) and, if the company sells several products, tiers or regions, list them in **Settings → Workspace**: Attest uses them to tell which statement applies to whom.
+A workspace holds one company's knowledge, its questionnaires and their answers. **Start with your files** creates one (rename it in **Settings → Workspace**); **New empty workspace** asks only for the company name. If the company sells several products, tiers or regions, list them in Settings: Attest uses them to tell which statement applies to whom. Your name for approvals is asked the first time you approve.
 
-## 2. Knowledge vault: add what the company already knows
+**Resume** on the first screen returns to the workspace, questionnaire and question you were last working on.
 
-**Import sources** and choose each document's authority:
+## 2. Knowledge: add what the company already knows
+
+**Import files** (or drop files anywhere in a workspace). Every file is listed with its own type; documents start as *Unreviewed* until you choose. **Use suggestions** fills in types guessed from file names (for example an older version of a file in the same batch is suggested as *Superseded*); check them before importing. Tick several rows to set their type together. A client questionnaire in the same batch is recognised and becomes a questionnaire. Types:
 
 | Authority | Can it prove an answer? |
 | --- | --- |
@@ -21,35 +23,39 @@ Add effective and review dates. A document past its review date stops counting a
 
 A vault with only a few sources shows **next steps** and **topic coverage**: which routine questionnaire topics (encryption, access control, retention, backups, incidents, certifications, data location, availability) already have a statement in a current, approved source, and who usually owns the gaps.
 
-**Search** finds passages and shows where results **disagree**: a *conflict* (two current approved sources, same customers), a *possible conflict* (scope, authority or a condition makes it unclear), a *scope difference* (different products, tiers or regions; both can be true) or a *superseded* source. Attest never picks a winner by rank.
+**Search** (`/`) updates as you type. It finds passages and shows where results **disagree**: a *conflict* (two current approved sources, same customers), a *possible conflict* (scope, authority or a condition makes it unclear), a *scope difference* (different products, tiers or regions; both can be true) or a *superseded* source. Attest never picks a winner by rank.
 
 Scanned (image-only) PDFs are detected and reported; Attest does not read them (no OCR).
 
-## 3. Intake: read the client's questionnaire
+## 3. Questionnaire: read the client's questionnaire
 
-Create a questionnaire (client, product, tier and region scope), then import the client's file (XLSX, DOCX, PDF, CSV or text). Attest lists every question with its section, answer type and exact location (sheet and cell, table row or page). The client's file is never changed.
+Import the client's file (XLSX, DOCX, PDF, CSV or text): Attest creates the questionnaire, named from the file; set the client, product, tier and region scope on it if they matter. Attest lists every question with its section, answer type and exact location (sheet and cell, table row or page). The client's file is never changed.
 
 Check the extraction: filter to *inferred*, *may be two questions* or *type unclear*; open a question to correct its text, type, scope or conditions; split, merge or reorder; and look at **Left out** for lines that were set aside. On a phone, questions are shown as cards with **Correct this question**.
 
-## 4. Response Studio: answer with evidence
+## 4. Answers: answer with evidence
 
-Pick a question. The evidence bench shows **what the knowledge vault says**: whether current evidence supports the question, the parts of a multi-part question that are and are not evidenced, conflicts, and a **What to ask for** request you can copy for the team that owns the missing answer.
+The question list on the left groups questions: **Not started**, **Ready to review** (every statement backed by current evidence), **Missing evidence**, **Conflicting sources**, **Needs clarification** and **Approved**. Find a question by its ID or words (`/`), filter by section, and press `n` (or **Next unresolved**) to go to the next question that is not approved.
+
+Pick a question. The evidence bench shows **what the knowledge vault says**: whether current evidence supports the question, the parts of a multi-part question that are and are not evidenced, conflicts, and a **What to ask for** request you can copy for the team that owns the missing answer. Record whom you asked (**Waiting on**); it shows in the question list. When two current sources conflict and one is out of date, mark it **superseded** from the conflict card (Undo is offered); an **Unreviewed** source can be reviewed from its evidence card.
 
 Draft an answer:
 
 - **Draft from evidence (no AI)** quotes the strongest current sources with citations, or says plainly that confirmation is needed.
 - **Draft with AI** (optional) uses a local model or, in Connected mode, an OpenRouter model. For OpenRouter you see exactly what would be sent before anything leaves the computer.
-- **Write it yourself**: cite sources as [1], [2] from the bench.
+- **Write it myself**: cite sources as [1], [2] from the bench. When the vault has no approved passage for the question, this is the main action.
 
-Select any sentence to see its proof: the thread to the cited passage and four checks (scope, value and unit, affirmation, commitment). Sentences without current, approved support are marked *no source* or *needs review*. A draft that only asks for confirmation is a note to your team; it cannot be approved.
+What you type is kept on this computer until you save it, even if you open another question or close the app; it is restored with a notice and can be discarded. It is not a revision and cannot be approved until saved.
+
+Select any sentence to see its proof: the thread to the cited passage, four checks (scope, value and unit, affirmation, commitment) and, in plain words, what to do if a check fails. Sentences without current, approved support are marked *no source* or *needs review*. A draft that only asks for confirmation is a note to your team; it cannot be approved.
 
 ## 5. Approve the exact wording
 
-**Approve revision N** opens a dialog showing the text being approved and what approval does and does not establish. Each unsupported statement must be confirmed separately. Approval belongs to that revision's text fingerprint: editing creates a new, unapproved revision; changing a cited source marks the approval for re-review.
+When every statement is backed by current evidence and nothing is waiting for confirmation, approve directly: **Approve revision N and next** approves that exact wording and opens the next unresolved question (**Approve only** stays). Otherwise **Review and approve revision N…** opens a dialog showing the text being approved and what approval does and does not establish; each unsupported or unchecked statement must be confirmed separately. Approval never happens automatically or in bulk. Approval belongs to that revision's text fingerprint: editing creates a new, unapproved revision; changing a cited source marks the approval for re-review.
 
-## 6. Delivery
+## 6. Export
 
-See how many answers are approved, preview the response document, choose **Approved answers only** (others left blank and listed) or **Everything, marked DRAFT**, and export: a completed copy of the client's workbook, a response XLSX or DOCX, CSV, JSON, and an evidence appendix.
+**Download the completed workbook** puts the approved answers into a copy of the client's own file (or a response document when the questionnaire was not a workbook). See how many answers are approved and why others are left out, preview the response document, choose **Approved answers only** (others left blank and listed) or **Everything, marked DRAFT**, and export: a completed copy of the client's workbook, a response XLSX or DOCX, CSV, JSON, and an evidence appendix.
 
 ## 7. AI and privacy
 

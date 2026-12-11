@@ -57,3 +57,14 @@ Pro Max `--persist` output, any skill installer script, any plugin marketplace.
 | Bencium UX | Empty, loading, error and success states for every list. Forgiveness: no input is cleared on error, and reversible actions are not confirmed. The responsive collapse order is: bench first, then rail. |
 | UI/UX Pro Max | App-shell guidance (list, detail, inspector). Accessible-and-ethical constraints: visible focus, skip link and reduced motion. Its palette and fonts, and its GSAP motion, were rejected. |
 
+
+## How the skills influenced Session 04
+
+No new skill sources were added or updated; the pinned sources above were used as reviewed.
+
+| Source | Decision it drove |
+| --- | --- |
+| Frontend Design | Restraint: no new visual devices. Session 04 changes interaction, wording and hierarchy inside the existing Evidence Studio identity (paper, thread, seal). Copy guidance drove the task-named areas, action-named buttons ("Download the completed workbook") and plain check explanations. |
+| Web Interface Guidelines | Inline confirmation plus Undo instead of modal confirmation for reversible actions; `/` to focus search; accessible names kept complete when labels shorten; drafts preserved across navigation and reload. |
+| Bencium UX | Forgiveness (kept drafts, Undo on authority changes), progressive disclosure (advanced AI limits, technical check detail) and asking for information when it is needed (reviewer name at first approval). |
+| React Best Practices | Pure logic moved out of components (`web/src/lib/queue.ts`, `web/src/lib/workflow.ts`) so it is unit-tested; a ResizeObserver hook decides label length instead of duplicating markup per breakpoint. |
