@@ -97,6 +97,7 @@ function Recommended({ ws, project, pre, policy, onMore }: { ws: Workspace; proj
   const [done, setDone] = useState<string | null>(null);
   const kind = pre.writeBack.available ? 'xlsx_writeback' : 'docx';
   const label = kind === 'xlsx_writeback' ? 'Download the completed workbook' : 'Download the response document';
+  if (/^Untitled workspace\b/.test(ws.name)) return <CompanyName ws={ws} />;
   return (
     <div className="border-b border-line px-4 py-3">
       <button className="btn btn-primary w-full" disabled={busy === 'rec'} aria-busy={busy === 'rec'} onClick={() => void run('rec', async () => {
@@ -110,17 +111,30 @@ function Recommended({ ws, project, pre, policy, onMore }: { ws: Workspace; proj
   );
 }
 
+/** The response names the company: a provisional workspace name is replaced before anything is exported. */
+function CompanyName({ ws }: { ws: Workspace }) {
+  const [name, setName] = useState('');
+  const { busy, run } = useAction();
+  return (
+    <form className="border-b border-line px-4 py-3" onSubmit={(e) => { e.preventDefault(); void run('cn', () => api.patch(`/workspaces/${ws.id}`, { name: name.trim() }), 'Company name saved.'); }}>
+      <label className="label" htmlFor="company-name">Company name, as the client should see it</label>
+      <p className="text-[11.5px] text-ink-3">The response is headed with it; this workspace is still called “{ws.name}”.</p>
+      <div className="mt-1.5 flex gap-1.5"><input id="company-name" className="field py-1.5" value={name} onChange={(e) => setName(e.target.value)} autoComplete="organization" required /><button className="btn btn-sm" disabled={!name.trim() || busy === 'cn'}>Save</button></div>
+    </form>
+  );
+}
+
 function Checks({ ws, project, pre }: { ws: Workspace; project: Project; pre: Preflight }) {
   const [page, setPage] = useState(0);
   const rows = [
     ...pre.blockers.map((x) => ({ id: x.questionId, ref: x.ref, q: x.question, why: `Included with unresolved checks: ${x.blockers.join(' ')}`, tone: 'text-bad' })),
     ...pre.excluded.map((x) => ({ id: x.questionId, ref: x.ref, q: x.question, why: `Left blank: ${x.reason ?? ''}`, tone: 'text-ink-3' })),
-    ...pre.unresolved.filter((u) => !pre.excluded.some((e) => e.questionId === u.questionId)).map((x) => ({ id: x.questionId, ref: x.ref, q: x.question, why: x.supportState ? SUPPORT[x.supportState].label : REVIEW[x.state].label, tone: 'text-review' })),
+    ...pre.unresolved.filter((u) => !pre.excluded.some((e) => e.questionId === u.questionId)).map((x) => ({ id: x.questionId, ref: x.ref, q: x.question, why: `In the file, but not fully backed: ${(x.supportState ? SUPPORT[x.supportState].label : REVIEW[x.state].label).toLowerCase()}`, tone: 'text-bad' })),
   ];
   if (!rows.length) return <Empty title="Ready to send">Every question carries an approved answer with evidence.</Empty>;
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <p className="px-4 pt-3 text-[12.5px] text-ink-2"><b className="tnum text-ink">{pre.included}</b> of <span className="tnum">{pre.total}</span> questions will carry an answer.{summarise(rows.map((r) => r.why))} Open any item to resolve it.</p>
+      <p className="px-4 pt-3 text-[12.5px] text-ink-2"><b className="tnum text-ink">{pre.included}</b> of <span className="tnum">{pre.total}</span> questions will carry an answer.{summarise(rows.filter((r) => r.why.startsWith('Left blank')).map((r) => r.why))}{(() => { const n = rows.filter((r) => !r.why.startsWith('Left blank')).length; return n ? ` In the file but not fully backed or with unresolved checks: ${n}.` : ''; })()} Open any item to resolve it.</p>
       <ul className="pane mt-1 flex-1" aria-label="Items to check">
         {rows.slice(page * 8, page * 8 + 8).map((r, i) => (
           <li key={r.id + i}>

@@ -252,6 +252,8 @@ export async function createExport(ctx: Ctx, workspaceId: string, projectId: str
           // Keep Yes/No drop-down cells valid: the decision goes in the answer cell, the explanation in the comments cell.
           if (r.yesNo === 'yes' || r.yesNo === 'no') writes.push({ sheet: loc.sheet, cell: loc.cell, text: YESNO_LABEL[r.yesNo]! });
           if (r.answer) writes.push({ sheet: loc.sheet, cell: loc.commentCell, text: r.yesNo && r.yesNo !== 'yes' && r.yesNo !== 'no' ? `${YESNO_LABEL[r.yesNo]}. ${r.answer}` : r.answer });
+          // A drop-down cell cannot carry the marker itself, so a draft Yes/No always marks its row's comment cell.
+          else if (policy === 'draft' && (r.yesNo === 'yes' || r.yesNo === 'no')) writes.push({ sheet: loc.sheet, cell: loc.commentCell, text: 'The Yes/No answer in this row is not approved.' });
         } else writes.push({ sheet: loc.sheet, cell: loc.cell, text: answerCellText(r) });
       }
       if (policy === 'draft') extra.draftNote = 'Draft write-back: the workbook copy contains unapproved answers. The file name is prefixed DRAFT-.';

@@ -55,7 +55,7 @@ export function EvidencePath({ compact = false }: { compact?: boolean }) {
 export function PreparationSteps({ ws, sources, questionnaires, onImport }: { ws: Workspace; sources: number; questionnaires: number; onImport?: () => void }) {
   const steps = [
     { n: 1, title: 'Add the company’s knowledge', done: sources > 0, detail: sources ? `${sources} source${sources === 1 ? '' : 's'} in the vault` : 'Policies, specifications, past answers', action: onImport ? <button className="btn btn-sm" onClick={onImport}>Import files</button> : <button className="btn btn-sm" onClick={() => go({ ws: ws.id, area: 'knowledge' })}>Open the vault</button> },
-    { n: 2, title: 'Import the client’s questionnaire', done: questionnaires > 0, detail: questionnaires ? `${questionnaires} questionnaire${questionnaires === 1 ? '' : 's'}` : 'XLSX, DOCX, PDF or CSV', action: <button className="btn btn-sm" onClick={() => openImport([], 'questionnaire')}>Import questionnaire</button> },
+    { n: 2, title: 'Import the client’s questionnaire', done: questionnaires > 0, detail: questionnaires ? `${questionnaires} questionnaire${questionnaires === 1 ? '' : 's'}` : ws.isSample ? 'The sample includes a fictional client workbook' : 'XLSX, DOCX, PDF or CSV', action: ws.isSample ? <SampleQuestionnaire ws={ws} /> : <button className="btn btn-sm" onClick={() => openImport([], 'questionnaire')}>Import questionnaire</button> },
     { n: 3, title: 'Answer with evidence, then approve', done: false, detail: questionnaires ? 'Ready in Answers' : 'Opens once a questionnaire is imported', action: questionnaires ? <button className="btn btn-sm" onClick={() => go({ ws: ws.id, area: 'studio' })}>Start answering</button> : null },
   ];
   return (
@@ -94,6 +94,16 @@ export function TopicCoverage({ coverage, onSearch }: { coverage: Coverage; onSe
   );
 }
 
+/** In the sample company: the fictional client's workbook in one click (a questionnaire is created for it). */
+function SampleQuestionnaire({ ws }: { ws: Workspace }) {
+  const { busy, run } = useAction();
+  return <button className="btn btn-sm btn-primary" disabled={busy === 'sq'} onClick={() => void run('sq', async () => {
+    const p = await api.post<{ id: string }>(`/workspaces/${ws.id}/projects`, { name: 'Brackenmoor security review', client: 'Brackenmoor Logistics (fictional)' });
+    await api.post(`/workspaces/${ws.id}/projects/${p.id}/questionnaire/sample`);
+    go({ ws: ws.id, area: 'intake', project: p.id });
+  }, 'Sample questionnaire imported.')}>{busy === 'sq' ? 'Importing…' : 'Use the sample questionnaire'}</button>;
+}
+
 /** Entry point to the fictional sample company (a separate workspace; nothing in this one changes). */
 export function SampleEntry() {
   const { busy, run } = useAction();
@@ -121,7 +131,7 @@ export function Preparation({ ws, title, lead, sources, questionnaires, onImport
         </div>
         <div className="grid gap-3">
           <PreparationSteps ws={ws} sources={sources} questionnaires={questionnaires} {...(onImport ? { onImport } : {})} />
-          <SampleEntry />
+          {!ws.isSample && <SampleEntry />}
         </div>
       </div>
     </div>

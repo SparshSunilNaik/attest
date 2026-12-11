@@ -9,6 +9,9 @@ import { getAiSettings } from '../providers/settings.ts';
 import { guardSend, planOutbound, previewView, questionScopeText, sendChat } from '../providers/service.ts';
 import { coverage, keyTerms, splitSentences } from './claims.ts';
 
+/** Evidence flags in words, for the text of a confirmation note (codes never appear in drafts). */
+const FLAG_WORDS: Record<string, string> = { expired: 'past its review date', historical_answer: 'a past answer, not proof', unreviewed: 'not reviewed', superseded: 'superseded', product_specific: 'one product only', qualified: 'qualified', other_scope: 'a different product, plan or region', scope_unstated: 'scope not stated', conditional: 'conditional', no_matching_statement: 'does not state it directly', negative: 'states the opposite' };
+
 export async function assessForQuestion(ctx: Ctx, workspaceId: string, questionId: string): Promise<{ q: QuestionRow; assessment: Assessment }> {
   const q = getQuestion(ctx, workspaceId, questionId);
   const p = getProject(ctx, workspaceId, q.project_id);
@@ -39,7 +42,7 @@ export async function draftExtractive(ctx: Ctx, workspaceId: string, questionId:
     needs.push(c.summary);
   } else if (assessment.state === 'insufficient' || !ranked.some((c) => c.strength === 'strong')) {
     lines.push(ranked.length
-      ? `Confirmation needed: only ${[...new Set(ranked.slice(0, 2).map((c) => `"${c.documentName}" (${c.flags.filter((f) => f !== 'low_coverage').join(', ') || 'weak match'})`))].join(' and ')} mention this; that is not current, approved evidence.`
+      ? `Confirmation needed: only ${[...new Set(ranked.slice(0, 2).map((c) => `"${c.documentName}" (${c.flags.filter((f) => f !== 'low_coverage').map((f) => FLAG_WORDS[f] ?? f.replace(/_/g, ' ')).join(', ') || 'weak match'})`))].join(' and ')} mention this; that is not current, approved evidence.`
       : 'Confirmation needed: the knowledge vault has no current, approved evidence that answers this question.');
     needs.push(...assessment.reasons);
     for (const c of ranked.slice(0, 2)) evidence.push({ passageId: c.passageId, role: 'context' });
