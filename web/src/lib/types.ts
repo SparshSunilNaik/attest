@@ -40,6 +40,8 @@ export interface Question {
   explanationRequired: boolean; conditionalOn: string | null; scope: { product?: string | null; tier?: string | null; region?: string | null };
   answerLoc: Loc | null; sourceLoc: Loc | null; notes: string; origin: string; extraction: { method?: string; confidence?: 'explicit' | 'inferred'; reasons?: string[]; typeConfidence?: 'explicit' | 'inferred' | 'ambiguous'; typeAlternatives?: QType[] }; status: string;
   currentAnswerId: string | null; reviewState: ReviewState; staleReason: string | null; updatedAt: string;
+  /** Summary of the current answer (list endpoint only). */
+  answer?: { supportState: SupportState; blockers: number; confirmationOnly: boolean; scopeQuestion: boolean } | null;
 }
 
 export interface PropView { predicate: string; subject: string | null; value: string | null; comparator: string; polarity: string; modality: string; condition: string | null; scope: string; scopeExplicit: boolean }

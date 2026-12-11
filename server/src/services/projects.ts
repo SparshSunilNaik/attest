@@ -1,3 +1,4 @@
+import { isPlaceholder } from '../answer/verify.ts';
 import type { Ctx } from '../context.ts';
 import { j, pj } from '../db/index.ts';
 import { audit } from '../audit.ts';
@@ -151,8 +152,21 @@ export function presentQuestion(q: QuestionRow) {
 
 export function listQuestions(ctx: Ctx, workspaceId: string, projectId: string, opts: { includeRemoved?: boolean } = {}) {
   getProject(ctx, workspaceId, projectId);
-  const rows = ctx.db.all<QuestionRow>(`SELECT * FROM questions WHERE project_id = ? ${opts.includeRemoved ? '' : "AND status = 'active'"} ORDER BY ord, created_at`, projectId);
-  return rows.map(presentQuestion);
+  const rows = ctx.db.all<QuestionRow & { a_support: string | null; a_ver: string | null }>(
+    `SELECT q.*, a.support_state AS a_support, a.verification AS a_ver FROM questions q LEFT JOIN answer_revisions a ON a.id = q.current_answer_id
+     WHERE q.project_id = ? ${opts.includeRemoved ? '' : "AND q.status = 'active'"} ORDER BY q.ord, q.created_at`, projectId);
+  // A compact summary of the current answer, so the review queue can sort by real verification state.
+  return rows.map((r) => {
+    const ver = r.a_ver ? pj<{ claims?: { label: string; reasonCode: string; sentence: string }[]; warnings?: { severity: string }[] }>(r.a_ver, {}) : null;
+    const claims = ver?.claims ?? [];
+    const answer = r.a_support ? {
+      supportState: r.a_support,
+      blockers: (ver?.warnings ?? []).filter((w) => w.severity === 'blocker').length,
+      confirmationOnly: isPlaceholder({ claims: claims as never }),
+      scopeQuestion: claims.some((c) => ['scope_unverified', 'answers_other_scope', 'scope_mismatch'].includes(c.reasonCode)),
+    } : null;
+    return { ...presentQuestion(r), answer };
+  });
 }
 
 function recordEdit(ctx: Ctx, projectId: string, questionId: string | null, op: string, before: unknown, after: unknown) {

@@ -1,88 +1,189 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { api, ApiError, invalidate } from '../lib/api.ts';
+import { bucketOf, statementSummary, type Filter } from '../lib/queue.ts';
 import { go, useResource } from '../lib/hooks.ts';
 import { useMedia } from '../lib/media.ts';
 import { ORIGIN, QTYPE, REVIEW, SUPPORT, YESNO, age, fmtDateTime, fmtLoc } from '../lib/format.ts';
 import type { AiStatus, AnswerView, Assessment, Candidate, Claim, Evidence, EvidenceCheck, LibraryEntry, ModelStatus, OutboundPreview, Project, Question, ReviewState, Revision, Workspace, YesNo } from '../lib/types.ts';
-import { AuthorityTag, Dialog, Empty, ErrorNote, KBD, Pager, ReviewBadge, Seal, Sheet, Spinner, StateGlyph, SupportBadge, useAction } from '../components/ui.tsx';
+import { AuthorityTag, Dialog, Empty, ErrorNote, KBD, Pager, ReviewBadge, Seal, Sheet, Spinner, StateGlyph, SupportBadge, useAction, useToast } from '../components/ui.tsx';
 import { Preparation } from '../components/Preparation.tsx';
 import { PaperReader } from '../components/PaperReader.tsx';
 import { Thread } from '../components/Thread.tsx';
 
 const PER = 14;
-type Filter = 'all' | 'todo' | 'needs_evidence' | 'needs_review' | 'approved';
-const FILTERS: { id: Filter; label: string; test: (s: ReviewState) => boolean }[] = [
-  { id: 'all', label: 'All', test: () => true },
-  { id: 'todo', label: 'To answer', test: (s) => s === 'unanswered' || s === 'draft' || s === 'revision_requested' },
-  { id: 'needs_evidence', label: 'Needs evidence', test: (s) => s === 'needs_evidence' },
-  { id: 'needs_review', label: 'Ready for review', test: (s) => s === 'needs_review' },
-  { id: 'approved', label: 'Approved', test: (s) => s === 'approved' },
+/** Review queue: every question falls in exactly one bucket, computed from its real review and verification state. */
+const FILTERS: { id: Filter; label: string; hint: string }[] = [
+  { id: 'all', label: 'All', hint: 'Every question in order' },
+  { id: 'ready', label: 'Ready to review', hint: 'Answered, every statement backed by current evidence' },
+  { id: 'clarify', label: 'Needs clarification', hint: 'Partly backed, scope unclear, or changes requested' },
+  { id: 'missing', label: 'Missing evidence', hint: 'No current, approved source answers it yet' },
+  { id: 'conflict', label: 'Conflicting sources', hint: 'Approved sources disagree' },
+  { id: 'not_started', label: 'Not started', hint: 'No answer yet' },
+  { id: 'approved', label: 'Approved', hint: 'A person approved the current wording' },
 ];
+const BUCKET_TICK: Record<Exclude<Filter, 'all'>, string> = { approved: 'var(--color-signal)', ready: 'var(--color-ok)', clarify: 'var(--color-review)', missing: 'var(--color-bad)', conflict: 'var(--color-bad)', not_started: 'var(--color-desk-4)' };
 const TICK: Record<ReviewState, string> = { approved: 'var(--color-signal)', needs_review: 'var(--color-review)', draft: '#6f8e9a', revision_requested: 'var(--color-bad)', needs_evidence: 'var(--color-bad)', unanswered: 'var(--color-desk-4)' };
 
+const localGet = (k: string) => { try { return localStorage.getItem(`attest.${k}`); } catch { return null; } };
+const localSet = (k: string, v: string) => { try { localStorage.setItem(`attest.${k}`, v); } catch { /* storage unavailable: the editor still works */ } };
+const localDel = (k: string) => { try { localStorage.removeItem(`attest.${k}`); } catch { /* ignore */ } };
+const sessionGet = (k: string) => { try { return sessionStorage.getItem(`attest.${k}`); } catch { return null; } };
+const sessionSet = (k: string, v: string) => { try { sessionStorage.setItem(`attest.${k}`, v); } catch { /* storage unavailable */ } };
 const typing = (e: KeyboardEvent) => { const t = e.target as HTMLElement; return t.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(t.tagName); };
 
 export function Studio({ ws, projects, projectId, questionId }: { ws: Workspace; projects: Project[] | null; projectId: string | null; questionId: string | null }) {
   const project = projects?.find((p) => p.id === projectId) ?? projects?.[0] ?? null;
   const { data: questions } = useResource<Question[]>(project ? `/workspaces/${ws.id}/projects/${project.id}/questions` : null);
-  const [filter, setFilter] = useState<Filter>('all');
+  const [filter, setFilter] = useState<Filter>(() => (sessionGet(`studio.filter.${projectId}`) as Filter) || 'all');
+  const [find, setFind] = useState('');
+  const [section, setSection] = useState('');
+  useEffect(() => { sessionSet(`studio.filter.${projectId}`, filter); }, [filter, projectId]);
   const [railOpen, setRailOpen] = useState(false);
   const desk = useMedia('(min-width: 1024px) and (min-height: 600px)');
   const tablet = useMedia('(min-width: 768px) and (min-height: 600px)');
-  const list = useMemo(() => (questions ?? []).filter((q) => FILTERS.find((f) => f.id === filter)!.test(q.reviewState)), [questions, filter]);
+  const list = useMemo(() => {
+    const words = find.trim().toLowerCase().split(/\s+/).filter(Boolean);
+    return (questions ?? []).filter((q) => (filter === 'all' || bucketOf(q) === filter)
+      && (!section || q.section === section)
+      && (!words.length || words.every((w) => `${q.ref ?? ''} ${q.text}`.toLowerCase().includes(w))));
+  }, [questions, filter, find, section]);
   const current = questions?.find((q) => q.id === questionId) ?? list[0] ?? null;
   const idx = current ? list.findIndex((q) => q.id === current.id) : -1;
   const open = useCallback((q: Question | undefined) => { if (q && project) { go({ area: 'studio', ws: ws.id, project: project.id, question: q.id }); setRailOpen(false); } }, [project, ws.id]);
   const step = useCallback((d: number) => open(list[Math.max(0, Math.min(list.length - 1, (idx < 0 ? 0 : idx) + d))]), [list, idx, open]);
+  /** The next question after the current one (in questionnaire order, wrapping) that is not approved. */
+  const nextUnresolved = useCallback(() => {
+    const all = questions ?? [];
+    const from = current ? all.findIndex((x) => x.id === current.id) : -1;
+    for (let i = 1; i <= all.length; i++) { const q = all[(from + i) % all.length]!; if (bucketOf(q) !== 'approved') return open(q); }
+  }, [questions, current, open]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if ((e.altKey && e.key === 'ArrowDown') || (!typing(e) && !e.metaKey && !e.ctrlKey && e.key === 'j')) { e.preventDefault(); step(1); }
       if ((e.altKey && e.key === 'ArrowUp') || (!typing(e) && !e.metaKey && !e.ctrlKey && e.key === 'k')) { e.preventDefault(); step(-1); }
+      if (!typing(e) && !e.metaKey && !e.ctrlKey && !e.altKey && e.key === 'n' && !document.querySelector('[role="dialog"]')) { e.preventDefault(); nextUnresolved(); }
+      if (!typing(e) && !e.metaKey && !e.ctrlKey && e.key === '/' && !document.querySelector('[role="dialog"]')) { e.preventDefault(); document.getElementById('q-find')?.focus(); }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [step]);
+  }, [step, nextUnresolved]);
 
   if (!projects) return <div className="p-6"><Spinner /></div>;
-  if (!project) return <Preparation ws={ws} title="Nothing to answer yet" lead="Response Studio opens on a client questionnaire. Import one in Intake: Attest extracts the questions, finds the passages that answer them and drafts nothing it cannot cite." sources={ws.counts.sources} questionnaires={0} />;
+  if (!project) return <Preparation ws={ws} title="Nothing to answer yet" lead="Answers start from a client questionnaire. Import one: Attest extracts the questions, finds the passages that answer them and drafts nothing it cannot cite." sources={ws.counts.sources} questionnaires={0} />;
 
-  const rail = <QuestionRail ws={ws} project={project} projects={projects} questions={questions} list={list} current={current} filter={filter} setFilter={setFilter} open={open} />;
+  const rail = <QuestionRail ws={ws} project={project} projects={projects} questions={questions} list={list} current={current} filter={filter} setFilter={setFilter} open={open} find={find} setFind={setFind} section={section} setSection={setSection} onNextUnresolved={nextUnresolved} />;
   return (
     <div className={`stack-on-narrow grid h-full grid-rows-[minmax(0,1fr)] gap-3 p-3 ${desk ? 'grid-cols-[248px_minmax(0,1fr)]' : 'grid-cols-[minmax(0,1fr)]'}`}>
       {desk ? rail : tablet ? <Sheet open={railOpen} onClose={() => setRailOpen(false)} side="left" title="Questions">{rail}</Sheet> : <div className="order-last">{rail}</div>}
-      {current ? <CaseDesk key={current.id} ws={ws} project={project} q={current} index={(questions ?? []).indexOf(current)} total={questions?.length ?? 0} onStep={step} desk={desk} onOpenRail={!desk && tablet ? () => setRailOpen(true) : undefined} />
-        : <section className="desk-panel"><Empty title={questions?.length ? 'Nothing matches this filter' : 'No questions in this questionnaire'}>{questions?.length ? 'Choose another filter.' : 'Import a questionnaire in Intake, or add questions by hand.'}</Empty></section>}
+      {current ? <CaseDesk key={current.id} ws={ws} project={project} q={current} index={(questions ?? []).indexOf(current)} total={questions?.length ?? 0} onStep={step} onNextUnresolved={nextUnresolved} desk={desk} onOpenRail={!desk && tablet ? () => setRailOpen(true) : undefined} />
+        : <section className="desk-panel"><Empty title={questions?.length ? (filter === 'all' && !find && !section ? 'No questions here' : 'Nothing matches') : 'No questions in this questionnaire'} action={questions?.length ? <button className="btn" onClick={() => { setFilter('all'); setFind(''); setSection(''); }}>Show all questions</button> : undefined}>{questions?.length ? 'No question matches this view.' : 'Import a questionnaire, or add questions by hand in Questionnaire.'}</Empty></section>}
     </div>
+  );
+}
+
+/** "Waiting on …" is kept in the question's notes as one line, so it survives restarts and shows in the queue. */
+const WAIT_RE = /^Waiting on: (.+?) \(asked (\d{4}-\d{2}-\d{2})\)$/m;
+export const waitingOn = (notes: string) => { const m = WAIT_RE.exec(notes ?? ''); return m ? { who: m[1]!, since: m[2]! } : null; };
+function WaitingOn({ ws, q }: { ws: Workspace; q: Question }) {
+  const cur = waitingOn(q.notes);
+  const [who, setWho] = useState('');
+  const { busy, run } = useAction();
+  const save = (line: string | null) => run('wait', () => api.patch(`/workspaces/${ws.id}/questions/${q.id}`, { notes: [q.notes.replace(WAIT_RE, '').trim(), line].filter(Boolean).join('\n') }), line ? 'Recorded. The question shows who you are waiting on.' : 'Cleared.');
+  if (cur) return <p className="mt-1.5 text-[12px] text-ink-2">Waiting on <b className="font-semibold text-ink">{cur.who}</b> since {cur.since}. <button className="text-signal underline-offset-2 hover:underline" disabled={busy === 'wait'} onClick={() => void save(null)}>Received / clear</button></p>;
+  return (
+    <form className="mt-1.5 flex items-center gap-1.5" onSubmit={(e) => { e.preventDefault(); if (who.trim()) void save(`Waiting on: ${who.trim().slice(0, 80)} (asked ${new Date().toISOString().slice(0, 10)})`); }}>
+      <label className="sr-only" htmlFor="wait-who">Who did you ask?</label>
+      <input id="wait-who" className="field py-1 text-[12px]" placeholder="Asked whom? e.g. Security lead" value={who} onChange={(e) => setWho(e.target.value)} />
+      <button className="btn btn-sm" disabled={!who.trim() || busy === 'wait'}>Record</button>
+    </form>
+  );
+}
+
+/**
+ * Resolve a conflict where it is seen: mark one source as out of date (superseded) after an inline confirmation that
+ * states the consequences, with Undo. Never automatic and never inferred from dates or rank.
+ */
+function OutdatedSource({ wsId, documentId, name }: { wsId: string; documentId: string | null; name: string }) {
+  const [asking, setAsking] = useState(false);
+  const { busy, run } = useAction();
+  const toast = useToast();
+  if (!documentId) return null;
+  if (!asking) return <button className="mt-1 text-[12px] text-ink-2 underline-offset-2 hover:text-ink hover:underline" onClick={() => setAsking(true)}>This source is out of date…</button>;
+  const mark = (authority: string) => api.patch(`/workspaces/${wsId}/documents/${documentId}`, { authority });
+  return (
+    <div className="mt-1 rounded-[8px] border border-line-2 bg-desk-2 p-2 text-[12px]" role="group" aria-label={`Mark ${name} as superseded`}>
+      <p className="text-ink">Mark “{name}” as superseded? It stops counting as evidence in every answer, and approvals that cite it are withdrawn for re-review. You can undo this.</p>
+      <div className="mt-1.5 flex gap-1.5">
+        <button className="btn btn-sm" disabled={busy === 'sup'} onClick={() => void run('sup', async () => {
+          const before = (await api.get<{ authority: string }>(`/workspaces/${wsId}/documents/${documentId}`)).authority;
+          await mark('superseded');
+          setAsking(false);
+          toast(`“${name}” is now superseded. Evidence re-checked.`, { action: { label: 'Undo', run: () => void mark(before) } });
+        })}>Mark superseded</button>
+        <button className="btn btn-quiet btn-sm" onClick={() => setAsking(false)}>Keep it</button>
+      </div>
+    </div>
+  );
+}
+
+
+/** Approvals record a reviewer's name; ask for it once, where it is needed, instead of at workspace creation. */
+function ReviewerName({ ws }: { ws: Workspace }) {
+  const [name, setName] = useState('');
+  const { busy, run } = useAction();
+  return (
+    <form className="flex items-center gap-1.5" onSubmit={(e) => { e.preventDefault(); void run('rn', () => api.patch(`/workspaces/${ws.id}`, { reviewerName: name.trim() }), 'Saved. Approvals will be recorded in this name.'); }}>
+      <label className="text-[12px] text-ink-2" htmlFor="rev-name">Your name for approvals</label>
+      <input id="rev-name" className="field w-[150px] py-1 text-[13px]" value={name} onChange={(e) => setName(e.target.value)} autoComplete="name" required />
+      <button className="btn btn-sm" disabled={!name.trim() || busy === 'rn'}>Save</button>
+    </form>
   );
 }
 
 /* ----------------------------------------------------------------- question rail */
 
-function QuestionRail({ ws, project, projects, questions, list, current, filter, setFilter, open }: { ws: Workspace; project: Project; projects: Project[]; questions: Question[] | null; list: Question[]; current: Question | null; filter: Filter; setFilter: (f: Filter) => void; open: (q: Question) => void }) {
+function QuestionRail({ ws, project, projects, questions, list, current, filter, setFilter, open, find, setFind, section, setSection, onNextUnresolved }: { ws: Workspace; project: Project; projects: Project[]; questions: Question[] | null; list: Question[]; current: Question | null; filter: Filter; setFilter: (f: Filter) => void; open: (q: Question) => void; find: string; setFind: (v: string) => void; section: string; setSection: (v: string) => void; onNextUnresolved: () => void }) {
   const [page, setPage] = useState(0);
   const pos = current ? list.findIndex((q) => q.id === current.id) : -1;
   useEffect(() => { if (pos >= 0) setPage(Math.floor(pos / PER)); }, [pos]);
-  const counts = useMemo(() => { const c: Record<string, number> = {}; for (const q of questions ?? []) c[q.reviewState] = (c[q.reviewState] ?? 0) + 1; return c; }, [questions]);
+  useEffect(() => { setPage(0); }, [find, section]);
+  const counts = useMemo(() => { const c: Record<string, number> = {}; for (const q of questions ?? []) { const b = bucketOf(q); c[b] = (c[b] ?? 0) + 1; } return c; }, [questions]);
+  const sections = useMemo(() => [...new Set((questions ?? []).map((q) => q.section).filter((x): x is string => !!x))], [questions]);
+  const open_ = (questions ?? []).filter((q) => bucketOf(q) !== 'approved').length;
   return (
     <aside className="desk-panel flex h-full min-h-0 flex-col" aria-label="Questions">
-      <div className="border-b border-line px-3 pb-3 pt-3">
+      <div className="border-b border-line px-3 pb-2.5 pt-3">
         <label className="sr-only" htmlFor="proj">Questionnaire</label>
         <select id="proj" className="field doc py-1.5 text-[15px]" value={project.id} onChange={(e) => go({ area: 'studio', ws: ws.id, project: e.target.value, question: null })}>
           {projects.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
         </select>
-        {/* Progress ledger: one tick per question in questionnaire order; colour and the label show review state. */}
-        <div className="mt-3 flex flex-wrap gap-[3px]" role="list" aria-label="All questions by review state">
+        {/* Progress ledger: one tick per question in questionnaire order; colour and the label show its queue. */}
+        <div className="mt-2.5 flex flex-wrap gap-[3px]" role="list" aria-label="All questions by review state">
           {(questions ?? []).map((q) => (
-            <button key={q.id} role="listitem" onClick={() => open(q)} title={`${q.ref ?? ''} ${REVIEW[q.reviewState].label}`} aria-label={`${q.ref ?? 'Question'}: ${REVIEW[q.reviewState].label}`}
-              className={`h-[14px] w-[8px] rounded-[2px] transition-transform hover:scale-y-125 ${current?.id === q.id ? 'outline outline-2 outline-offset-1 outline-ink' : ''}`} style={{ background: TICK[q.reviewState] }} />
+            <button key={q.id} role="listitem" onClick={() => open(q)} title={`${q.ref ?? ''} ${FILTERS.find((f) => f.id === bucketOf(q))!.label}`} aria-label={`${q.ref ?? 'Question'}: ${FILTERS.find((f) => f.id === bucketOf(q))!.label}`}
+              className={`h-[14px] w-[8px] rounded-[2px] transition-transform hover:scale-y-125 ${current?.id === q.id ? 'outline outline-2 outline-offset-1 outline-ink' : ''}`} style={{ background: BUCKET_TICK[bucketOf(q)] }} />
           ))}
         </div>
-        <p className="tnum mt-2 text-[12px] text-ink-2">{counts.approved ?? 0} of {questions?.length ?? 0} approved · {(counts.needs_evidence ?? 0) + (counts.revision_requested ?? 0)} blocked · {counts.unanswered ?? 0} unanswered</p>
-        <div className="mt-2 flex flex-wrap gap-1" role="group" aria-label="Filter questions">
-          {FILTERS.map((f) => <button key={f.id} aria-pressed={filter === f.id} onClick={() => { setFilter(f.id); setPage(0); }} className={`tag border ${filter === f.id ? 'border-signal bg-desk-4 text-ink' : 'border-line-2 text-ink-3'}`}>{f.label}</button>)}
+        <div className="mt-2 flex items-center justify-between gap-2">
+          <p className="tnum text-[12px] text-ink-2">{counts.approved ?? 0} of {questions?.length ?? 0} approved</p>
+          <button className="btn btn-sm whitespace-nowrap" onClick={onNextUnresolved} disabled={!open_} title="Next question that is not approved (N)">Next unresolved <KBD>N</KBD></button>
         </div>
-        <BatchStrip ws={ws} project={project} />
+        <label className="sr-only" htmlFor="q-filter">Show</label>
+        <select id="q-filter" className="field mt-2 py-1.5 text-[13px]" value={filter} onChange={(e) => { setFilter(e.target.value as Filter); setPage(0); }}>
+          {FILTERS.map((f) => <option key={f.id} value={f.id}>{f.label} ({f.id === 'all' ? questions?.length ?? 0 : counts[f.id] ?? 0})</option>)}
+        </select>
+        <div className="mt-1.5 grid grid-cols-[minmax(0,1fr)_auto] gap-1.5">
+          <label className="sr-only" htmlFor="q-find">Find a question</label>
+          <input id="q-find" className="field py-1.5 text-[13px]" type="search" value={find} onChange={(e) => setFind(e.target.value)} placeholder="Find (ID or words)  /" autoComplete="off" onKeyDown={(e) => { if (e.key === 'Enter' && list[0]) open(list[0]); if (e.key === 'Escape') { setFind(''); (e.target as HTMLInputElement).blur(); } }} />
+          {sections.length > 1 && (
+            <><label className="sr-only" htmlFor="q-section">Section</label>
+            <select id="q-section" className="field w-[92px] py-1.5 text-[12.5px]" value={section} onChange={(e) => setSection(e.target.value)} title="Section">
+              <option value="">Section</option>{sections.map((x) => <option key={x} value={x}>{x}</option>)}
+            </select></>
+          )}
+        </div>
+        {(find || section || filter !== 'all') && <p className="mt-1 text-[11.5px] text-ink-3" aria-live="polite">{list.length} shown · <button className="underline" onClick={() => { setFind(''); setSection(''); setFilter('all'); }}>show all</button></p>}
       </div>
       <ol className="pane flex-1" aria-label="Question list">
         {list.slice(page * PER, page * PER + PER).map((q) => (
@@ -90,8 +191,8 @@ function QuestionRail({ ws, project, projects, questions, list, current, filter,
             <button onClick={() => open(q)} aria-current={current?.id === q.id ? 'true' : undefined}
               className={`grid w-full grid-cols-[42px_minmax(0,1fr)_12px] gap-1.5 border-b border-line px-3 py-2 text-left text-[12.5px] leading-snug transition-colors ${current?.id === q.id ? 'bg-desk-3 shadow-[inset_3px_0_var(--color-signal)]' : 'text-ink-2 hover:bg-desk-3'}`}>
               <span className="loc pt-px">{q.ref ?? '—'}</span>
-              <span className="line-clamp-2">{q.text}</span>
-              <span className="pt-1" title={REVIEW[q.reviewState].label}><StateGlyph state={q.reviewState} /></span>
+              <span className="min-w-0"><span className="line-clamp-2">{q.text}</span>{waitingOn(q.notes) && <span className="block truncate text-[11px] text-review">Waiting on {waitingOn(q.notes)!.who}</span>}</span>
+              <span className="pt-1" title={FILTERS.find((f) => f.id === bucketOf(q))!.label}><StateGlyph state={q.reviewState} /></span>
             </button>
           </li>
         ))}
@@ -217,7 +318,7 @@ const CLAIM_CLASS: Record<Claim['label'], string> = { supported: 'claim-supporte
 const CLAIM_LABEL: Record<Claim['label'], string> = { supported: 'Supported by the cited evidence', weak: 'Weak support: check it', unsupported: 'Not supported by the evidence', invalid_citation: 'Citation does not resolve', abstention: 'Asks for confirmation' };
 const claimTarget = (c: Claim) => c.supportedBy[0] ?? c.checks.find((k) => k.passes)?.ord ?? c.citations[0] ?? null;
 
-function CaseDesk({ ws, project, q, index, total, onStep, desk, onOpenRail }: { ws: Workspace; project: Project; q: Question; index: number; total: number; onStep: (d: number) => void; desk: boolean; onOpenRail?: () => void }) {
+function CaseDesk({ ws, project, q, index, total, onStep, onNextUnresolved, desk, onOpenRail }: { ws: Workspace; project: Project; q: Question; index: number; total: number; onStep: (d: number) => void; onNextUnresolved: () => void; desk: boolean; onOpenRail?: () => void }) {
   const view = useResource<AnswerView>(`/workspaces/${ws.id}/questions/${q.id}/answer`);
   const assess = useResource<Assessment>(`/workspaces/${ws.id}/questions/${q.id}/evidence`);
   const { busy, run } = useAction();
@@ -246,22 +347,45 @@ function CaseDesk({ ws, project, q, index, total, onStep, desk, onOpenRail }: { 
   }, [cur?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const selectClaim = (i: number) => { setSel(i); setBench('claim'); setSource(null); if (!desk) setBenchOpen(true); };
-  const startEdit = useCallback(() => {
-    setText(cur?.text ?? '');
-    setYesNo(cur?.yesNo ?? (q.type === 'yes_no' ? 'needs_confirmation' : null));
+  // Unsaved answer text is kept on this device as you type, so moving to another question, reloading or a crash
+  // never loses it. It is not a revision: it is not checked, exported or approvable until saved.
+  const draftKey = `draft.${ws.id}.${q.id}`;
+  const [restored, setRestored] = useState<string | null>(null);
+  const startEdit = useCallback((from?: { text: string; yesNo: YesNo }) => {
+    setText(from?.text ?? cur?.text ?? '');
+    setYesNo(from?.yesNo ?? cur?.yesNo ?? (q.type === 'yes_no' ? 'needs_confirmation' : null));
     setPinned([]); setRemoved([]);
     setEditing(true); setBench('evidence'); setSel(null);
     setTimeout(() => textRef.current?.focus(), 0);
   }, [cur, q.type]);
+  useEffect(() => {
+    if (!v || editing) return;
+    const d = localGet(draftKey);
+    if (!d) return;
+    try { const o = JSON.parse(d) as { text: string; yesNo: YesNo; at: string }; if (o.text?.trim()) { startEdit(o); setRestored(o.at); } } catch { localDel(draftKey); }
+  }, [v?.current?.id, draftKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (!editing) return;
+    const t = setTimeout(() => { if (text.trim() && text !== (cur?.text ?? '')) localSet(draftKey, JSON.stringify({ text, yesNo, at: new Date().toISOString() })); else localDel(draftKey); }, 300);
+    return () => clearTimeout(t);
+  }, [editing, text, yesNo, draftKey, cur?.text]);
+  const discard = useCallback(() => { localDel(draftKey); setRestored(null); setEditing(false); }, [draftKey]);
   const save = useCallback(() => run('save', async () => {
     await api.post(`/workspaces/${ws.id}/questions/${q.id}/revisions`, { text, yesNo: q.type === 'yes_no' ? yesNo : yesNo ?? null, evidencePassageIds: pinned, removeEvidenceOrds: removed, keepEvidence: true, parentRevisionId: cur?.id ?? null });
+    localDel(draftKey); setRestored(null);
     setEditing(false); setSel(null);
-  }, 'Saved as a new revision. It needs review before it counts as approved.'), [run, ws.id, q.id, q.type, text, yesNo, pinned, removed, cur]);
+  }, cur && v?.approved ? 'Saved as a new revision. The approval stays with the earlier wording; this revision needs its own approval.' : 'Saved as a new revision.'), [run, ws.id, q.id, q.type, text, yesNo, pinned, removed, cur, draftKey, v?.approved]);
+  // Approve a fully supported revision directly (the wording is on screen); anything flagged opens the dialog.
+  const approveNow = useCallback((next: boolean) => run('approve', async () => {
+    if (!cur) return;
+    await api.post(`/workspaces/${ws.id}/questions/${q.id}/decision`, { revisionId: cur.id, textHash: cur.textHash, decision: 'approved', note: '' });
+    if (next) onNextUnresolved();
+  }, `Approved revision ${cur?.revno ?? ''} as ${ws.reviewerName}. Approval is withdrawn if this wording or a cited source changes.`), [run, ws.id, ws.reviewerName, q.id, cur, onNextUnresolved]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (editing && (e.metaKey || e.ctrlKey) && e.key === 's') { e.preventDefault(); void save(); }
-      if (editing && e.key === 'Escape') setEditing(false);
+      if (editing && e.key === 'Escape' && text === (cur?.text ?? '')) setEditing(false);
       if (editing || typing(e) || e.metaKey || e.ctrlKey || e.altKey) return;
       if (e.key === 'e') { e.preventDefault(); startEdit(); }
       if ((e.key === ']' || e.key === '[') && claims.length) {
@@ -290,9 +414,10 @@ function CaseDesk({ ws, project, q, index, total, onStep, desk, onOpenRail }: { 
   // A revision that only asks for confirmation is a note to the team, not an answer: it cannot be approved.
   const placeholder = !!cur && cur.verification.claims.length > 0 && cur.verification.claims.every((c) => c.label === 'abstention');
   const reviewState = v?.question.reviewState ?? q.reviewState;
+  // Every statement backed by current evidence and nothing to confirm: safe to approve without the dialog.
+  const clean = !!cur && !placeholder && blockers.length === 0 && claims.length > 0 && claims.every((c) => c.label === 'supported' || c.reasonCode === 'yes_no');
   const targetOrd = claim ? claimTarget(claim) : null;
   const threadOn = desk && !!claim && bench === 'claim' && !source && !editing && (claim.label === 'supported' || claim.label === 'weak') && targetOrd != null;
-  const supportedCount = claims.filter((c) => c.label === 'supported').length;
 
   const benchEl = (
     <EvidenceBench ws={ws} q={q} bench={bench} setBench={(b) => { setBench(b); setSource(null); }} source={source} onCloseSource={() => setSource(null)}
@@ -339,7 +464,7 @@ function CaseDesk({ ws, project, q, index, total, onStep, desk, onOpenRail }: { 
             <div className="rise rounded-[12px] border border-dashed border-line-2 p-5">
               <p className="doc text-[18px] text-ink">No answer yet.</p>
               <p className="mt-1 max-w-[60ch] text-[13px] text-ink-2">Start from the evidence, or write it yourself. Nothing is approved until a person approves an exact revision.</p>
-              <DraftActions busy={busy} onExtractive={() => void draftExtractive()} onAi={() => setDialog('ai')} onManual={startEdit} first />
+              <DraftActions busy={busy} onExtractive={() => void draftExtractive()} onAi={() => setDialog('ai')} onManual={() => startEdit()} first />
             </div>
           )}
           {editing && (
@@ -350,8 +475,8 @@ function CaseDesk({ ws, project, q, index, total, onStep, desk, onOpenRail }: { 
               <EvidencePins cur={cur} pinned={pinned} removed={removed} setRemoved={setRemoved} setPinned={setPinned} candidates={assess.data?.candidates ?? []} />
               <div className="flex flex-wrap items-center gap-2">
                 <button className="btn btn-primary" disabled={!text.trim() || busy === 'save'} aria-busy={busy === 'save'} onClick={() => void save()}>Save revision</button>
-                <button className="btn" onClick={() => setEditing(false)}>Cancel</button>
-                <span className="text-[11.5px] text-ink-3"><KBD>⌘S</KBD> save · <KBD>Esc</KBD> cancel</span>
+                <button className="btn btn-quiet" onClick={discard}>{text !== (cur?.text ?? '') ? 'Discard changes' : 'Close editor'}</button>
+                <span className="text-[11.5px] text-ink-3" role="status">{restored ? `Restored your unsaved answer from ${fmtDateTime(restored)}. ` : ''}{text !== (cur?.text ?? '') ? 'Kept on this device as you type; checked and approvable once saved.' : ''} <KBD>⌘S</KBD> save</span>
               </div>
             </div>
           )}
@@ -361,10 +486,10 @@ function CaseDesk({ ws, project, q, index, total, onStep, desk, onOpenRail }: { 
               {q.type === 'yes_no' && <p className="mt-2"><span className="chip border-ink-3 text-[13px] font-semibold text-ink">{cur.yesNo ? YESNO[cur.yesNo] : 'No yes/no selected'}</span></p>}
               <ClaimText rev={cur} selected={sel} onSelect={selectClaim} />
               <p className="mt-3 text-[12.5px] text-ink-2">
-                {claims.length ? <><b className="font-semibold text-ink">{supportedCount} of {claims.length}</b> statement{claims.length === 1 ? '' : 's'} supported by cited evidence. Select a statement to see its proof. <span className="whitespace-nowrap"><KBD>[</KBD> <KBD>]</KBD></span></> : 'This answer has no checkable statements.'}
+                {claims.length ? <>{statementSummary(claims)} Select a statement to see its proof. <span className="whitespace-nowrap"><KBD>[</KBD> <KBD>]</KBD></span></> : 'This answer has no checkable statements.'}
               </p>
               <div className="mt-3 flex flex-wrap gap-2">
-                <button className="btn btn-sm" onClick={startEdit}>Edit answer</button>
+                <button className="btn btn-sm" onClick={() => startEdit()}>Edit answer</button>
                 <DraftActions busy={busy} onExtractive={() => void draftExtractive()} onAi={() => setDialog('ai')} />
               </div>
               <Warnings rev={cur} />
@@ -376,13 +501,24 @@ function CaseDesk({ ws, project, q, index, total, onStep, desk, onOpenRail }: { 
         <footer className="flex items-center gap-4 border-t border-line bg-desk-3/40 px-6 py-3">
           <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
             <div className="mr-1 flex flex-wrap items-center gap-x-2 gap-y-0.5"><ReviewBadge state={reviewState} />{cur && <SupportBadge state={cur.supportState} short />}</div>
-            {cur && !editing && (reviewState === 'draft' || reviewState === 'revision_requested') && <button className="btn btn-sm" onClick={() => void run('submit', () => api.post(`/workspaces/${ws.id}/questions/${q.id}/submit`), 'Marked ready for review.')}>Mark ready for review</button>}
-            {cur && !editing && !v?.approved && <button className="btn btn-sm" onClick={() => setDialog('request')}>Request changes</button>}
             {cur && !editing && !v?.approved && (placeholder
-              ? <span className="text-[12px] text-ink-2" role="note">This draft only asks for confirmation, so it cannot be approved. <button className="font-semibold text-signal underline-offset-2 hover:underline" onClick={startEdit}>Write the answer</button></span>
-              : <button className="btn btn-primary btn-sm" onClick={() => setDialog('approve')}>Approve revision {cur.revno}</button>)}
+              ? <span className="text-[12px] text-ink-2" role="note">This draft only asks for confirmation, so it cannot be approved. <button className="font-semibold text-signal underline-offset-2 hover:underline" onClick={() => startEdit()}>Write the answer</button></span>
+              : !ws.reviewerName ? <ReviewerName ws={ws} />
+              : clean
+                ? <><button className="btn btn-primary btn-sm" disabled={busy === 'approve'} onClick={() => void approveNow(true)} title="Approve this exact wording and go to the next unresolved question">Approve revision {cur.revno} and next ›</button>
+                  <button className="btn btn-quiet btn-sm" disabled={busy === 'approve'} onClick={() => void approveNow(false)}>Approve only</button></>
+                : <button className="btn btn-primary btn-sm" onClick={() => setDialog('approve')}>Review and approve revision {cur.revno}…</button>)}
+            {cur && !editing && !v?.approved && (
+              <details className="relative">
+                <summary className="btn btn-quiet btn-sm list-none">More</summary>
+                <div className="absolute bottom-full left-0 z-20 mb-1 grid w-[200px] gap-1 rounded-[10px] border border-line-2 bg-desk-2 p-1.5 shadow-xl">
+                  <button className="btn btn-quiet btn-sm justify-start" onClick={() => setDialog('request')}>Request changes…</button>
+                  {(reviewState === 'draft' || reviewState === 'revision_requested') && <button className="btn btn-quiet btn-sm justify-start" onClick={() => void run('submit', () => api.post(`/workspaces/${ws.id}/questions/${q.id}/submit`), 'Marked ready for review.')}>Mark ready for review</button>}
+                </div>
+              </details>
+            )}
             {cur && v?.approved && <SaveToLibrary ws={ws} q={q} />}
-            {cur && v?.approved && <button className="btn btn-sm" onClick={() => onStep(1)}>Next question ›</button>}
+            {cur && v?.approved && <button className="btn btn-sm" onClick={onNextUnresolved}>Next unresolved ›</button>}
             {!desk && <button className="btn btn-sm" onClick={() => setBenchOpen(true)}>Evidence</button>}
           </div>
           <Seal key={approval?.id ?? 'none'} size={desk ? 72 : 60} approved={!!v?.approved} revno={cur?.revno} reviewer={approval?.reviewer} at={approval?.at} hash={cur?.textHash} revoked={approval?.revokedAt ? approval.revokedReason : null} />
@@ -534,7 +670,7 @@ function EvidenceBench(props: {
         claim && cur ? <ClaimInspector ws={ws} rev={cur} claim={claim} claims={props.claims} onSelect={props.onSelectClaim} onOpenSource={props.onOpenSource} />
           : <Empty title="Select a statement">Select any statement in the answer to see the evidence that supports it, field by field.</Empty>
       ) : bench === 'evidence' ? (
-        <EvidencePane assess={props.assess} cur={cur} editing={props.editing} onOpen={props.onOpenSource} onPin={props.onPin} pinned={props.pinned} />
+        <EvidencePane ws={props.ws} question={props.q} wsId={props.ws.id} assess={props.assess} cur={cur} editing={props.editing} onOpen={props.onOpenSource} onPin={props.onPin} pinned={props.pinned} />
       ) : bench === 'library' ? <LibraryPane ws={ws} q={q} /> : <HistoryPane ws={ws} view={props.view} />}
     </aside>
   );
@@ -593,12 +729,12 @@ function ClaimInspector({ ws, rev, claim, claims, onSelect, onOpenSource }: { ws
             <Rung ok={check.modality} label="Commitment" detail={check.modality ? 'Same commitment level' : 'Source is conditional, planned or optional'} />
             {check.cert !== null && <Rung ok={check.cert} label="Certification" detail={check.cert ? 'Status matches' : 'Certification status differs'} />}
           </div>
-          <p className="mt-1.5 font-mono text-[10.5px] text-ink-3">{claim.method} check · {claim.reasonCode}</p>
         </section>
       )}
+      {NEXT_STEP[claim.reasonCode] && <p className={`mt-3 rounded-[8px] px-2.5 py-2 text-[12.5px] ${claim.label === 'supported' ? 'bg-desk-3 text-ink-2' : 'border border-review/40 text-ink'}`}>{NEXT_STEP[claim.reasonCode]}</p>}
 
       {claim.reasons.length > 0 && <ul className="mt-3 space-y-1 text-[12.5px] text-ink-2">{claim.reasons.map((r, i) => <li key={i}>• {r}</li>)}</ul>}
-      {claim.limitations.length > 0 && <p className="mt-2 text-[11.5px] text-ink-3">Limits: {claim.limitations.join(' ')}</p>}
+      <details className="mt-2 text-[11.5px] text-ink-3"><summary className="cursor-pointer">Technical detail</summary><p className="mt-1 font-mono">{claim.method === 'structured' ? 'field-by-field check' : claim.method === 'lexical' ? 'wording comparison only' : 'not checked'} · {claim.reasonCode}</p>{claim.limitations.length > 0 && <p className="mt-1">Limits: {claim.limitations.join(' ')}</p>}</details>
 
       <h3 className="mb-2 mt-4 text-[12px] font-semibold text-ink-2">{evidence.length ? 'Cited evidence' : 'No evidence is linked to this statement'}</h3>
       {!evidence.length && <p className="text-[12.5px] text-bad">Without a source this statement cannot be approved as fact. Edit the answer to cite a source, or reword it as needing confirmation.</p>}
@@ -629,10 +765,33 @@ function ClaimInspector({ ws, rev, claim, claims, onSelect, onOpenSource }: { ws
   );
 }
 
+/** For each check outcome: what it means and what the reviewer can do, in plain words (codes stay in Technical detail). */
+const NEXT_STEP: Record<string, string> = {
+  ok: 'Every part Attest could check matches the cited source.',
+  near_verbatim: 'This repeats the cited source almost word for word.',
+  lexical_only: 'Attest could compare only the wording here, not the meaning. Read the highlighted source to confirm it says this.',
+  scope_mismatch: 'The source is about a different product, plan or region. Cite a source for the one asked about, or change the answer.',
+  scope_unverified: 'The source does not say whether it applies to the product, plan or region asked about. Confirm that, or cite a source that states it.',
+  value_mismatch: 'The figure or unit differs from the source. Use the source’s figure, or cite a source that states yours.',
+  value_unverified: 'The source discusses this but gives no figure to compare. Cite a source with the figure, or remove it.',
+  negated: 'The source says the opposite. Change the answer to match it.',
+  conditional_omitted: 'The source makes this conditional (an add-on, a plan or on request). Include the condition in the answer.',
+  certification_unsupported: 'No current, approved source shows this certification as achieved. Remove it, or import the certificate or report as a source.',
+  no_matching_statement: 'The cited source does not make this statement. Cite another source, or remove the sentence.',
+  no_evidence: 'Nothing is linked to this sentence. Search the knowledge vault and cite a passage, or remove it.',
+  weak_source: 'Only an expired, superseded, unreviewed or past-answer source backs this. Find a current, approved source.',
+  invalid_citation: 'The citation number does not match a linked source. Fix or remove the citation.',
+  qualifier_dropped: 'The source limits this (for example “only”, “planned”, “on request”) and the answer drops that limit. Add it back.',
+  category_missing: 'This mentions a topic the source does not. Remove it, or cite a source that covers it.',
+  answers_other_scope: 'This sentence is about a different product, plan or region than the question asks about.',
+  conflicting_sources: 'Two current, approved sources disagree. Resolve that in the Evidence tab before stating either value.',
+  abstention: 'This sentence asks for confirmation. It is a note for your team, not an answer for the client.',
+};
+
 const FLAG_TEXT: Record<string, string> = { expired: 'past its review date', historical_answer: 'a past answer, not proof', unreviewed: 'unreviewed source', superseded: 'superseded', product_specific: 'applies to one product only', low_coverage: 'only partly on topic', qualified: 'contains a qualifier (e.g. “planned”, “only for”)' };
 const APPLY_TEXT: Record<string, string> = { applies: 'applies to this scope', universal: 'applies to everyone', other_scope: 'different scope', unstated: 'scope not stated', narrower: 'narrower scope', not_assessed: '' };
 
-function EvidencePane({ assess, cur, editing, onOpen, onPin, pinned }: { assess: { data: Assessment | null; loading: boolean; error: unknown }; cur: Revision | null; editing: boolean; onOpen: (pid: number | null, title: string) => void; onPin: (pid: number) => void; pinned: number[] }) {
+function EvidencePane({ ws, question, wsId, assess, cur, editing, onOpen, onPin, pinned }: { ws: Workspace; question: Question | null; wsId: string; assess: { data: Assessment | null; loading: boolean; error: unknown }; cur: Revision | null; editing: boolean; onOpen: (pid: number | null, title: string) => void; onPin: (pid: number) => void; pinned: number[] }) {
   const [page, setPage] = useState(0);
   const a = assess.data;
   const cands = a?.candidates ?? [];
@@ -662,6 +821,7 @@ function EvidencePane({ assess, cur, editing, onOpen, onPin, pinned }: { assess:
               <p className="font-semibold text-ink">What to ask for</p>
               {a.requests.map((r, i) => <p key={i} className="mt-0.5 text-ink-2">{r}</p>)}
               <button className="mt-1 text-[12px] text-signal underline-offset-2 hover:underline" onClick={() => void navigator.clipboard?.writeText(a.requests!.join('\n'))}>Copy request</button>
+              {question && <WaitingOn ws={ws} q={question} />}
             </div>
           )}
           {a.categories.length > 0 && <p className="mb-2 px-1 text-[12px] text-review">High-risk topic: {a.categories.map((c) => c.label).join(', ')}. Never state this without approved evidence.</p>}
@@ -669,11 +829,15 @@ function EvidencePane({ assess, cur, editing, onOpen, onPin, pinned }: { assess:
             <div key={i} className={`mb-2 rounded-[12px] border p-3 text-[12.5px] ${c.severity === 'conflict' ? 'border-bad/45 bg-bad-bg' : 'border-review/45 bg-review-bg'}`}>
               <p className={`font-semibold ${c.severity === 'conflict' ? 'text-bad' : 'text-review'}`}>{c.severity === 'conflict' ? 'Sources conflict' : 'Possible inconsistency (weaker source)'}</p>
               {c.sides.map((s, k) => (
-                <button key={k} className="paper mt-1.5 block w-full p-2.5 text-left" onClick={() => onOpen(s.passageId, s.documentName)}>
-                  <span className="text-[12px] font-semibold text-paper-ink">{s.documentName}</span> <span className="text-[12px] text-paper-ink-2">says <b>{s.value}</b>{s.scope ? ` (${s.scope})` : ''}</span>
-                  <span className="doc mt-0.5 block text-[13px] text-paper-ink">“{s.sentence}”</span>
-                </button>
+                <div key={k} className="mt-1.5">
+                  <button className="paper block w-full p-2.5 text-left" onClick={() => onOpen(s.passageId, s.documentName)}>
+                    <span className="text-[12px] font-semibold text-paper-ink">{s.documentName}</span> <span className="text-[12px] text-paper-ink-2">says <b>{s.value}</b>{s.scope && s.scope !== 'scope not stated' ? ` (${s.scope})` : ''}{s.effectiveDate ? ` · from ${s.effectiveDate}` : ''}</span>
+                    <span className="doc mt-0.5 block text-[13px] text-paper-ink">“{s.sentence}”</span>
+                  </button>
+                  {c.severity === 'conflict' && <OutdatedSource wsId={wsId} documentId={a.candidates.find((x) => x.passageId === s.passageId)?.documentId ?? null} name={s.documentName} />}
+                </div>
               ))}
+              {c.severity === 'conflict' && <p className="mt-2 text-[12px] text-ink-2">Decide which source is current. If one is out of date, mark it here; Attest re-checks the evidence straight away. Otherwise ask its owner (see the request above).</p>}
             </div>
           ))}
           {a.scopeDifferences.map((d, i) => (
@@ -837,7 +1001,7 @@ function ApproveDialog({ open, onClose, ws, q, rev, blockers, reviewer }: { open
           </ul>
         </div>
       </div>
-      <p className="mt-3 text-[13px] text-ink-2">{claims.length ? `${claims.length - unsupported} of ${claims.length} statements have supporting evidence.` : 'No checkable statements.'} If a cited source changes, this approval is revoked automatically.</p>
+      <p className="mt-3 text-[13px] text-ink-2">{claims.length ? statementSummary(claims) : 'No checkable statements.'} If a cited source changes, this approval is revoked automatically.</p>
       {!reviewer && <p className="mt-2 text-[13px] text-bad">Set a reviewer name for this workspace in Settings first. It is recorded on the approval.</p>}
       {unsupportedClaims.length > 0 && (
         <fieldset className="mt-3 rounded-[12px] border border-bad/45 p-3 text-[13px]">
