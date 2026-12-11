@@ -36,7 +36,9 @@ const first = qs.slice(0, N);
 for (const q of first) await call('POST', `/workspaces/${ws.id}/questions/${q.id}/draft`, { mode: 'extractive' }).catch(() => undefined);
 
 const planFile = join(PACK, '..', 'session-final.json');
-const plan = variant === 'baseline' ? JSON.parse(readFileSync(planFile, 'utf8')).approved : null;
+const planned = variant === 'baseline' ? JSON.parse(readFileSync(planFile, 'utf8')) : null;
+const plan = planned?.approved ?? null;
+const planYesNo = planned?.yesNo ?? [];
 const browser = await chromium.launch();
 const page = await (await browser.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' })).newPage();
 await page.goto(`${srv.base}/#/w/${ws.id}/studio/${proj.id}/${first[0].id}`);
@@ -46,16 +48,28 @@ await page.waitForTimeout(800);
 const u = user(page); await u.start();
 const t0 = Date.now();
 const approved = [];
+const yesNo = []; // Yes/No questions approved as "Yes": the choice is recorded explicitly in both builds
 for (let i = 0; i < N; i++) {
   const ref = first[i].ref;
   await page.waitForURL(new RegExp(`${first[i].id}$`));
   await page.waitForTimeout(400);
   const nextRef = first[i + 1]?.ref;
   if (variant === 'final') {
+    const yn = page.getByRole('group', { name: 'Choose the Yes or No answer' });
+    let chose = false;
+    if (await yn.count()) { await u.choose(yn.getByRole('button', { name: 'Yes', exact: true })); chose = true; await page.waitForTimeout(700); }
     const direct = page.getByRole('button', { name: /^Approve revision \d+ and next$/ });
-    if (await direct.count()) { await u.click(direct); approved.push(ref); await page.getByText(/^Approved revision/).first().waitFor({ timeout: 5000 }).catch(() => undefined); }
+    if (await direct.count()) { await u.click(direct); approved.push(ref); if (chose) yesNo.push(ref); if (nextRef) await page.waitForURL((url) => !url.toString().endsWith(first[i].id), { timeout: 10000 }); }
     else if (nextRef) await u.key('j');
   } else if (plan.includes(ref)) {
+    if (planYesNo.includes(ref)) {
+      // Baseline route to the same end state: edit, choose Yes, save a new revision.
+      await u.click(page.getByRole('button', { name: 'Edit answer' }));
+      await u.choose(page.getByRole('group', { name: 'Yes or no' }).getByText('Yes', { exact: true }));
+      await u.click(page.getByRole('button', { name: 'Save revision' }));
+      await page.waitForTimeout(700);
+      yesNo.push(ref);
+    }
     await u.click(page.getByRole('button', { name: /^Approve revision \d+/ }).first());
     const dlg = page.getByRole('dialog');
     for (const cb of await dlg.getByRole('checkbox').all()) await u.check(cb);
@@ -67,7 +81,7 @@ for (let i = 0; i < N; i++) {
 }
 const ms = Date.now() - t0;
 const c = u.c;
-const out = { variant, questions: N, approved, interactions: c.click + c.input + c.key, ...c, ms };
+const out = { variant, questions: N, approved, yesNo, interactions: c.click + c.input + c.key, ...c, ms };
 writeFileSync(join(PACK, '..', `session-${variant}.json`), JSON.stringify(out, null, 2));
 console.log(JSON.stringify({ variant, approved: approved.length, interactions: out.interactions, clicks: c.click, keys: c.key, decisions: c.decision, dialogs: c.dialog, seconds: (ms / 1000).toFixed(1) }));
 await browser.close(); await srv.stop(); srv.cleanup();

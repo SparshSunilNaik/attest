@@ -13,14 +13,18 @@
     "A.14",
     "A.18"
   ],
-  "interactions": 19,
-  "click": 10,
+  "yesNo": [
+    "A.1",
+    "A.3"
+  ],
+  "interactions": 23,
+  "click": 14,
   "input": 0,
-  "decision": 0,
+  "decision": 4,
   "key": 9,
   "dialog": 0,
   "screen": 0,
   "waitMs": 0,
   "notes": [],
-  "ms": 10910
+  "ms": 14335
 }

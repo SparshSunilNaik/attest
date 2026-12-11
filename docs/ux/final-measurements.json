@@ -1,13 +1,13 @@
 {
   "variant": "final",
-  "at": "2026-12-11T18:31:19.306Z",
+  "at": "2026-12-11T18:53:03.355Z",
   "results": [
     {
       "id": 1,
       "name": "First launch",
       "ok": true,
       "error": null,
-      "ms": 187,
+      "ms": 190,
       "c": {
         "click": 1,
         "input": 0,
@@ -24,7 +24,7 @@
       "name": "Create a workspace",
       "ok": true,
       "error": null,
-      "ms": 283,
+      "ms": 273,
       "c": {
         "click": 1,
         "input": 1,
@@ -46,7 +46,7 @@
       "name": "Import one knowledge document",
       "ok": true,
       "error": null,
-      "ms": 2588,
+      "ms": 2542,
       "c": {
         "click": 4,
         "input": 1,
@@ -54,7 +54,7 @@
         "key": 0,
         "dialog": 1,
         "screen": 0,
-        "waitMs": 1305,
+        "waitMs": 1303,
         "notes": []
       }
     },
@@ -63,7 +63,7 @@
       "name": "Import multiple knowledge documents (21, five classifications)",
       "ok": true,
       "error": null,
-      "ms": 3507,
+      "ms": 3493,
       "c": {
         "click": 4,
         "input": 10,
@@ -71,7 +71,7 @@
         "key": 0,
         "dialog": 1,
         "screen": 0,
-        "waitMs": 1317,
+        "waitMs": 1293,
         "notes": [
           {
             "kind": "check",
@@ -85,7 +85,7 @@
       "name": "Find evidence",
       "ok": true,
       "error": null,
-      "ms": 581,
+      "ms": 577,
       "c": {
         "click": 1,
         "input": 1,
@@ -93,7 +93,7 @@
         "key": 0,
         "dialog": 0,
         "screen": 1,
-        "waitMs": 183,
+        "waitMs": 188,
         "notes": []
       }
     },
@@ -102,7 +102,7 @@
       "name": "Import a questionnaire",
       "ok": true,
       "error": null,
-      "ms": 2045,
+      "ms": 2044,
       "c": {
         "click": 4,
         "input": 1,
@@ -110,7 +110,7 @@
         "key": 0,
         "dialog": 1,
         "screen": 1,
-        "waitMs": 792,
+        "waitMs": 791,
         "notes": []
       }
     },
@@ -119,7 +119,7 @@
       "name": "Correct an extracted question",
       "ok": true,
       "error": null,
-      "ms": 436,
+      "ms": 446,
       "c": {
         "click": 2,
         "input": 1,
@@ -136,7 +136,7 @@
       "name": "Prepare an answer manually",
       "ok": true,
       "error": null,
-      "ms": 1004,
+      "ms": 1030,
       "c": {
         "click": 4,
         "input": 1,
@@ -153,7 +153,7 @@
       "name": "Generate an answer with the mock provider",
       "ok": true,
       "error": null,
-      "ms": 1136,
+      "ms": 1149,
       "c": {
         "click": 5,
         "input": 0,
@@ -170,7 +170,7 @@
       "name": "Inspect supporting evidence",
       "ok": true,
       "error": null,
-      "ms": 896,
+      "ms": 888,
       "c": {
         "click": 5,
         "input": 0,
@@ -178,7 +178,7 @@
         "key": 0,
         "dialog": 0,
         "screen": 0,
-        "waitMs": 3,
+        "waitMs": 1,
         "notes": []
       }
     },
@@ -187,7 +187,7 @@
       "name": "Resolve contradictory evidence",
       "ok": true,
       "error": null,
-      "ms": 1017,
+      "ms": 995,
       "c": {
         "click": 5,
         "input": 0,
@@ -195,7 +195,7 @@
         "key": 0,
         "dialog": 0,
         "screen": 0,
-        "waitMs": 7,
+        "waitMs": 6,
         "notes": []
       }
     },
@@ -204,7 +204,7 @@
       "name": "Review an unsupported answer",
       "ok": true,
       "error": null,
-      "ms": 780,
+      "ms": 763,
       "c": {
         "click": 4,
         "input": 1,
@@ -221,7 +221,7 @@
       "name": "Edit an answer",
       "ok": true,
       "error": null,
-      "ms": 452,
+      "ms": 440,
       "c": {
         "click": 2,
         "input": 1,
@@ -238,16 +238,20 @@
       "name": "Approve a response",
       "ok": true,
       "error": null,
-      "ms": 432,
+      "ms": 1295,
       "c": {
-        "click": 2,
+        "click": 3,
         "input": 1,
-        "decision": 0,
+        "decision": 1,
         "key": 0,
         "dialog": 0,
         "screen": 0,
         "waitMs": 0,
         "notes": [
+          {
+            "kind": "yes/no",
+            "text": "Yes chosen explicitly before approval."
+          },
           {
             "kind": "path",
             "text": "Clean answer: approved directly, no dialog."
@@ -260,7 +264,7 @@
       "name": "Navigate a large questionnaire (find D.27 of 120)",
       "ok": true,
       "error": null,
-      "ms": 271,
+      "ms": 262,
       "c": {
         "click": 0,
         "input": 1,
@@ -277,7 +281,7 @@
       "name": "Export reviewed answers",
       "ok": true,
       "error": null,
-      "ms": 595,
+      "ms": 594,
       "c": {
         "click": 2,
         "input": 0,
@@ -294,7 +298,7 @@
       "name": "Resume interrupted work (unsaved edit, then reload)",
       "ok": true,
       "error": null,
-      "ms": 1923,
+      "ms": 1896,
       "c": {
         "click": 4,
         "input": 1,
@@ -316,7 +320,7 @@
       "name": "Configure a mock AI provider",
       "ok": true,
       "error": null,
-      "ms": 1458,
+      "ms": 1409,
       "c": {
         "click": 5,
         "input": 2,
@@ -333,7 +337,7 @@
       "name": "Recover from an import failure",
       "ok": true,
       "error": null,
-      "ms": 2537,
+      "ms": 2525,
       "c": {
         "click": 4,
         "input": 1,
@@ -355,7 +359,7 @@
       "name": "Return to an existing project after restarting",
       "ok": true,
       "error": null,
-      "ms": 1709,
+      "ms": 1712,
       "c": {
         "click": 1,
         "input": 0,

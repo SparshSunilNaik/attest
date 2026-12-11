@@ -152,6 +152,9 @@ await journey(13, 'Edit an answer', async (u) => {
 });
 
 await journey(14, 'Approve a response', async (u) => {
+  // A.1 is a Yes/No question: the client sees the choice, so it is made explicitly before approval (Session 04 rule).
+  const yn = page.getByRole('group', { name: 'Choose the Yes or No answer' });
+  if (await yn.count()) { await u.choose(yn.getByRole('button', { name: 'Yes', exact: true })); await page.waitForTimeout(700); u.note('yes/no', 'Yes chosen explicitly before approval.'); }
   // First approval in this workspace: the reviewer name is asked here (moved from workspace creation).
   if (await page.locator('#rev-name').count()) {
     await u.fill(page.locator('#rev-name'), 'Sam Reviewer');
