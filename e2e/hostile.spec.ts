@@ -3,14 +3,14 @@ import { openSample } from './helpers.ts';
 
 test('disguised and unsupported uploads are rejected with a clear message', async ({ page }) => {
   await openSample(page);
-  await page.getByRole('button', { name: 'Import sources' }).click();
+  await page.getByRole('button', { name: 'Import files' }).click();
   await page.locator('dialog input[type=file]').setInputFiles([
     { name: 'policy.pdf', mimeType: 'application/pdf', buffer: Buffer.from('this is not a pdf') },
     { name: 'macro.xlsm', mimeType: 'application/octet-stream', buffer: Buffer.from('PK') },
   ]);
   await page.getByRole('button', { name: /Import 2 files/ }).click();
-  await expect(page.getByRole('dialog')).toContainText('policy.pdf: The file has a .pdf name but is not a PDF.');
-  await expect(page.getByRole('dialog')).toContainText('macro.xlsm: .xlsm files are not supported');
+  await expect(page.getByRole('dialog')).toContainText('The file has a .pdf name but is not a PDF.');
+  await expect(page.getByRole('dialog')).toContainText('.xlsm files are not supported');
 });
 
 test('the API rejects cross-origin writes and foreign Host headers', async ({ request, baseURL }) => {

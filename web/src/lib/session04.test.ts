@@ -1,0 +1,57 @@
+import { describe, expect, it } from 'vitest';
+import { isPlaceholder } from '../../../server/src/answer/verify.ts';
+import { bucketOf, statementSummary } from './queue.ts';
+import { suggest } from './workflow.ts';
+import type { Claim, Question } from './types.ts';
+
+const claim = (label: Claim['label'], reasonCode = 'ok', sentence = 'x'): Claim => ({ index: 0, sentence, citations: [], label, reasonCode, reasons: [], categories: [], method: 'none', props: [], checks: [] } as unknown as Claim);
+
+describe('confirmation-only drafts are never approvable', () => {
+  it('all abstentions', () => expect(isPlaceholder({ claims: ([claim('abstention')]) as never })).toBe(true));
+  it('a confirmation request followed by an unsupported remark (the reviewer P0)', () => {
+    expect(isPlaceholder({ claims: [claim('abstention', 'abstention', 'Confirmation needed: the incident notification period.'), claim('unsupported', 'no_evidence', 'That is not current, approved evidence.')] as never })).toBe(true);
+  });
+  it('a real answer that also asks a question is not a placeholder', () => {
+    expect(isPlaceholder({ claims: [claim('abstention', 'abstention', 'Confirmation needed: the region.'), claim('supported')] as never })).toBe(false);
+    expect(isPlaceholder({ claims: [claim('supported'), claim('abstention')] as never })).toBe(false);
+  });
+  it('no claims is not a placeholder (handled as no checkable statements)', () => expect(isPlaceholder({ claims: [] as never })).toBe(false));
+});
+
+describe('review queue buckets come only from stored state', () => {
+  const q = (reviewState: Question['reviewState'], answer: Question['answer']) => ({ reviewState, answer } as Question);
+  const a = (supportState: NonNullable<Question['answer']>['supportState'], extra: Partial<NonNullable<Question['answer']>> = {}) => ({ supportState, blockers: 0, confirmationOnly: false, scopeQuestion: false, ...extra });
+  it('approved wins', () => expect(bucketOf(q('approved', a('conflicting')))).toBe('approved'));
+  it('no answer is not started', () => expect(bucketOf(q('unanswered', null))).toBe('not_started'));
+  it('conflict', () => expect(bucketOf(q('draft', a('conflicting')))).toBe('conflict'));
+  it('missing evidence, including confirmation-only drafts', () => {
+    expect(bucketOf(q('draft', a('insufficient')))).toBe('missing');
+    expect(bucketOf(q('draft', a('supported', { confirmationOnly: true })))).toBe('missing');
+  });
+  it('scope questions, blockers and requested changes need clarification', () => {
+    expect(bucketOf(q('draft', a('supported', { scopeQuestion: true })))).toBe('clarify');
+    expect(bucketOf(q('draft', a('supported', { blockers: 1 })))).toBe('clarify');
+    expect(bucketOf(q('revision_requested', a('supported')))).toBe('clarify');
+    expect(bucketOf(q('draft', a('partial')))).toBe('clarify');
+  });
+  it('ready only when supported with nothing outstanding', () => expect(bucketOf(q('needs_review', a('supported')))).toBe('ready'));
+});
+
+describe('one statement summary everywhere', () => {
+  it('counts facts, separates judgement, missing sources and confirmation requests', () => {
+    expect(statementSummary([claim('supported'), claim('weak'), claim('unsupported'), claim('abstention'), claim('supported', 'yes_no')]))
+      .toBe('1 of 3 statements backed by current evidence, 1 needs your judgement, 1 without a source, 1 request for confirmation.');
+  });
+});
+
+describe('import suggestions (file name only; never applied silently by the tray)', () => {
+  it.each([
+    ['larkspur-120-question-security-review.xlsx', 'questionnaire'],
+    ['Vendor Security Questionnaire 2026.xlsx', 'questionnaire'],
+    ['information-security-policy.md', 'approved_policy'],
+    ['customer-terms-security-schedule.md', 'approved_spec'],
+    ['product-faq-draft.md', 'unreviewed'],
+    ['approved-answers-2025.md', 'approved_response'],
+  ])('%s → %s', (name, dest) => expect(suggest(name)?.dest).toBe(dest));
+  it('unknown names get no suggestion', () => expect(suggest('notes.txt')).toBeNull());
+});

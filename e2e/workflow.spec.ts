@@ -57,37 +57,42 @@ test('owner acceptance: knowledge → intake → evidence → draft → claim th
   await page.keyboard.press(process.platform === 'darwin' ? 'Meta+s' : 'Control+s');
   await expect(page.getByText(/^Revision 3 ·/)).toBeVisible();
 
-  // 11. Approve the exact revision; the dialog states what approval does and does not establish.
-  await page.getByRole('button', { name: /^Approve revision 3/ }).click();
-  const dialog = page.getByRole('dialog');
-  await expect(dialog).toContainText('It does not establish');
-  for (const cb of await dialog.getByRole('checkbox').all()) await cb.check();
-  await dialog.getByRole('button', { name: 'Approve revision 3', exact: true }).click();
+  // 11. Every statement is backed by current evidence: approve the exact revision directly (no dialog).
+  await expect(page.getByRole('button', { name: /^Review and approve/ })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Approve revision 3 and next ›' })).toBeVisible();
+  await page.getByRole('button', { name: 'Approve only' }).click();
   await expect(page.getByRole('img', { name: /Approved: revision 3/ })).toBeVisible();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
 
   // Editing again means the new revision is not approved.
   await page.getByRole('button', { name: 'Edit answer' }).click();
   await page.locator('#answer-text').fill(`${original} Deletion is confirmed in writing.`);
   await page.getByRole('button', { name: 'Save revision' }).click();
   await expect(page.getByRole('img', { name: /Approved: revision/ })).toHaveCount(0);
-  await page.getByRole('button', { name: /^Approve revision 4/ }).click();
-  for (const cb of await page.getByRole('dialog').getByRole('checkbox').all()) await cb.check();
+  // An unsupported sentence: approval goes through the dialog, which states what approval does not establish
+  // and requires each unsupported statement to be acknowledged.
+  await expect(page.getByRole('button', { name: /^Approve revision 4 and next/ })).toHaveCount(0);
+  await page.getByRole('button', { name: /^Review and approve revision 4/ }).click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog).toContainText('It does not establish');
+  await expect(dialog.getByRole('button', { name: 'Approve revision 4', exact: true })).toBeDisabled();
+  for (const cb of await dialog.getByRole('checkbox').all()) await cb.check();
   await page.getByRole('dialog').getByRole('button', { name: 'Approve revision 4', exact: true }).click();
   await expect(page.getByRole('img', { name: /Approved: revision 4/ })).toBeVisible();
 
   // 12. Delivery: preview the package, see exclusions, export.
-  await nav(page, 'Delivery');
+  await nav(page, 'Export');
   await expect(page.getByLabel('Readiness')).toContainText('1 of 30 answers approved');
   await expect(page.getByRole('tab', { name: /Check \(29\)/ })).toBeVisible();
   await expect(page.getByLabel('Package preview')).toContainText('Left blank');
-  await page.getByRole('tab', { name: 'Export' }).click();
+  await page.getByRole('tab', { name: 'All formats' }).click();
   const download = page.waitForEvent('download');
   await page.getByRole('button', { name: /Completed copy of the client’s workbook/ }).click();
   expect((await download).suggestedFilename()).toMatch(/completed\.xlsx$/);
   await expect(page.getByText(/Fidelity check passed/)).toBeVisible();
   await page.getByRole('radio', { name: /Everything, marked DRAFT/ }).check();
   await expect(page.getByLabel('Package preview')).toContainText('DRAFT: not approved');
-  await page.getByRole('tab', { name: 'Export' }).click();
+  await page.getByRole('tab', { name: 'All formats' }).click();
   const csv = page.waitForEvent('download');
   await page.getByRole('button', { name: /Answers \(CSV\)/ }).click();
   expect((await csv).suggestedFilename()).toMatch(/^DRAFT-/);

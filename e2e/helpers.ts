@@ -12,7 +12,7 @@ export async function openSample(page: Page) {
 }
 
 export async function importSampleQuestionnaire(page: Page, name: string) {
-  await page.getByRole('navigation', { name: 'Primary' }).getByRole('button', { name: 'Intake' }).click();
+  await page.getByRole('navigation', { name: 'Primary' }).getByRole('button', { name: 'Questionnaire', exact: true }).click();
   await page.getByRole('button', { name: 'New', exact: true }).click();
   await page.getByLabel('Name', { exact: true }).fill(name);
   await page.getByLabel('Client', { exact: true }).fill('Brackenmoor Logistics (fictional)');
@@ -22,7 +22,7 @@ export async function importSampleQuestionnaire(page: Page, name: string) {
 }
 
 export async function openStudio(page: Page) {
-  await page.getByRole('button', { name: 'Answer in Response Studio' }).click();
+  await page.getByRole('button', { name: 'Start answering' }).click();
   await expect(page.getByLabel('Question and answer')).toBeVisible();
 }
 

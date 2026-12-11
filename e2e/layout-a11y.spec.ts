@@ -9,15 +9,15 @@ async function visitAll(page: Page, label: string, withAxe: boolean) {
   await nav(page, 'Knowledge');
   await expect(page.getByRole('heading', { name: /Knowledge vault/ })).toBeVisible();
   await check('Knowledge');
-  await controlsReachable(page, `${label} Knowledge`, ['Import sources', 'Search']);
-  await nav(page, 'Intake');
+  await controlsReachable(page, `${label} Knowledge`, ['Import files']);
+  await nav(page, 'Questionnaire');
   await expect(page.getByLabel('Extracted questions')).toBeVisible();
   await check('Intake');
-  await nav(page, 'Response Studio');
+  await nav(page, 'Answers');
   await expect(page.getByLabel('Question and answer')).toBeVisible();
   await check('Studio');
-  await controlsReachable(page, `${label} Studio`, [/^(Approve revision|Write the answer)/, 'Edit answer']);
-  await nav(page, 'Delivery');
+  await controlsReachable(page, `${label} Studio`, [/^(Approve revision|Review and approve revision|Write the answer)/, 'Edit answer']);
+  await nav(page, 'Export');
   await expect(page.getByLabel('Readiness')).toContainText('answers approved');
   await check('Delivery');
   await page.getByRole('button', { name: /^Settings$/ }).click();
@@ -64,7 +64,7 @@ for (const [w, h] of [[390, 844], [320, 640]] as const) {
   test(`small screens (${w}px) fall back to normal scrolling with no sideways scroll`, async ({ page }) => {
     await page.setViewportSize({ width: w, height: h });
     await openSample(page);
-    for (const area of ['Knowledge', 'Intake', 'Workspaces']) {
+    for (const area of ['Knowledge', 'Questionnaire', 'Workspaces']) {
       await nav(page, area);
       await page.waitForTimeout(300);
       const m = await page.evaluate(() => ({ sw: document.scrollingElement!.scrollWidth, iw: window.innerWidth }));
