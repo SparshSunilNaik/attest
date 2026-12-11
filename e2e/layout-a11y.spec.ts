@@ -16,7 +16,7 @@ async function visitAll(page: Page, label: string, withAxe: boolean) {
   await nav(page, 'Response Studio');
   await expect(page.getByLabel('Question and answer')).toBeVisible();
   await check('Studio');
-  await controlsReachable(page, `${label} Studio`, [/^Approve revision/, 'Edit answer']);
+  await controlsReachable(page, `${label} Studio`, [/^(Approve revision|Write the answer)/, 'Edit answer']);
   await nav(page, 'Delivery');
   await expect(page.getByLabel('Readiness')).toContainText('answers approved');
   await check('Delivery');

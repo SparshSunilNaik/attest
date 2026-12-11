@@ -22,7 +22,7 @@ const AREAS = [
 function PrivacyPill({ wsId }: { wsId: string | null }) {
   const { data } = useResource<AiStatus>('/ai/status', { poll: 60000 });
   const connected = data?.mode === 'connected';
-  const label = !data ? 'Checking…' : connected ? `Connected · ${data.openrouter.model ?? 'no model'}` : data.provider === 'ollama' ? 'Private · local model' : 'Private mode';
+  const label = !data ? 'Checking…' : connected ? (data.ready.ok ? `Connected · ${data.openrouter.model}` : `Connected mode, not ready (${data.key.configured ? (data.openrouter.model ? 'see settings' : 'no model') : 'no key'})`) : data.provider === 'ollama' ? 'Private · local model' : 'Private mode';
   return (
     <button aria-label={`${label}. Open AI and privacy settings`} className="flex items-center gap-2 rounded-full border px-3 py-1 text-[12.5px] transition-colors hover:bg-desk-3" style={{ borderColor: connected ? 'var(--color-review)' : 'var(--color-line-2)', color: connected ? 'var(--color-review)' : 'var(--color-ink-2)' }}
       onClick={() => go({ area: 'settings', ws: wsId })} title={connected ? 'Connected mode: selected questions and evidence can be sent to OpenRouter when you choose to.' : 'Private mode: no document content leaves this computer.'}>

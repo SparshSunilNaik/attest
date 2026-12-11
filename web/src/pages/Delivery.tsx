@@ -52,7 +52,7 @@ export function Delivery({ ws, projects, projectId }: { ws: Workspace; projects:
             <>
               <p className="doc mt-4 text-[24px] leading-tight text-ink"><span className="tnum">{approved}</span> of <span className="tnum">{pre.total}</span> answers approved</p>
               <div className="mt-2.5 flex h-[8px] overflow-hidden rounded-full bg-desk-4" role="img" aria-label={ORDER.map((s) => `${pre.counts[s] ?? 0} ${REVIEW[s].label}`).join(', ')}>
-                {ORDER.map((s) => (pre.counts[s] ? <span key={s} style={{ width: `${(100 * pre.counts[s]!) / pre.total}%`, background: BAR[s] }} /> : null))}
+                {ORDER.map((s) => (pre.counts[s] && s !== "draft" && s !== "unanswered" ? <span key={s} style={{ width: `${(100 * pre.counts[s]!) / pre.total}%`, background: BAR[s] }} /> : null))}
               </div>
               <ul className="mt-2.5 grid grid-cols-2 gap-x-3 gap-y-0.5 text-[12px] text-ink-2">
                 {ORDER.map((s) => <li key={s} className="flex items-center justify-between gap-2"><span className="flex items-center gap-1.5"><StateGlyph state={s} size={8} />{REVIEW[s].label}</span><span className="tnum">{pre.counts[s] ?? 0}</span></li>)}

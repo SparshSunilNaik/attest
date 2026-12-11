@@ -40,7 +40,7 @@ export function Knowledge({ ws, docId }: { ws: Workspace; docId: string | null }
         {docId ? (
           <button className="btn btn-quiet btn-sm" onClick={() => { setFocus(null); go({ area: 'knowledge', ws: ws.id, doc: null }); }}>‹ Knowledge vault</button>
         ) : (
-          <h1 className="text-[15px] font-semibold">Knowledge vault <span className="tnum font-normal text-ink-3">· {docs?.length ?? 0} sources</span></h1>
+          <h1 className="text-[15px] font-semibold">Knowledge vault <span className="tnum font-normal text-ink-3">· {docs?.length ?? 0} source{docs?.length === 1 ? "" : "s"}</span></h1>
         )}
         <form role="search" className="flex min-w-[220px] flex-1 items-center gap-2 sm:max-w-[520px]" onSubmit={(e) => { e.preventDefault(); if (q.trim()) setSearch({ q: q.trim(), documentId: null }); }}>
           <label className="sr-only" htmlFor="vault-q">Search evidence</label>

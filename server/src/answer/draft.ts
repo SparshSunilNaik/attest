@@ -46,6 +46,9 @@ export async function draftExtractive(ctx: Ctx, workspaceId: string, questionId:
   } else {
     // Only approved, current, on-point passages are quoted as an answer; weaker sources stay as context.
     const picked = ranked.filter((c) => c.strength === 'strong').slice(0, 2);
+    // Sentences already quoted, with their citation numbers: a second source stating the same fact adds a citation
+    // to that sentence instead of repeating it.
+    const quoted: { s: string; marks: number[] }[] = [];
     picked.forEach((c, i) => {
       evidence.push({ passageId: c.passageId, role: 'cited' });
       // Prefer sentences holding a structured statement that matched the question, then wording overlap.
@@ -53,8 +56,15 @@ export async function draftExtractive(ctx: Ctx, workspaceId: string, questionId:
       const sentences = splitSentences(c.text).map((s) => ({ s, cov: coverage(terms, s) + (matched.some((m) => s.includes(m) || m.includes(s)) ? 1 : 0) })).filter((x) => x.cov > 0 && x.s.length > 12);
       sentences.sort((a, b) => b.cov - a.cov);
       const best = sentences.slice(0, i === 0 ? 2 : 1).map((x) => x.s.replace(/\s*\|\s*/g, '; '));
-      if (best.length) lines.push(best.map((s) => `${s.replace(/[.;:]?$/, '.')} [${i + 1}]`).join(' '));
+      for (const sent of best) {
+        const terms = keyTerms(sent);
+        const same = quoted.find((qq) => coverage(terms, qq.s) >= 0.85 && coverage(keyTerms(qq.s), sent) >= 0.85);
+        if (same) { if (!same.marks.includes(i + 1)) same.marks.push(i + 1); }
+        else quoted.push({ s: sent.replace(/[.;:]?\s*$/, ''), marks: [i + 1] });
+      }
     });
+    // Citation markers go before the full stop so each one visibly belongs to its sentence.
+    if (quoted.length) lines.push(quoted.map((qq) => `${qq.s} ${qq.marks.map((m) => `[${m}]`).join('')}.`).join(' '));
     if (assessment.state === 'partial') {
       lines.push(assessment.requests.length ? `Confirmation needed: ${assessment.requests[0]}` : 'Confirmation needed: the evidence covers this only partly (see warnings).');
       needs.push(...assessment.reasons);

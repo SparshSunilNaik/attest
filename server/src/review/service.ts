@@ -2,7 +2,7 @@ import type { Ctx } from '../context.ts';
 import { j, pj } from '../db/index.ts';
 import { audit } from '../audit.ts';
 import type { SourceLoc } from '../ingest/types.ts';
-import { verifyAnswer, type EvidenceItem, type Verification } from '../answer/verify.ts';
+import { isPlaceholder, verifyAnswer, type EvidenceItem, type Verification } from '../answer/verify.ts';
 import { questionFrame } from '../answer/scope.ts';
 import type { SupportState } from '../answer/assess.ts';
 import { getQuestion, getProject, onQuestionChanged, presentQuestion, type QuestionRow, type ReviewState } from '../services/projects.ts';
@@ -125,7 +125,9 @@ export function saveRevision(ctx: Ctx, workspaceId: string, questionId: string, 
       );
     });
     // A new revision is never approved: approval belongs to an exact earlier revision.
-    ctx.db.run("UPDATE questions SET current_answer_id = ?, review_state = 'draft', stale_reason = NULL, updated_at = ? WHERE id = ?", id, now, q.id);
+    // Insufficient or conflicting evidence is visible immediately as "needs evidence", not hidden among drafts.
+    const state = verification.supportState === 'insufficient' || verification.supportState === 'conflicting' ? 'needs_evidence' : 'draft';
+    ctx.db.run('UPDATE questions SET current_answer_id = ?, review_state = ?, stale_reason = NULL, updated_at = ? WHERE id = ?', id, state, now, q.id);
     audit(ctx.db, { workspaceId, actor: input.origin === 'manual' ? ws.reviewer_name || 'local user' : 'Attest', action: 'answer.revision_saved', entityType: 'question', entityId: q.id, detail: { revision: revno, origin: input.origin, model: input.model ?? null, supportState: verification.supportState, evidence: ev.length } });
   });
   return answerView(ctx, workspaceId, q.id);
@@ -217,6 +219,7 @@ export function decide(ctx: Ctx, workspaceId: string, questionId: string, input:
   const blockers = [...new Set(ver.warnings.filter((w) => w.severity === 'blocker').map((w) => w.code))];
   const ack = input.acknowledge ?? [];
   if (input.decision === 'approved') {
+    if (isPlaceholder(ver)) throw new AppError(409, 'not_an_answer', 'This revision only asks for confirmation; it is a note to your team, not an answer for the client. Write or draft an answer first.');
     const missing = blockers.filter((b) => !ack.includes(b));
     if (missing.length) throw new AppError(409, 'blockers_unacknowledged', 'This revision has unresolved verification blockers. Acknowledge each one explicitly to approve anyway.', { blockers: missing });
     if (input.decision === 'approved' && !q.text.trim()) throw badRequest('Question text is empty.');

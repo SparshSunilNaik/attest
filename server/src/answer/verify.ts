@@ -169,6 +169,9 @@ function nearVerbatim(sentence: string, evidence: string): boolean {
   return hit / Math.max(1, s.length - 1) >= 0.7;
 }
 
+/** A revision that only asks for confirmation ("Confirmation needed: …") is a note to the team, not an answer. */
+export const isPlaceholder = (v: Pick<Verification, 'claims'>) => v.claims.length > 0 && v.claims.every((c) => c.label === 'abstention');
+
 export interface VerifyInput {
   text: string;
   yesNo: string | null;

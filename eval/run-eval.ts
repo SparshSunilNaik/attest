@@ -19,6 +19,7 @@ import { addQuestion, attachQuestionnaire, createProject, listQuestions, updateQ
 import { assessQuestion } from '../server/src/answer/assess.ts';
 import { draftExtractive, draftWithModel } from '../server/src/answer/draft.ts';
 import { answerView, decide, saveRevision, carriedEvidence } from '../server/src/review/service.ts';
+import { isPlaceholder } from '../server/src/answer/verify.ts';
 import { createExport, deliveryPreflight, exportFile } from '../server/src/export/service.ts';
 import { search } from '../server/src/retrieval/search.ts';
 import { passageText } from '../server/src/services/documents.ts';
@@ -260,14 +261,22 @@ async function evalOrg(orgDir: string) {
       /* Approval integrity + export fidelity */
       const integrity: { name: string; ok: boolean }[] = [];
       const qs = listQuestions(ctx, ws.id, proj.id);
+      let placeholders = 0, placeholderRefused = 0;
       for (const q of qs) {
         const v = answerView(ctx, ws.id, q.id);
         if (!v.current) continue;
         const blockers = v.current.verification.warnings.filter((w) => w.severity === 'blocker').map((w) => w.code);
+        if (isPlaceholder(v.current.verification)) {
+          // A confirmation-only draft is a note to the team: approving it must be refused.
+          placeholders++;
+          try { decide(ctx, ws.id, q.id, { revisionId: v.current.id, textHash: v.current.textHash, decision: 'approved', acknowledge: blockers }); } catch (e) { if ((e as { code?: string }).code === 'not_an_answer') placeholderRefused++; }
+          continue;
+        }
         decide(ctx, ws.id, q.id, { revisionId: v.current.id, textHash: v.current.textHash, decision: 'approved', acknowledge: blockers });
       }
-      // Only questions that were drafted (extraction false positives have no answer and are excluded).
-      const answered = qs.filter((q) => answerView(ctx, ws.id, q.id).current);
+      integrity.push({ name: 'confirmation-only drafts cannot be approved', ok: placeholderRefused === placeholders });
+      // Only questions with an approvable draft (extraction false positives have no answer; confirmation-only drafts are not answers).
+      const answered = qs.filter((q) => { const c = answerView(ctx, ws.id, q.id).current; return c && !isPlaceholder(c.verification); });
       const allApproved = answered.every((q) => answerView(ctx, ws.id, q.id).approved);
       integrity.push({ name: 'all drafted answers approved after explicit decisions', ok: allApproved });
       const q0 = answered[0] ?? qs[0]!; // the first drafted question (an extraction false positive has no answer)

@@ -287,6 +287,8 @@ function CaseDesk({ ws, project, q, index, total, onStep, desk, onOpenRail }: { 
   };
   const approval = cur?.decisions.filter((d) => d.decision === 'approved').at(-1);
   const blockers = cur?.verification.warnings.filter((w) => w.severity === 'blocker') ?? [];
+  // A revision that only asks for confirmation is a note to the team, not an answer: it cannot be approved.
+  const placeholder = !!cur && cur.verification.claims.length > 0 && cur.verification.claims.every((c) => c.label === 'abstention');
   const reviewState = v?.question.reviewState ?? q.reviewState;
   const targetOrd = claim ? claimTarget(claim) : null;
   const threadOn = desk && !!claim && bench === 'claim' && !source && !editing && (claim.label === 'supported' || claim.label === 'weak') && targetOrd != null;
@@ -376,7 +378,9 @@ function CaseDesk({ ws, project, q, index, total, onStep, desk, onOpenRail }: { 
             <div className="mr-1 flex flex-wrap items-center gap-x-2 gap-y-0.5"><ReviewBadge state={reviewState} />{cur && <SupportBadge state={cur.supportState} short />}</div>
             {cur && !editing && (reviewState === 'draft' || reviewState === 'revision_requested') && <button className="btn btn-sm" onClick={() => void run('submit', () => api.post(`/workspaces/${ws.id}/questions/${q.id}/submit`), 'Marked ready for review.')}>Mark ready for review</button>}
             {cur && !editing && !v?.approved && <button className="btn btn-sm" onClick={() => setDialog('request')}>Request changes</button>}
-            {cur && !editing && !v?.approved && <button className="btn btn-primary btn-sm" onClick={() => setDialog('approve')}>Approve revision {cur.revno}…</button>}
+            {cur && !editing && !v?.approved && (placeholder
+              ? <span className="text-[12px] text-ink-2" role="note">This draft only asks for confirmation, so it cannot be approved. <button className="font-semibold text-signal underline-offset-2 hover:underline" onClick={startEdit}>Write the answer</button></span>
+              : <button className="btn btn-primary btn-sm" onClick={() => setDialog('approve')}>Approve revision {cur.revno}</button>)}
             {cur && v?.approved && <SaveToLibrary ws={ws} q={q} />}
             {cur && v?.approved && <button className="btn btn-sm" onClick={() => onStep(1)}>Next question ›</button>}
             {!desk && <button className="btn btn-sm" onClick={() => setBenchOpen(true)}>Evidence</button>}
@@ -482,7 +486,7 @@ function Warnings({ rev }: { rev: Revision }) {
           <ul className="mt-1 list-disc pl-5 text-ink-2">{rev.needsConfirmation.map((n, i) => <li key={i}>{n}</li>)}</ul>
         </div>
       )}
-      <p className="mt-2 text-[11.5px] text-ink-3">{rev.verification.method.replace(/\.+$/, "")}. These checks flag risk; they do not prove an answer is true.</p>
+      <details className="mt-2 text-[11.5px] text-ink-3"><summary className="cursor-pointer">How this was checked</summary><p className="mt-1">{rev.verification.method.replace(/\.+$/, "")}. These checks flag risk; they do not prove an answer is true.</p></details>
     </section>
   );
 }
@@ -581,7 +585,7 @@ function ClaimInspector({ ws, rev, claim, claims, onSelect, onOpenSource }: { ws
         <section className="mt-3" aria-label="Verdict ladder">
           <h3 className="mb-1.5 text-[12px] font-semibold text-ink-2">Checked against source [{check.ord}]</h3>
           <div className="grid grid-cols-2 gap-1.5">
-            <Rung ok={check.fit === 'applies' || check.fit === 'universal'} label="Scope" detail={FIT_TEXT[check.fit]} />
+            <Rung ok={check.fit === 'applies' || check.fit === 'universal'} label="Scope" detail={check.fit === 'applies' && check.scope === 'scope not stated' ? 'Neither states a scope: treated as the whole company' : FIT_TEXT[check.fit]} />
             <Rung ok={check.value} label="Value" detail={check.value === null ? 'No value to compare' : check.value ? (check.inexact ? 'Matches, but the source is approximate' : 'Same value and unit') : 'The source states a different value'} />
             <Rung ok={check.polarity} label="Affirmation" detail={check.polarity ? 'Source says the same, not the opposite' : 'The source negates this'} />
             <Rung ok={check.modality} label="Commitment" detail={check.modality ? 'Same commitment level' : 'Source is conditional, planned or optional'} />
