@@ -21,6 +21,38 @@ afterAll(() => env.close());
 const addQ = async (text: string, type?: string) => (await env.req('POST', `/api/workspaces/${ws}/projects/${proj}/questions`, { text, ...(type ? { type } : {}) })).body;
 
 describe('approval integrity', () => {
+  it('Session 04 round 3: stale evidence and possible notes need explicit acknowledgement; approved-only JSON holds approved answers only', async () => {
+    const doc = (await env.upload(`/api/workspaces/${ws}/documents`, 'mfa.md', strToU8('# Access\n\n## MFA\n\nMulti-factor authentication is required for all administrator accounts.'), { authority: 'approved_policy' })).body.documentId;
+    await env.idle();
+    const q = await addQ('Which accounts require multi-factor authentication (stale test)?', 'long_text');
+    const d = (await env.req('POST', `/api/workspaces/${ws}/questions/${q.id}/draft`, { mode: 'extractive' })).body.current;
+    expect(d.supportState).toBe('supported');
+    expect(d.evidenceCurrent).toBe(true);
+    // The cited source is superseded after the answer was saved: the stored "supported" no longer holds.
+    await env.req('PATCH', `/api/workspaces/${ws}/documents/${doc}`, { authority: 'superseded' });
+    const v = (await env.req('GET', `/api/workspaces/${ws}/questions/${q.id}/answer`)).body.current;
+    expect(v.evidenceCurrent).toBe(false);
+    const quick = await env.req('POST', `/api/workspaces/${ws}/questions/${q.id}/decision`, { revisionId: v.id, textHash: v.textHash, decision: 'approved', acknowledge: [] });
+    expect(quick.status, JSON.stringify(quick.body)).toBe(409);
+    expect(quick.body.error.details?.blockers, JSON.stringify(quick.body)).toContain('not_fully_supported');
+    // A likely placeholder needs its own acknowledgement.
+    const q2 = await addQ('Who signs contracts (note test)?', 'long_text');
+    const r = (await env.req('POST', `/api/workspaces/${ws}/questions/${q2.id}/revisions`, { text: 'Contracts are signed by [Company Name].' })).body.current;
+    expect(r.possibleNotes.length).toBeGreaterThan(0);
+    const without = await env.req('POST', `/api/workspaces/${ws}/questions/${q2.id}/decision`, { revisionId: r.id, textHash: r.textHash, decision: 'approved', acknowledge: ['not_fully_supported'] });
+    expect(without.status, JSON.stringify(without.body)).toBe(409);
+    expect(without.body.error.details.blockers).toContain('possible_note');
+    const withAck = await env.req('POST', `/api/workspaces/${ws}/questions/${q2.id}/decision`, { revisionId: r.id, textHash: r.textHash, decision: 'approved', acknowledge: ['not_fully_supported', 'possible_note'] });
+    expect(withAck.body.approved).toBe(true);
+    // Approved-only JSON: approved wording only, no revisions, drafts or notes.
+    const e = (await env.req('POST', `/api/workspaces/${ws}/projects/${proj}/exports`, { kind: 'json', policy: 'approved_only' })).body;
+    const dl = (await env.req('GET', `/api/workspaces/${ws}/exports/${e.id}/download`)).body;
+    const json = typeof dl === 'string' ? JSON.parse(dl) : dl;
+    expect(json.questions).toBeUndefined();
+    expect(json.answers.every((a: any) => typeof a.answer === 'string' && a.approvedBy)).toBe(true);
+    expect(JSON.stringify(json)).not.toMatch(/needs_confirmation|Confirmation needed/);
+  });
+
   it('Session 04 barriers: undecided Yes/No, team notes and placeholders are never approvable; partial support needs explicit acknowledgement', async () => {
     const decide = (q: any, cur: any, acknowledge: string[] = []) => env.req('POST', `/api/workspaces/${ws}/questions/${q.id}/decision`, { revisionId: cur.id, textHash: cur.textHash, decision: 'approved', acknowledge });
     const save = async (q: any, text: string, yesNo: string | null = null) => (await env.req('POST', `/api/workspaces/${ws}/questions/${q.id}/revisions`, { text, yesNo })).body.current;

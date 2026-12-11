@@ -19,7 +19,7 @@ import { addQuestion, attachQuestionnaire, createProject, listQuestions, updateQ
 import { assessQuestion } from '../server/src/answer/assess.ts';
 import { draftExtractive, draftWithModel } from '../server/src/answer/draft.ts';
 import { answerView, decide, saveRevision, carriedEvidence } from '../server/src/review/service.ts';
-import { ACK_NOT_FULLY_SUPPORTED, approvalBarrier } from '../server/src/answer/verify.ts';
+import { ACK_NOT_FULLY_SUPPORTED, ACK_POSSIBLE_NOTE, approvalBarrier } from '../server/src/answer/verify.ts';
 import { createExport, deliveryPreflight, exportFile } from '../server/src/export/service.ts';
 import { search } from '../server/src/retrieval/search.ts';
 import { passageText } from '../server/src/services/documents.ts';
@@ -266,7 +266,7 @@ async function evalOrg(orgDir: string) {
         const v = answerView(ctx, ws.id, q.id);
         if (!v.current) continue;
         // Explicit decisions: every blocker acknowledged, and partial support acknowledged as such (Session 04).
-        const blockers = [...v.current.verification.warnings.filter((w) => w.severity === 'blocker').map((w) => w.code), ...(v.current.supportState === 'supported' ? [] : [ACK_NOT_FULLY_SUPPORTED])];
+        const blockers = [...v.current.verification.warnings.filter((w) => w.severity === 'blocker').map((w) => w.code), ACK_NOT_FULLY_SUPPORTED, ACK_POSSIBLE_NOTE]; // a person acknowledging everything; the server records only what applied
         const barrier = approvalBarrier({ questionType: q.type, yesNo: v.current.yesNo, text: v.current.text, claims: v.current.verification.claims });
         if (barrier) {
           // Not an answer the client may receive (a confirmation-only note, an undecided Yes/No, a team note or a

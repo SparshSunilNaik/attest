@@ -2,7 +2,7 @@ import type { Ctx } from '../context.ts';
 import { j, pj } from '../db/index.ts';
 import { audit } from '../audit.ts';
 import type { SourceLoc } from '../ingest/types.ts';
-import { ACK_NOT_FULLY_SUPPORTED, approvalBarrier, BARRIER_TEXT, isPlaceholder, verifyAnswer, type EvidenceItem, type Verification } from '../answer/verify.ts';
+import { ACK_NOT_FULLY_SUPPORTED, ACK_POSSIBLE_NOTE, approvalBarrier, BARRIER_TEXT, isPlaceholder, possibleNotes, verifyAnswer, type EvidenceItem, type Verification } from '../answer/verify.ts';
 import { questionFrame } from '../answer/scope.ts';
 import type { SupportState } from '../answer/assess.ts';
 import { getQuestion, getProject, onQuestionChanged, presentQuestion, type QuestionRow, type ReviewState } from '../services/projects.ts';
@@ -74,6 +74,17 @@ function evidenceItems(ctx: Ctx, workspaceId: string, rows: { ord: number; passa
       removed: r.removed || !doc || (p ? !p.indexed : true), text: r.quote, role: r.role,
     };
   });
+}
+
+/**
+ * Whether the evidence a revision cites is still current and approved. The support state is computed when the
+ * revision is saved; if a cited source is later removed, superseded, unreviewed or past its review date, the stored
+ * "supported" no longer holds and approval needs the explicit not-fully-supported acknowledgement.
+ */
+export function citedEvidenceCurrent(ctx: Ctx, workspaceId: string, revisionId: string): boolean {
+  const links = ctx.db.all<EvidenceLinkRow>('SELECT * FROM evidence_links WHERE answer_revision_id = ? ORDER BY ord', revisionId);
+  const items = evidenceItems(ctx, workspaceId, links.map((l) => ({ ord: l.ord, passageId: l.passage_id, documentId: l.document_id, documentName: l.document_name, quote: l.quote, role: l.role, removed: !!l.source_removed })));
+  return items.filter((i) => i.role === 'cited').every((i) => !i.removed && !i.expired && (i.authority === 'approved_policy' || i.authority === 'approved_spec'));
 }
 
 export interface SaveRevisionInput {
@@ -157,6 +168,8 @@ export function presentRevision(ctx: Ctx, workspaceId: string, r: AnswerRevision
     model: r.model, modelMs: r.model_ms, supportState: r.support_state, verification: pj<Verification & { conflicts?: { summary: string; severity: string }[] }>(r.verification, { supportState: r.support_state, claims: [], warnings: [], summary: '', method: '' }),
     needsConfirmation: pj<string[]>(r.needs_confirmation, []), createdBy: r.created_by, createdAt: r.created_at,
     // Why this exact revision can never be approved as it stands (null when it can); the decision endpoint enforces it.
+    possibleNotes: possibleNotes(r.text),
+    evidenceCurrent: citedEvidenceCurrent(ctx, workspaceId, r.id),
     barrier: approvalBarrier({ questionType: ctx.db.get<{ type: string }>('SELECT type FROM questions WHERE id = ?', r.question_id)?.type ?? '', yesNo: r.yes_no, text: r.text, claims: pj<Verification>(r.verification, { supportState: r.support_state, claims: [], warnings: [], summary: '', method: '' }).claims }),
     evidence: links.map((l, i) => ({
       ord: l.ord, passageId: l.passage_id, documentId: l.document_id, revisionId: l.revision_id, documentName: l.document_name, loc: pj<SourceLoc>(l.loc, {}),
@@ -220,13 +233,14 @@ export function decide(ctx: Ctx, workspaceId: string, questionId: string, input:
   const ver = pj<Verification>(r.verification, { supportState: r.support_state, claims: [], warnings: [], summary: '', method: '' });
   const blockers = [...new Set(ver.warnings.filter((w) => w.severity === 'blocker').map((w) => w.code))];
   const ack = input.acknowledge ?? [];
-  const required = r.support_state === 'supported' ? blockers : [...blockers, ACK_NOT_FULLY_SUPPORTED];
+  const fullySupported = r.support_state === 'supported' && citedEvidenceCurrent(ctx, workspaceId, r.id);
+  const required = [...blockers, ...(fullySupported ? [] : [ACK_NOT_FULLY_SUPPORTED]), ...(possibleNotes(r.text).length ? [ACK_POSSIBLE_NOTE] : [])];
   if (input.decision === 'approved') {
     const barrier = approvalBarrier({ questionType: q.type, yesNo: r.yes_no, text: r.text, claims: ver.claims });
     if (barrier) throw new AppError(409, barrier, BARRIER_TEXT[barrier]);
     // Anything short of full support is approved only with an explicit acknowledgement (the review dialog), never in one click.
     const missing = required.filter((b) => !ack.includes(b));
-    if (missing.length) throw new AppError(409, 'blockers_unacknowledged', missing.length === 1 && missing[0] === ACK_NOT_FULLY_SUPPORTED ? 'Not every statement is backed by current evidence. Approve it through the review dialog, acknowledging that explicitly.' : 'This revision has unresolved verification blockers. Acknowledge each one explicitly to approve anyway.', { blockers: missing });
+    if (missing.length) throw new AppError(409, 'blockers_unacknowledged', missing.every((m) => m === ACK_NOT_FULLY_SUPPORTED || m === ACK_POSSIBLE_NOTE) ? 'This answer needs an explicit decision in the review dialog (not every statement is backed by current evidence, or the text looks like it contains a note or placeholder).' : 'This revision has unresolved verification blockers. Acknowledge each one explicitly to approve anyway.', { blockers: missing });
     if (input.decision === 'approved' && !q.text.trim()) throw badRequest('Question text is empty.');
   }
   const id = newId('apr');

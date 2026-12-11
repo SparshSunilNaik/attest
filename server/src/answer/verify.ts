@@ -171,10 +171,13 @@ function nearVerbatim(sentence: string, evidence: string): boolean {
 
 /** A revision that only asks for confirmation ("Confirmation needed: …") is a note to the team, not an answer. */
 export const isPlaceholder = (v: Pick<Verification, 'claims'>) => v.claims.length > 0 && (
-  v.claims.every((c) => c.label === 'abstention')
+  // Every sentence asks for confirmation and at least one is in note form ("Confirmation needed …"). An ordinary
+  // sentence such as "Confirmation is required before an account is deleted." is not a note (Session 04 review).
+  (v.claims.every((c) => c.label === 'abstention') && v.claims.some((c) => NOTE_FORM.test(c.sentence)))
   // Attest's own "Confirmation needed: …" note, even when it runs on into further sentences, is not an answer
   // unless some statement in it is actually supported.
   || (v.claims[0]!.label === 'abstention' && /^\s*confirmation needed\b/i.test(v.claims[0]!.sentence) && !v.claims.some((c) => c.label === 'supported')));
+const NOTE_FORM = /^\s*(confirmation (is )?(needed|pending)\b|confirmation required\s*:|needs confirmation\s*[:.]|tbc\b|to be confirmed\b)/i;
 
 /**
  * Things that can never be approved, whatever is acknowledged (Session 04 review P0s). Enforced by the decision
@@ -185,10 +188,28 @@ export const isPlaceholder = (v: Pick<Verification, 'claims'>) => v.claims.lengt
  * - contains_placeholder: placeholder text such as TBD, TODO, [insert …] or lorem ipsum.
  */
 export type ApprovalBarrier = 'not_an_answer' | 'yes_no_undecided' | 'contains_team_note' | 'contains_placeholder';
-// Matched anywhere, after removing invisible characters (soft hyphens, zero-width spaces) and normalising.
-const TEAM_NOTE = /\b(confirmation (is )?(needed|pending)|confirmation required(?=\s*[:.)])|pending confirmation|needs? confirmation\b(?=\s*[:.,;)\-–—]|\s*$)|to be (confirmed|determined|advised)|internal note|note to (self|team|reviewer)s?|please (confirm|check|verify) (with|before|this)|(confirm|check|verify) with [A-Z][a-z]+ before)\b/i;
-const PLACEHOLDER_TEXT = /\b(TBD|TBC|TBA|TODO|FIXME|lorem ipsum)\b|\[\s*(insert|add|placeholder|tbd|tbc|todo)\b[^\]]*\]|\[[A-Z][A-Za-z]*(?: [A-Z][A-Za-z]*)*\]|<\s*[A-Za-z][^<>]{0,40}>|\{\{[^}]*\}\}|(^|[^A-Za-z])[Xx]{2,}([^A-Za-z]|$)|\?{2,}/;
-const visible = (t: string) => t.normalize('NFKC').replace(/[­​-‍⁠﻿]/g, '');
+// Text is checked after normalising: compatibility forms, invisible and combining characters removed, common
+// look-alike letters and brackets mapped to ASCII, whitespace collapsed.
+const LOOKALIKE: Record<string, string> = { 'А': 'A', 'В': 'B', 'Е': 'E', 'К': 'K', 'М': 'M', 'Н': 'H', 'О': 'O', 'Р': 'P', 'С': 'C', 'Т': 'T', 'Х': 'X', 'а': 'a', 'е': 'e', 'о': 'o', 'р': 'p', 'с': 'c', 'х': 'x', 'у': 'y', '‹': '<', '›': '>', '〈': '<', '〉': '>', '⟨': '<', '⟩': '>', '«': '<', '»': '>', '×': 'x', '［': '[', '］': ']', '｛': '{', '｝': '}' };
+export const normaliseForChecks = (t: string) => t.normalize('NFKD').replace(/[\p{Cf}\p{Mn}᠎͏]/gu, '').replace(/[^\x00-\x7F]/g, (c) => LOOKALIKE[c] ?? c).replace(/\s+/g, ' ');
+// Certain: Attest's own note phrasing and unmistakable placeholders. Never approvable.
+const NOTE_CERTAIN = /\b(confirmation (is )?(needed|pending)|pending confirmation|awaiting confirmation|to be confirmed|not yet confirmed|needs? to (be )?confirm(ed)? with)\b|\b(internal note|note to (self|team|reviewers?)|notes? for (the )?(reviewers?|team))\s*(:|\s[-–—])/i;
+const PLACEHOLDER_CERTAIN = /(?<![a-z])(t\.? ?b\.? ?[dc]\.?|todo|fixme)s?(?![a-z])|\blorem ipsum\b|[[<{(]\s*(insert|add|enter|fill in|placeholder|tbd|tbc|todo)\b/i;
+// Likely: needs an explicit acknowledgement in the review dialog, never one click (ordinary prose can match these).
+const POSSIBLE_NOTE: RegExp[] = [
+  /\bneeds? confirmation\b/i, /\bplease (confirm|check|verify)\b/i, /\b([Cc]heck|[Cc]onfirm|[Vv]erify|[Aa]sk) with [A-Z][a-z]+/, /\binternal\s*:/i,
+  /\bpending sign-?off\b/i, /\bto be (determined|advised|announced)\b/i, /\bTBA\b/, /\[[A-Za-z][A-Za-z .'-]*\]/, /<\s*[A-Za-z][^<>]{0,40}>/,
+  /\{\{?[A-Za-z][^{}]{0,40}\}\}?/, /(?<![0-9a-z])x{2,}(?![a-z])/i, /\?{2,}/,
+];
+/** Phrases that look like a placeholder or a note to the team but might be meant for the client. */
+export function possibleNotes(text: string): string[] {
+  const t = normaliseForChecks(text);
+  const out: string[] = [];
+  for (const re of POSSIBLE_NOTE) { const m = re.exec(t); if (m) out.push(t.slice(Math.max(0, m.index - 20), m.index + m[0].length + 20).trim()); }
+  return [...new Set(out)].slice(0, 5);
+}
+/** Approving text with possible notes or placeholders needs this explicit acknowledgement. */
+export const ACK_POSSIBLE_NOTE = 'possible_note';
 export const BARRIER_TEXT: Record<ApprovalBarrier, string> = {
   not_an_answer: 'This revision only asks for confirmation; it is a note to your team, not an answer for the client. Write or draft an answer first.',
   yes_no_undecided: 'Choose Yes, No or Partial before approving: the client sees that choice.',
@@ -199,9 +220,9 @@ export function approvalBarrier(input: { questionType: string; yesNo: string | n
   if (isPlaceholder(input)) return 'not_an_answer';
   // The "needs confirmation" label is never sent, whatever the question type says now (types can change after drafting).
   if ((input.questionType === 'yes_no' && !['yes', 'no', 'partial'].includes(input.yesNo ?? '')) || input.yesNo === 'needs_confirmation') return 'yes_no_undecided';
-  const text = visible(input.text);
-  if (TEAM_NOTE.test(text) || input.claims.some((c) => c.label === 'abstention' && /^\s*(tbc|confirmation)\b/i.test(visible(c.sentence)))) return 'contains_team_note';
-  if (PLACEHOLDER_TEXT.test(text)) return 'contains_placeholder';
+  const text = normaliseForChecks(input.text);
+  if (NOTE_CERTAIN.test(text)) return 'contains_team_note';
+  if (PLACEHOLDER_CERTAIN.test(text)) return 'contains_placeholder';
   return null;
 }
 /** Approving a revision whose overall support is not "supported" needs this explicit acknowledgement as well. */

@@ -477,7 +477,7 @@ function CaseDesk({ ws, project, q, index, total, onStep, onNextUnresolved, desk
   const reviewState = v?.question.reviewState ?? q.reviewState;
   // Every statement backed by current evidence and nothing to confirm: safe to approve without the dialog.
   // One-click approval only when the whole answer is backed by current evidence and nothing is pending.
-  const clean = !!cur && !barrier && cur.supportState === 'supported' && blockers.length === 0 && claims.length > 0 && claims.every((c) => c.label === 'supported' || c.reasonCode === 'yes_no');
+  const clean = !!cur && !barrier && cur.supportState === 'supported' && cur.evidenceCurrent !== false && !cur.possibleNotes?.length && blockers.length === 0 && claims.length > 0 && claims.every((c) => c.label === 'supported' || c.reasonCode === 'yes_no');
   const targetOrd = claim ? claimTarget(claim) : null;
   const threadOn = desk && !!claim && bench === 'claim' && !source && !editing && (claim.label === 'supported' || claim.label === 'weak') && targetOrd != null;
 
@@ -1047,11 +1047,12 @@ function ApproveDialog({ open, onClose, ws, q, rev, blockers, reviewer }: { open
   const claims = rev.verification.claims;
   // Each statement that is not backed (unsupported, invalid citation, or weak: needs judgement) is confirmed on its own.
   const unsupportedClaims = claims.filter((c) => c.label === 'unsupported' || c.label === 'invalid_citation' || c.label === 'weak');
-  const partial = rev.supportState !== 'supported';
+  const partial = rev.supportState !== 'supported' || rev.evidenceCurrent === false;
+  const notes = rev.possibleNotes ?? [];
   const unsupported = unsupportedClaims.length;
   // Each unsupported statement is confirmed on its own, in addition to the server-enforced blockers.
   const claimKeys = unsupportedClaims.map((c) => `claim:${c.index}`);
-  const ready = codes.every((c) => ack.includes(c)) && claimKeys.every((k) => ack.includes(k)) && (!partial || ack.includes('not_fully_supported')) && !!reviewer && !rev.barrier;
+  const ready = codes.every((c) => ack.includes(c)) && claimKeys.every((k) => ack.includes(k)) && (!partial || ack.includes('not_fully_supported')) && (!notes.length || ack.includes('possible_note')) && !!reviewer && !rev.barrier;
   return (
     <Dialog open={open} onClose={onClose} title={`Approve revision ${rev.revno}`}
       footer={<><button className="btn btn-primary" disabled={!ready || busy === 'approve'} aria-busy={busy === 'approve'} onClick={() => void run('approve', async () => {
@@ -1109,6 +1110,13 @@ function ApproveDialog({ open, onClose, ws, q, rev, blockers, reviewer }: { open
           <span>Attest could not back every part of this answer with current, approved evidence. <b>I approve it anyway, on my own judgement.</b></span>
         </label>
       )}
+      {notes.length > 0 && (
+        <label className="mt-3 flex gap-2 rounded-[12px] border border-review/45 p-3 text-[13px]">
+          <input type="checkbox" checked={ack.includes('possible_note')} onChange={(e) => setAck(e.target.checked ? [...ack, 'possible_note'] : ack.filter((x) => x !== 'possible_note'))} />
+          <span>This looks like it may contain a placeholder or a note for your team: {notes.map((n, i) => <span key={i} className="doc text-ink">“{n}”{i < notes.length - 1 ? ', ' : ''}</span>)}. <b>I have checked it and it is meant for the client.</b></span>
+        </label>
+      )}
+      {rev.evidenceCurrent === false && <p className="mt-3 text-[13px] text-review">A source this answer cites has since been removed, superseded, unreviewed or passed its review date.</p>}
       {rev.barrier && <p className="mt-3 text-[13px] text-bad" role="alert">{BARRIER_HELP[rev.barrier]}</p>}
       <label className="label mt-3 block">Note (optional)<textarea className="field mt-1" rows={2} value={note} onChange={(e) => setNote(e.target.value)} /></label>
       <ErrorNote error={err} />

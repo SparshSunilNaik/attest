@@ -23,7 +23,7 @@ const KINDS = [
   { kind: 'docx', label: 'Response document (DOCX)', hint: 'Answers by section, with an evidence appendix.' },
   { kind: 'xlsx', label: 'Response workbook (XLSX)', hint: 'Answers, evidence appendix and exclusions sheets.' },
   { kind: 'csv', label: 'Answers (CSV)', hint: 'One row per question, in order. Formula-safe.' },
-  { kind: 'json', label: 'Structured record (JSON)', hint: 'Questions, revisions, evidence and decisions.' },
+  { kind: 'json', label: 'Structured record (JSON)', hint: 'Approved answers only; with “Everything, marked DRAFT”, the full record of revisions, evidence and decisions.' },
 ] as const;
 
 const ORDER: ReviewState[] = ['approved', 'needs_review', 'draft', 'revision_requested', 'needs_evidence', 'unanswered'];

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { approvalBarrier, isPlaceholder } from '../../../server/src/answer/verify.ts';
+import { approvalBarrier, isPlaceholder, possibleNotes } from '../../../server/src/answer/verify.ts';
 import { bucketOf, statementSummary } from './queue.ts';
 import { suggest, suggestAll } from './workflow.ts';
 import type { Claim, Question } from './types.ts';
@@ -7,7 +7,8 @@ import type { Claim, Question } from './types.ts';
 const claim = (label: Claim['label'], reasonCode = 'ok', sentence = 'x'): Claim => ({ index: 0, sentence, citations: [], label, reasonCode, reasons: [], categories: [], method: 'none', props: [], checks: [] } as unknown as Claim);
 
 describe('confirmation-only drafts are never approvable', () => {
-  it('all abstentions', () => expect(isPlaceholder({ claims: ([claim('abstention')]) as never })).toBe(true));
+  it('all abstentions in note form', () => expect(isPlaceholder({ claims: ([claim('abstention', 'abstention', 'Confirmation needed: the retention period.')]) as never })).toBe(true));
+  it('an ordinary sentence the verifier reads as a request is not a note', () => expect(isPlaceholder({ claims: ([claim('abstention', 'abstention', 'Confirmation is required before an account is deleted.')]) as never })).toBe(false));
   it('a confirmation request followed by an unsupported remark (the reviewer P0)', () => {
     expect(isPlaceholder({ claims: [claim('abstention', 'abstention', 'Confirmation needed: the incident notification period.'), claim('unsupported', 'no_evidence', 'That is not current, approved evidence.')] as never })).toBe(true);
   });
@@ -72,35 +73,46 @@ describe('batch suggestions', () => {
   });
 });
 
-describe('approval barriers (server rule): reworded notes and placeholders are caught; ordinary prose is not', () => {
+describe('approval barriers (server rule): certain notes and placeholders are refused; likely ones need an explicit acknowledgement; ordinary prose passes', () => {
   const b = (text: string, questionType = 'long_text', yesNo: string | null = null) => approvalBarrier({ questionType, yesNo, text, claims: [] });
   it.each([
     'Note: confirmation needed from IT before sending.',
     '(Confirmation needed: the retention period.)',
     '- Confirmation needed: whether backups are encrypted.',
     'Backups are encrypted, confirmation needed from IT.',
-    'Con\u00ADfirmation needed for the EU region.',
-    'Please confirm with legal before sending.',
+    'Con­firmation needed for the EU region.',
     'Pending confirmation from the security team.',
-    'Internal note: check with Dave before sending.',
+    'Awaiting confirmation from Dana.',
     'Retention is to be confirmed.',
-  ])('team note: %s', (t) => expect(b(t)).toBe('contains_team_note'));
+    'Retention is To\nbe confirmed.',
+    'Not yet confirmed.',
+    'Need to confirm with security team.',
+    'Internal note: check with Dave before sending.',
+    'Note for reviewer: verify MFA.',
+  ])('team note (refused): %s', (t) => expect(b(t)).toBe('contains_team_note'));
   it.each([
-    'Data is deleted after <insert number> days.',
-    'Contracts are signed by [Company Name].',
-    'Data is deleted after XX days.',
-    'FIXME: add the number.',
-    'Logs are kept for ??? days.',
-    'The RTO is TBD.',
-  ])('placeholder: %s', (t) => expect(b(t)).toBe('contains_placeholder'));
+    'The RTO is TBD.', 'The RTO is tbd.', 'The RTO is _TBD_.', 'Several TBDs remain.', 'The RTO is T.B.D.', 'todo: add MFA detail', 'Fixme.', 'Lorem ipsum dolor.',
+    'Data is deleted after <insert number> days.', 'Signed on [Insert date here].', 'Signed on {insert date}.',
+    'The RTO is T⁡BD.', 'The RTO is T‎BD.', 'The RTO is ТBD.', 'Data is deleted after ‹insert date›.',
+  ])('placeholder (refused): %s', (t) => expect(b(t)).toBe('contains_placeholder'));
+  it.each([
+    'Contracts are signed by [Company Name].', 'Contracts are signed by [company].', 'Signed on {date}.', 'Signed on 〈date〉.',
+    'Data is deleted after XX days.', 'Masked as ××.', 'Logs are kept for ??? days.', 'Please confirm with legal before sending.',
+    'Check with Priya.', 'Needs confirmation from IT.', 'Internal: ask Sam before sending.', 'Pending sign-off.', 'Numbers are TBA.',
+  ])('likely note or placeholder (acknowledgement needed): %s', (t) => { expect(b(t)).toBeNull(); expect(possibleNotes(t).length).toBeGreaterThan(0); });
   it.each([
     'All deletions require review by a second engineer.',
     'Confirmation is required before an account is deleted.',
-    'Each deletion request needs confirmation from the account owner.',
+    'Account deletion needs confirmation from the account owner.',
     'Customer data is encrypted at rest with AES-256 [1].',
-    'The recovery time objective is <4 hours for the XXL plan [2].',
-    'We hold a SOC 2 Type II report [SOC 2] covering 2025.',
-  ])('ordinary answer: %s', (t) => expect(b(t)).toBeNull());
+    'The recovery time objective is <4 hours [2].',
+    'The RTO is < four hours and the RPO is > one hour.',
+    'We alert on 5xx error rates.',
+    'Our internal note-taking tool is not used for customer data.',
+    'Admins must confirm with MFA before changes.',
+    'Retention periods are to be determined by the customer contract.',
+    'We hold a SOC 2 Type II report covering 2025.',
+  ])('ordinary answer (never refused): %s', (t) => expect(b(t)).toBeNull());
   it('the "needs confirmation" label is refused for any question type', () => {
     expect(b('Customer data is encrypted at rest.', 'short_text', 'needs_confirmation')).toBe('yes_no_undecided');
     expect(b('Customer data is encrypted at rest.', 'yes_no', 'yes')).toBeNull();

@@ -209,6 +209,15 @@ async function makeDocx(rows: Row[], policy: ExportPolicy, meta: { company: stri
 
 function makeJson(ctx: Ctx, workspaceId: string, projectId: string, rows: Row[], policy: ExportPolicy): Buffer {
   const p = getProject(ctx, workspaceId, projectId);
+  // Approved only means approved only: the approved wording, who approved it and its cited evidence; no drafts,
+  // history, notes or decision notes (Session 04 review). The full record is the DRAFT-policy export.
+  if (policy === 'approved_only') return Buffer.from(JSON.stringify({
+    format: 'attest-project-export', formatVersion: 1, schemaVersion: SCHEMA_VERSION, exportedAt: nowIso(), policy, policyText: POLICY_TEXT[policy],
+    project: { name: p.name, client: p.client },
+    summary: { total: rows.length, included: rows.filter((r) => r.included).length },
+    answers: rows.filter((r) => r.included).map((r) => ({ ref: r.ref, section: r.section, question: r.question, yesNo: r.yesNo, answer: r.answer, approvedBy: r.approvedBy, approvedAt: r.approvedAt, revision: r.revno })),
+    leftBlank: rows.filter((r) => !r.included).map((r) => ({ ref: r.ref, question: r.question })),
+  }, null, 2));
   const questions = listQuestions(ctx, workspaceId, projectId, { includeRemoved: true }).map((q) => {
     const v = answerView(ctx, workspaceId, q.id);
     const revisions = ctx.db.all<{ id: string }>('SELECT id FROM answer_revisions WHERE question_id = ? ORDER BY revno', q.id);
@@ -252,15 +261,14 @@ export async function createExport(ctx: Ctx, workspaceId: string, projectId: str
         const isYesNo = r.type === 'yes_no';
         if (isYesNo && loc.commentCell) {
           // Keep Yes/No drop-down cells valid: the decision goes in the answer cell, the explanation in the comments cell.
-          if (r.yesNo === 'yes' || r.yesNo === 'no') writes.push({ sheet: loc.sheet, cell: loc.cell, dropdown: true, text: YESNO_LABEL[r.yesNo]! });
+          if (r.yesNo === 'yes' || r.yesNo === 'no') writes.push({ sheet: loc.sheet, cell: loc.cell, text: YESNO_LABEL[r.yesNo]! });
           if (r.answer) writes.push({ sheet: loc.sheet, cell: loc.commentCell, text: r.yesNo && r.yesNo !== 'yes' && r.yesNo !== 'no' ? `${YESNO_LABEL[r.yesNo]}. ${r.answer}` : r.answer });
-          // A drop-down cell cannot carry the marker itself, so a draft Yes/No always marks its row's comment cell.
-          else if (policy === 'draft' && (r.yesNo === 'yes' || r.yesNo === 'no')) writes.push({ sheet: loc.sheet, cell: loc.commentCell, text: 'The Yes/No answer in this row is not approved.' });
         } else writes.push({ sheet: loc.sheet, cell: loc.cell, text: answerCellText(r) });
       }
       if (policy === 'draft') extra.draftNote = 'Draft write-back: the workbook copy contains unapproved answers. The file name is prefixed DRAFT-.';
-      // Every draft cell is marked, except a Yes/No drop-down cell (its row's comment cell carries the marker instead).
-      if (policy === 'draft') for (const w of writes) if (!w.dropdown) w.text = `[DRAFT – not approved] ${w.text}`;
+      // Every cell in a DRAFT copy is marked, Yes/No drop-down cells included: the comment cell may be a formula or
+      // merged and then cannot carry the marker (Session 04 review). A draft copy is not meant to pass validation.
+      if (policy === 'draft') for (const w of writes) w.text = `[DRAFT – not approved] ${w.text}`;
       const res = await writeBackXlsx(original, writes);
       bytes = Buffer.from(res.bytes);
       fileName = `${base}-${rev.original_name.replace(/\.xlsx$/i, '').replace(/[^A-Za-z0-9 _-]/g, '').slice(0, 60)}-completed.xlsx`;
