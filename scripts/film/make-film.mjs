@@ -74,7 +74,7 @@ try {
 
   // 2. The company's knowledge
   await page.goto(`${BASE}/`);
-  await page.getByRole('button', { name: 'Open the sample company' }).first().click();
+  await page.getByRole('button', { name: /(open the|try the fictional) sample company/i }).first().click();
   await page.waitForURL(/knowledge/);
   await page.getByText('Indexing…').first().waitFor({ state: 'detached', timeout: 30000 }).catch(() => undefined);
   await sleep(1200);
@@ -86,8 +86,8 @@ try {
   await page.getByRole('button', { name: 'Close' }).first().click();
   await clearCaption(page);
 
-  // 3. Intake
-  await page.getByRole('navigation', { name: 'Primary' }).getByRole('button', { name: 'Intake' }).click();
+  // 3. Questionnaire
+  await page.getByRole('navigation', { name: 'Primary' }).getByRole('button', { name: 'Questionnaire', exact: true }).click();
   await page.getByRole('button', { name: 'New', exact: true }).click();
   await page.getByLabel('Name', { exact: true }).fill('Brackenmoor security review');
   await page.getByLabel('Client', { exact: true }).fill('Brackenmoor Logistics (fictional)');
@@ -97,11 +97,11 @@ try {
   await sleep(600);
   await caption(page, 'The client’s workbook is read in place: 30 questions, each tied to its exact answer cell.', 4600);
 
-  // 4. Response Studio: draft from evidence and follow the thread
-  await page.getByRole('button', { name: 'Answer in Response Studio' }).click();
+  // 4. Answers: draft from evidence and follow the thread
+  await page.getByRole('button', { name: 'Start answering' }).click();
   await page.getByRole('listitem', { name: /^B\.3:/ }).click();
   await sleep(700);
-  await page.getByRole('button', { name: 'Draft from evidence (no AI)' }).click();
+  await page.getByRole('button', { name: /^Draft from evidence/ }).click();
   await sleep(900);
   await page.locator('[id^="claim-"]').first().click();
   await sleep(600);
@@ -122,24 +122,23 @@ try {
   await page.locator('#answer-text').fill(original);
   await page.getByRole('button', { name: 'Save revision' }).click();
   await sleep(600);
-  await page.getByRole('button', { name: /^Approve revision/ }).click();
-  const dlg = page.getByRole('dialog');
-  await sleep(900);
-  await caption(page, 'A person approves the exact wording. Editing it later withdraws the approval.', 3600);
-  for (const cb of await dlg.getByRole('checkbox').all()) await cb.check();
-  await dlg.getByRole('button', { name: /^Approve revision \d+$/ }).click();
+  await sleep(600);
+  await caption(page, 'Every statement is backed now, so a person approves the exact wording directly. Editing it later withdraws the approval.', 4400);
+  await page.getByRole('button', { name: /^Approve revision \d+ only$/ }).click();
   await sleep(1400);
   await clearCaption(page);
 
   // 7. A real conflict becomes a request
   await page.getByRole('listitem', { name: /^B\.4:/ }).click();
   await sleep(700);
-  await page.getByRole('button', { name: 'Draft from evidence (no AI)' }).click();
+  await page.getByRole('button', { name: /^Draft from evidence/ }).first().click();
   await sleep(1000);
+  await page.getByRole('tab', { name: 'Evidence' }).click().catch(() => undefined);
+  await sleep(500);
   await caption(page, 'When approved sources conflict, Attest says so, and writes the request to the team that owns the answer.', 5200);
 
-  // 8. Delivery
-  await page.getByRole('navigation', { name: 'Primary' }).getByRole('button', { name: 'Delivery' }).click();
+  // 8. Export
+  await page.getByRole('navigation', { name: 'Primary' }).getByRole('button', { name: 'Export', exact: true }).click();
   await sleep(1200);
   await caption(page, 'The package contains only approved answers. Everything else is left blank and listed.', 4600);
   await clearCaption(page);

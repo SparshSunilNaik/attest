@@ -15,9 +15,9 @@ const fonts = { 'schibsted-grotesk.woff2': '@fontsource-variable/schibsted-grote
 for (const [to, from] of Object.entries(fonts)) cpSync(join(ROOT, 'node_modules', from), join(OUT, 'assets', 'fonts', to));
 cpSync(join(ROOT, 'node_modules/@fontsource-variable/schibsted-grotesk/LICENSE'), join(OUT, 'assets', 'fonts', 'LICENSE-schibsted-grotesk.txt'));
 cpSync(join(ROOT, 'node_modules/@fontsource-variable/source-serif-4/LICENSE'), join(OUT, 'assets', 'fonts', 'LICENSE-source-serif-4.txt'));
-// Real screenshots of the fictional sample (Session 03).
-const shots = { 'studio-thread.png': '06-studio-claim-thread-1440.png', 'studio-conflict.png': '07-studio-conflict-request-1440.png', 'vault.png': '01-vault-sample-1440.png', 'intake.png': '04-intake-desktop-1440.png', 'delivery.png': '10-delivery-1440.png' };
-for (const [to, from] of Object.entries(shots)) cpSync(join(ROOT, 'docs', 'screenshots', 'session-03', from), join(OUT, 'assets', to));
+// Real screenshots of the fictional sample (Session 04; scripts/showcase/capture-screens.mjs).
+const shots = { 'studio-thread.png': '05-answers-claim-thread-1440.png', 'studio-conflict.png': '06-answers-conflict-in-place-1440.png', 'vault.png': '02-vault-sample-1440.png', 'intake.png': '04-questionnaire-1440.png', 'delivery.png': '09-export-1440.png' };
+for (const [to, from] of Object.entries(shots)) cpSync(join(ROOT, 'docs', 'screenshots', 'session-04', from), join(OUT, 'assets', to));
 // Film, poster and captions from the film build, if present.
 const film = join(ROOT, 'release-artifacts', 'film');
 for (const [to, from] of Object.entries({ 'attest-product-film.mp4': 'attest-product-film.mp4', 'film-poster.png': 'attest-poster.png', 'attest-product-film.vtt': 'attest-product-film.vtt' })) {
