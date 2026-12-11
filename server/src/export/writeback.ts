@@ -13,15 +13,48 @@ export interface WriteBackResult {
   fidelity: FidelityReport;
 }
 
-/** Literal list validations of a sheet ("Yes,No,Partial"); a list that refers to a range is reported as unknown. */
-function listValidations(xml: string): { refs: string[]; values: string[] | null }[] {
-  return [...xml.matchAll(/<dataValidation\b([^>]*)>([\s\S]*?)<\/dataValidation>/g)]
+const xmlDecode = (s: string) => s.replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
+
+/** Reads the allowed values of list validations: literal lists, and lists that point at cells (another sheet, the
+ * same sheet or a defined name), resolved from the workbook itself. null when they cannot be read. */
+function listResolver(files: Map<string, Buffer>, targets: Map<string, string>) {
+  const shared: string[] = [];
+  const sst = files.get('xl/sharedStrings.xml')?.toString('utf8') ?? '';
+  for (const si of sst.matchAll(/<si\b[^>]*>([\s\S]*?)<\/si>/g)) shared.push(xmlDecode([...si[1]!.matchAll(/<t\b[^>]*>([\s\S]*?)<\/t>/g)].map((t) => t[1]).join('')));
+  const wbXml = files.get('xl/workbook.xml')?.toString('utf8') ?? '';
+  const names = new Map<string, string>();
+  for (const m of wbXml.matchAll(/<definedName\b[^>]*\bname="([^"]+)"[^>]*>([\s\S]*?)<\/definedName>/g)) names.set(xmlDecode(m[1]!).toLowerCase(), xmlDecode(m[2]!).trim());
+  const cellValue = (sheetXml: string, ref: string): string | null => {
+    const c = new RegExp(`<c\\b[^>]*\\br="${ref}"[^>]*?(?:/>|>([\\s\\S]*?)</c>)`).exec(sheetXml);
+    if (!c || !c[1]) return null;
+    const type = /\bt="([^"]+)"/.exec(c[0])?.[1];
+    if (type === 'inlineStr') return xmlDecode([...c[1].matchAll(/<t\b[^>]*>([\s\S]*?)<\/t>/g)].map((t) => t[1]).join(''));
+    const v = /<v>([\s\S]*?)<\/v>/.exec(c[1])?.[1];
+    if (v === undefined) return null;
+    return type === 's' ? shared[Number(v)] ?? null : xmlDecode(v);
+  };
+  const resolve = (formula: string, sheetXml: string, depth = 0): string[] | null => {
+    const f = xmlDecode(formula).trim().replace(/^=/, '');
+    const lit = /^"([\s\S]*)"$/.exec(f);
+    if (lit) return lit[1]!.split(',').map((v) => v.trim()).filter(Boolean);
+    if (depth < 2 && names.has(f.toLowerCase())) return resolve(names.get(f.toLowerCase())!, sheetXml, depth + 1);
+    const m = /^(?:(?:'((?:[^']|'')+)'|([^!'"]+))!)?\$?([A-Z]{1,3})\$?(\d+)(?::\$?([A-Z]{1,3})\$?(\d+))?$/i.exec(f);
+    if (!m) return null;
+    const sheetName = m[1]?.replace(/''/g, "'") ?? m[2];
+    const xml = sheetName ? (targets.get(sheetName) && files.get(targets.get(sheetName)!)?.toString('utf8')) : sheetXml;
+    if (!xml) return null;
+    const c1 = colNumber(m[3]!.toUpperCase()), r1 = Number(m[4]), c2 = m[5] ? colNumber(m[5].toUpperCase()) : c1, r2 = m[6] ? Number(m[6]) : r1;
+    if ((Math.abs(c2 - c1) + 1) * (Math.abs(r2 - r1) + 1) > 500) return null;
+    const out: string[] = [];
+    for (let r = Math.min(r1, r2); r <= Math.max(r1, r2); r++) for (let c = Math.min(c1, c2); c <= Math.max(c1, c2); c++) {
+      let col = '', n = c; while (n > 0) { col = String.fromCharCode(65 + ((n - 1) % 26)) + col; n = Math.floor((n - 1) / 26); }
+      const v = cellValue(xml, `${col}${r}`); if (v !== null && v.trim()) out.push(v.trim());
+    }
+    return out.length ? out : null;
+  };
+  return (sheetXml: string) => [...sheetXml.matchAll(/<dataValidation\b([^>]*)>([\s\S]*?)<\/dataValidation>/g)]
     .filter((m) => /\btype="list"/.test(m[1]!))
-    .map((m) => {
-      const f = /<formula1>([\s\S]*?)<\/formula1>/.exec(m[2]!)?.[1]?.trim() ?? '';
-      const lit = /^(?:&quot;|")([\s\S]*)(?:&quot;|")$/.exec(f);
-      return { refs: (/\bsqref="([^"]+)"/.exec(m[1]!)?.[1] ?? '').split(/\s+/).filter(Boolean), values: lit ? lit[1]!.split(',').map((v) => v.trim()).filter(Boolean) : null };
-    });
+    .map((m) => ({ refs: (/\bsqref="([^"]+)"/.exec(m[1]!)?.[1] ?? '').split(/\s+/).filter(Boolean), values: resolve(/<formula1>([\s\S]*?)<\/formula1>/.exec(m[2]!)?.[1] ?? '', sheetXml) }));
 }
 function inRange(range: string, col: number, row: number): boolean {
   const [a, b] = range.toUpperCase().split(':');
@@ -74,6 +107,7 @@ export async function writeBackXlsx(original: Uint8Array, writes: CellWrite[]): 
   const files = new Map<string, Buffer>();
   for (const e of entries) if (!e.name.endsWith('/')) files.set(e.name, readEntry(original, e));
   const targets = sheetTargets(files);
+  const listValidations = listResolver(files, targets);
   const skipped: WriteBackResult['skipped'] = [];
   const reduced: WriteBackResult['reduced'] = [];
   const written: CellWrite[] = [];
@@ -96,7 +130,8 @@ export async function writeBackXlsx(original: Uint8Array, writes: CellWrite[]): 
       let text = w.text;
       if (text.length > 32_000) text = text.slice(0, 31_990) + ' […]';
       // A drop-down cell keeps only an allowed value (Session 04.1 review): never a sentence the list would reject.
-      const list = lists.find((l) => l.values && l.refs.some((r) => inRange(r, col, row)));
+      const list = lists.find((l) => l.refs.some((r) => inRange(r, col, row)));
+      if (list && !list.values) { skipped.push({ sheet, cell: ref, reason: 'The cell has a drop-down whose allowed values Attest cannot read; enter this answer by hand' }); continue; }
       if (list?.values) {
         // An unapproved answer cannot carry its DRAFT marker in a drop-down cell, so it is not written there at all.
         if (/^\[DRAFT – not approved\]/.test(text)) { skipped.push({ sheet, cell: ref, reason: 'Unapproved answer not written into a drop-down cell (it could not be marked DRAFT there)' }); continue; }
@@ -137,8 +172,8 @@ export async function writeBackXlsx(original: Uint8Array, writes: CellWrite[]): 
         else xml = xml.replace('</sheetData>', `${rowXml}</sheetData>`);
       }
       written.push({ sheet, cell: ref, text });
-      const after = lists.find((l) => l.values && l.refs.some((r) => inRange(r, col, row)));
-      if (after?.values && !after.values.includes(text)) violations.push(`${sheet}!${ref}`);
+      const after = lists.find((l) => l.refs.some((r) => inRange(r, col, row)));
+      if (after && !(after.values ?? []).includes(text)) violations.push(`${sheet}!${ref}`);
     }
     files.set(path, Buffer.from(xml, 'utf8'));
   }

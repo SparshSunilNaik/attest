@@ -67,7 +67,7 @@ interface Row {
   included: boolean; excludedReason: string | null; state: string; supportState: string | null; answer: string; yesNo: string | null;
   approvedBy: string | null; approvedAt: string | null; revno: number | null; revisionId: string | null;
   blockers: string[]; needsConfirmation: string[];
-  sources: { ord: number; documentName: string; loc: SourceLoc; quote: string; removed: boolean; role: string }[];
+  sources: { ord: number; documentName: string; loc: SourceLoc; quote: string; removed: boolean; role: string; current: boolean }[];
 }
 
 function buildRows(ctx: Ctx, workspaceId: string, projectId: string, policy: ExportPolicy, selection?: EvidenceSelection[]): Row[] {
@@ -88,7 +88,7 @@ function buildRows(ctx: Ctx, workspaceId: string, projectId: string, policy: Exp
       approvedBy: approval?.reviewer ?? null, approvedAt: approval?.at ?? null, revno: cur?.revno ?? null, revisionId: cur?.id ?? null,
       blockers: cur ? cur.verification.warnings.filter((w) => w.severity === 'blocker').map((w) => w.message) : [],
       needsConfirmation: cur?.needsConfirmation ?? [],
-      sources: included && cur ? cur.evidence.filter((e) => e.role === 'cited' && (!selection || selection.some((x) => x.questionId === q.id && x.ord === e.ord))).map((e) => ({ ord: e.ord, documentName: e.documentName, loc: e.loc, quote: e.quote, removed: e.removed, role: e.role })) : [],
+      sources: included && cur ? cur.evidence.filter((e) => e.role === 'cited' && (!selection || selection.some((x) => x.questionId === q.id && x.ord === e.ord))).map((e) => ({ ord: e.ord, documentName: e.documentName, loc: e.loc, quote: e.quote, removed: e.removed, role: e.role, current: !e.removed && !e.expired && (e.authority === 'approved_policy' || e.authority === 'approved_spec') })) : [],
     };
   });
 }
@@ -112,7 +112,7 @@ export function deliveryPreflight(ctx: Ctx, workspaceId: string, projectId: stri
     // Exactly what each row will carry for this purpose: a client or evidence file never shows review reasons.
     preview: rows.map((r) => ({ questionId: r.questionId, ref: r.ref, section: r.section, question: r.question, included: r.included, excludedReason: purpose === 'internal' ? r.excludedReason : null, answer: r.included ? answerCellText(r) : '', state: purpose === 'internal' ? r.state : (r.included ? 'approved' : 'unanswered'), sources: r.sources.filter((x) => x.role === 'cited').length, approvedBy: purpose === 'internal' ? r.approvedBy : null, approvedAt: purpose === 'internal' ? r.approvedAt : null, revno: purpose === 'internal' ? r.revno : null })),
     // Citations that may be selected for an evidence package (approved answers only), with the exact quoted text.
-    citations: purpose === 'evidence' ? rows.filter((r) => r.included).flatMap((r) => r.sources.filter((s) => !s.removed).map((s) => ({ questionId: r.questionId, ref: r.ref, ord: s.ord, documentName: s.documentName, location: fmtLoc(s.loc), quote: s.quote.slice(0, 1200), removed: s.removed }))) : [],
+    citations: purpose === 'evidence' ? rows.filter((r) => r.included).flatMap((r) => r.sources.filter((s) => s.current).map((s) => ({ questionId: r.questionId, ref: r.ref, ord: s.ord, documentName: s.documentName, location: fmtLoc(s.loc), quote: s.quote.slice(0, 1200), removed: s.removed }))) : [],
     meta: { client: p.client, project: p.name },
     // Text a person entered that would reach a client file and looks like a note or placeholder (internal: not checked).
     metadataIssues: purpose === 'internal' ? [] : metadataIssues(ctx, requireWorkspace(ctx, workspaceId), { id: p.id, name: p.name, client: p.client }, listQuestions(ctx, workspaceId, projectId)),
@@ -337,10 +337,10 @@ export async function createExport(ctx: Ctx, workspaceId: string, projectId: str
   if (purpose === 'evidence') {
     // Only citations the user explicitly selected, and only ones an included (approved) answer actually cites.
     const all = buildRows(ctx, workspaceId, projectId, policy);
-    const allowed = new Set(all.filter((r) => r.included).flatMap((r) => r.sources.filter((s) => !s.removed).map((s) => `${r.questionId}#${s.ord}`)));
+    const allowed = new Set(all.filter((r) => r.included).flatMap((r) => r.sources.filter((s) => s.current).map((s) => `${r.questionId}#${s.ord}`)));
     selection = (opts.evidence ?? []).filter((x) => allowed.has(`${x.questionId}#${x.ord}`));
     if (!selection.length) throw badRequest('Select at least one supporting citation for the evidence package.');
-    if (selection.length !== (opts.evidence ?? []).length) throw badRequest('Some selected citations do not belong to an approved answer or their source has since been replaced. Reload the Export screen and select again.');
+    if (selection.length !== (opts.evidence ?? []).length) throw badRequest('Some selected citations do not belong to an approved answer or their source is no longer current and approved (replaced, superseded, unreviewed or past its review date). Reload the Export screen and select again.');
   }
   const rows = buildRows(ctx, workspaceId, projectId, policy, purpose === 'evidence' ? selection : purpose === 'client' ? [] : undefined);
   const meta = { company: ws.name, project: p.name, client: p.client };

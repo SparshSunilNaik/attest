@@ -190,7 +190,7 @@ const NOTE_FORM = /^\s*(confirmation (is )?(needed|pending)\b|confirmation requi
 export type ApprovalBarrier = 'not_an_answer' | 'yes_no_undecided' | 'contains_team_note' | 'contains_placeholder';
 // Text is checked after normalising: compatibility forms, invisible and combining characters removed, common
 // look-alike letters and brackets mapped to ASCII, whitespace collapsed.
-const LOOKALIKE: Record<string, string> = { 'А': 'A', 'В': 'B', 'Е': 'E', 'К': 'K', 'М': 'M', 'Н': 'H', 'О': 'O', 'Р': 'P', 'С': 'C', 'Т': 'T', 'Х': 'X', 'а': 'a', 'е': 'e', 'о': 'o', 'р': 'p', 'с': 'c', 'х': 'x', 'у': 'y', '‹': '<', '›': '>', '〈': '<', '〉': '>', '⟨': '<', '⟩': '>', '«': '<', '»': '>', '×': 'x', '［': '[', '］': ']', '｛': '{', '｝': '}' };
+const LOOKALIKE: Record<string, string> = { 'А': 'A', 'В': 'B', 'Е': 'E', 'К': 'K', 'М': 'M', 'Н': 'H', 'О': 'O', 'Р': 'P', 'С': 'C', 'Т': 'T', 'Х': 'X', 'а': 'a', 'е': 'e', 'о': 'o', 'р': 'p', 'с': 'c', 'х': 'x', 'у': 'y', '‹': '<', '›': '>', '〈': '<', '〉': '>', '⟨': '<', '⟩': '>', '«': '<', '»': '>', '×': 'x', '［': '[', '］': ']', '｛': '{', '｝': '}', 'І': 'I', 'і': 'i', 'Ј': 'J', 'Ѕ': 'S', 'Α': 'A', 'Β': 'B', 'Ε': 'E', 'Ζ': 'Z', 'Η': 'H', 'Ι': 'I', 'Κ': 'K', 'Μ': 'M', 'Ν': 'N', 'Ο': 'O', 'Ρ': 'P', 'Τ': 'T', 'Υ': 'Y', 'Χ': 'X', 'ο': 'o' };
 export const normaliseForChecks = (t: string) => t.normalize('NFKD').replace(/[\p{Cf}\p{Mn}᠎͏]/gu, '').replace(/[^\x00-\x7F]/g, (c) => LOOKALIKE[c] ?? c).replace(/\s+/g, ' ');
 // Certain: Attest's own note phrasing and unmistakable placeholders. Never approvable.
 const NOTE_CERTAIN = /\b(confirmation (is )?(needed|pending)|pending confirmation|awaiting confirmation|to be confirmed|not yet confirmed|needs? to (be )?confirm(ed)? with)\b|\b(internal note|note to (self|team|reviewers?)|notes? for (the )?(reviewers?|team))\s*(:|\s[-–—])/i;
@@ -207,6 +207,11 @@ export function possibleNotes(text: string): string[] {
   const out: string[] = [];
   for (const re of POSSIBLE_NOTE) { const m = re.exec(t); if (m) out.push(t.slice(Math.max(0, m.index - 20), m.index + m[0].length + 20).trim()); }
   return [...new Set(out)].slice(0, 5);
+}
+/** Which certain rule matched: Attest-style notes, or placeholders (TBD/TODO/[insert …]). */
+export function certainKind(text: string): 'note' | 'placeholder' | null {
+  const t = normaliseForChecks(text);
+  return NOTE_CERTAIN.test(t) ? 'note' : PLACEHOLDER_CERTAIN.test(t) ? 'placeholder' : null;
 }
 /** The same conservative policy for any other text that can reach a client file: certain, likely or clean. */
 export function noteLevel(text: string): 'certain' | 'likely' | null {

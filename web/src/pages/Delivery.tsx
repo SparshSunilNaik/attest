@@ -115,10 +115,11 @@ function Recommended({ ws, project, pre, purpose, selected, ackMeta, onMore }: {
     <div className="border-b border-line px-4 py-3">
       <button className={`btn w-full ${purpose === 'internal' ? '' : 'btn-primary'}`} disabled={busy === 'rec' || blocked} aria-busy={busy === 'rec'} onClick={() => void run('rec', async () => {
         const r = await createAndDownload(ws, project, kind, purpose, selected, ackMeta);
-        setDone(r.fileName);
+        const skipped = r.summary.skipped?.length ?? 0, reduced = r.summary.reduced?.length ?? 0;
+        setDone(`${r.fileName}${skipped ? `. ${skipped} answer${skipped === 1 ? ' was' : 's were'} not written (see History for each cell and why)` : ''}${reduced ? `. ${reduced} drop-down cell${reduced === 1 ? '' : 's'} received only the allowed value (Yes, No…)` : ''}`);
       }, purpose === 'internal' ? 'Internal review package exported. It is marked INTERNAL throughout.' : purpose === 'evidence' ? `Evidence package exported with ${selected.length} selected citation${selected.length === 1 ? '' : 's'}.` : 'Client submission exported: approved answers only.')}>{label}</button>
       <p className="mt-1.5 text-[11.5px] text-ink-3">{purpose === 'evidence' ? (selected.length ? `${selected.length} citation${selected.length === 1 ? '' : 's'} selected; nothing else is added.` : 'Select the citations to include under “Select evidence”.') : purpose === 'internal' ? 'For your team only: drafts, review status, evidence and approvals.' : kind === 'xlsx_writeback' ? 'Your answers in the client’s own file, in the original answer cells.' : 'The questionnaire was not a workbook, so the answers go into a response document.'} {pre.included} of {pre.total} questions carry an approved answer.</p>
-      {done && <p className="mt-1 text-[12px] text-ok" role="status">Saved {done} to your downloads. <button className="underline" onClick={onMore}>Other formats</button></p>}
+      {done && <p className="mt-1 text-[12px] text-ok" role="status">Saved {done}. <button className="underline" onClick={onMore}>Other formats</button></p>}
     </div>
   );
 }
