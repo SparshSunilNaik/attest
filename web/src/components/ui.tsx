@@ -169,8 +169,11 @@ export function ToastHost({ children }: { children: ReactNode }) {
     setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), tone === 'error' ? 7000 : o.action ? 9000 : 3500);
   }, []);
   // A confirmation belongs to the screen it was shown on: plain toasts are cleared when the user moves on.
+  // (Moving between questions within the same area keeps them: "Approved … " must stay visible after "and next".)
   useEffect(() => {
-    const clear = () => setToasts((t) => t.filter((x) => x.tone === 'error' || x.action));
+    const area = () => location.hash.split('/').slice(0, 4).join('/');
+    let was = area();
+    const clear = () => { const now = area(); if (now !== was) setToasts((t) => t.filter((x) => x.tone === 'error' || x.action)); was = now; };
     window.addEventListener('hashchange', clear);
     return () => window.removeEventListener('hashchange', clear);
   }, []);
