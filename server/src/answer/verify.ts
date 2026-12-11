@@ -170,7 +170,11 @@ function nearVerbatim(sentence: string, evidence: string): boolean {
 }
 
 /** A revision that only asks for confirmation ("Confirmation needed: …") is a note to the team, not an answer. */
-export const isPlaceholder = (v: Pick<Verification, 'claims'>) => v.claims.length > 0 && v.claims.every((c) => c.label === 'abstention');
+export const isPlaceholder = (v: Pick<Verification, 'claims'>) => v.claims.length > 0 && (
+  v.claims.every((c) => c.label === 'abstention')
+  // Attest's own "Confirmation needed: …" note, even when it runs on into further sentences, is not an answer
+  // unless some statement in it is actually supported.
+  || (v.claims[0]!.label === 'abstention' && /^\s*confirmation needed\b/i.test(v.claims[0]!.sentence) && !v.claims.some((c) => c.label === 'supported')));
 
 export interface VerifyInput {
   text: string;
