@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { openImport } from '../lib/workflow.ts';
 import { api } from '../lib/api.ts';
 import { go, useResource } from '../lib/hooks.ts';
 import { REVIEW, SUPPORT, fmtBytes, fmtDate, fmtDateTime } from '../lib/format.ts';
@@ -37,7 +38,7 @@ export function Delivery({ ws, projects, projectId }: { ws: Workspace; projects:
   const [panel, setPanel] = useState<Panel>('check');
 
   if (!projects) return <div className="p-6"><Spinner /></div>;
-  if (!project) return <Empty title="Nothing to deliver yet" action={<button className="btn btn-primary" onClick={() => go({ area: 'intake', ws: ws.id })}>Go to Intake</button>}>Create a questionnaire in Intake and answer it in Response Studio first.</Empty>;
+  if (!project) return <Empty title="Nothing to export yet" action={<button className="btn btn-primary" onClick={() => openImport([], 'questionnaire')}>Import a questionnaire</button>}>Import the client’s questionnaire, answer it, and approve the answers; the completed file is exported from here.</Empty>;
   const approved = pre?.counts.approved ?? 0;
 
   return (
@@ -72,8 +73,9 @@ export function Delivery({ ws, projects, projectId }: { ws: Workspace; projects:
             </>
           )}
         </div>
+        {pre && <Recommended ws={ws} project={project} pre={pre} policy={policy} onMore={() => setPanel('export')} />}
         <div className="flex gap-1 border-b border-line px-3 pt-2" role="tablist" aria-label="Delivery">
-          {([['check', `Check${pre ? ` (${pre.excluded.length + pre.blockers.length})` : ''}`], ['export', 'Export'], ['history', `History${exports ? ` (${exports.length})` : ''}`]] as const).map(([t, l]) => (
+          {([['check', `Check${pre ? ` (${pre.excluded.length + pre.blockers.length})` : ''}`], ['export', 'All formats'], ['history', `History${exports ? ` (${exports.length})` : ''}`]] as const).map(([t, l]) => (
             <button key={t} role="tab" aria-selected={panel === t} onClick={() => setPanel(t)} className={`px-2.5 pb-2 text-[13px] ${panel === t ? 'font-semibold text-ink shadow-[inset_0_-2px_var(--color-signal)]' : 'text-ink-3 hover:text-ink-2'}`}>{l}</button>
           ))}
         </div>
@@ -89,6 +91,25 @@ export function Delivery({ ws, projects, projectId }: { ws: Workspace; projects:
   );
 }
 
+/** The one export most users want, without opening a tab: the client's own file when possible. */
+function Recommended({ ws, project, pre, policy, onMore }: { ws: Workspace; project: Project; pre: Preflight; policy: Policy; onMore: () => void }) {
+  const { busy, run } = useAction();
+  const [done, setDone] = useState<string | null>(null);
+  const kind = pre.writeBack.available ? 'xlsx_writeback' : 'docx';
+  const label = kind === 'xlsx_writeback' ? 'Download the completed workbook' : 'Download the response document';
+  return (
+    <div className="border-b border-line px-4 py-3">
+      <button className="btn btn-primary w-full" disabled={busy === 'rec'} aria-busy={busy === 'rec'} onClick={() => void run('rec', async () => {
+        const r = await api.post<ExportRec>(`/workspaces/${ws.id}/projects/${project.id}/exports`, { kind, policy });
+        const a = document.createElement('a'); a.href = `/api/workspaces/${ws.id}/exports/${r.id}/download`; a.download = r.fileName; document.body.appendChild(a); a.click(); a.remove();
+        setDone(r.fileName);
+      }, policy === 'draft' ? 'Exported, marked DRAFT throughout.' : 'Exported approved answers only.')}>{label}{policy === 'draft' ? ' (DRAFT)' : ''}</button>
+      <p className="mt-1.5 text-[11.5px] text-ink-3">{kind === 'xlsx_writeback' ? 'Your answers in the client’s own file, in the original answer cells.' : 'The questionnaire was not a workbook, so the answers go into a response document.'} {pre.included} of {pre.total} questions carry an answer.</p>
+      {done && <p className="mt-1 text-[12px] text-ok" role="status">Saved {done} to your downloads. <button className="underline" onClick={onMore}>Other formats</button></p>}
+    </div>
+  );
+}
+
 function Checks({ ws, project, pre }: { ws: Workspace; project: Project; pre: Preflight }) {
   const [page, setPage] = useState(0);
   const rows = [
@@ -99,7 +120,7 @@ function Checks({ ws, project, pre }: { ws: Workspace; project: Project; pre: Pr
   if (!rows.length) return <Empty title="Ready to send">Every question carries an approved answer with evidence.</Empty>;
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <p className="px-4 pt-3 text-[12.5px] text-ink-2"><b className="tnum text-ink">{pre.included}</b> of <span className="tnum">{pre.total}</span> questions will carry an answer. Open any item to resolve it.</p>
+      <p className="px-4 pt-3 text-[12.5px] text-ink-2"><b className="tnum text-ink">{pre.included}</b> of <span className="tnum">{pre.total}</span> questions will carry an answer.{summarise(rows.map((r) => r.why))} Open any item to resolve it.</p>
       <ul className="pane mt-1 flex-1" aria-label="Items to check">
         {rows.slice(page * 8, page * 8 + 8).map((r, i) => (
           <li key={r.id + i}>
@@ -113,6 +134,13 @@ function Checks({ ws, project, pre }: { ws: Workspace; project: Project; pre: Pr
       <div className="border-t border-line px-3 py-1"><Pager page={page} pages={Math.ceil(rows.length / 8)} onPage={setPage} label="Check list pages" /></div>
     </div>
   );
+}
+
+/** "12 not approved, 3 unanswered": exclusions grouped by reason instead of a long undifferentiated list. */
+function summarise(reasons: string[]): string {
+  const c = new Map<string, number>();
+  for (const r of reasons) { const k = r.replace(/^Left blank: /, '').replace(/\s*\(.*\)$/, '').toLowerCase(); c.set(k, (c.get(k) ?? 0) + 1); }
+  return c.size ? ` Left out: ${[...c].sort((a, b) => b[1] - a[1]).slice(0, 4).map(([k, n]) => `${n} ${k}`).join(', ')}.` : '';
 }
 
 function Formats({ ws, project, pre, policy, onDone }: { ws: Workspace; project: Project; pre: Preflight; policy: Policy; onDone: () => void }) {
