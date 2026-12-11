@@ -169,3 +169,18 @@ test('an answer being typed survives leaving the question and reloading, and Res
   await page.reload();
   await expect(page.locator('#answer-text')).toHaveCount(0);
 });
+
+test('a Yes/No answer is never approvable while it reads "Needs confirmation"; choosing Yes in place makes a new revision', async ({ page }) => {
+  await openSample(page);
+  await importSampleQuestionnaire(page, 'Yes/No choice');
+  await openStudio(page);
+  await openQuestion(page, 'B.1');
+  await page.getByRole('button', { name: /^Draft from evidence/ }).first().click();
+  const choose = page.getByRole('group', { name: 'Choose the Yes or No answer' });
+  await expect(choose).toBeVisible();
+  await expect(page.getByRole('button', { name: /^(Approve revision|Review and approve)/ })).toHaveCount(0);
+  await choose.getByRole('button', { name: 'Yes', exact: true }).click();
+  await expect(page.getByText(/^Revision 2 ·/)).toBeVisible();
+  await expect(choose).toHaveCount(0);
+  await expect(page.getByRole('button', { name: /^(Approve revision 2|Review and approve revision 2)/ }).first()).toBeVisible();
+});
