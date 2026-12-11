@@ -64,6 +64,16 @@ Session 04 ("Project Effortless") refines interaction and wording without changi
 | After #29 (repeat-review fixes) | Unit tests; Chromium e2e (17); WebKit e2e (17); `pnpm eval` | 187 passed; 17 passed; 17 passed; gates pass, stored metrics unchanged from Session 03 |
 | After #30 (round-3 fixes) | Unit tests; Chromium e2e (17); `pnpm eval`; walkthroughs and reviewer session re-run | 220 passed; 17 passed; gates pass, 0 stored-metric differences from the last Session 03 run; 112 → 87 interactions, 11 → 6 dialogs, session 45 → 23 (unchanged) |
 
+## Release
+
+| Item | Value |
+| --- | --- |
+| Verified commit | `2a4251e` (tree `f4b4da55c2`): `node scripts/verify.mjs --full` passed (frozen offline install, typecheck, unit and integration tests, evaluation integrity gates, production build, Chromium and WebKit browser tests in an isolated worktree) and was pushed to `origin/main` (`fd1eb9c..2a4251e`) |
+| Release candidate | `release-artifacts/rc/attest-0.3.0-rc.2/` (git-ignored): 56 files, `shasum -a 256 -c SHA256SUMS` all OK; BUILD-INFO.json records commit, tree and verification. `attest-0.3.0-rc.1/` preserved and still passes its checksums |
+| Film and showcase | Re-recorded for the renamed areas and direct approval (`release-artifacts/film/`, `release-artifacts/showcase/`); rc.1 versions kept in `release-artifacts/film-0.3.0-rc.1/` and `release-artifacts/showcase-0.3.0-rc.1/` |
+| Owner data | App on 4317 stopped; backup `attest-2026-12-11T19-25-20-432Z.attest-backup.zip` created with the CLI and verified (integrity ok, schema 4); contents not opened. No migration (schema unchanged) |
+| Owner app | Restarted on the rc.2 build at http://127.0.0.1:4317 (`node server/src/main.ts --static dist`), Private mode, provider none |
+
 ## Incidents
 
 - **Leftover servers.** A timed-out browser-test run left its test servers running; a later measurement run briefly reached a leftover server. The leftovers were stopped (the owner's app on port 4317 was not touched), the UX harness now refuses an occupied port, and every measurement was re-run on clean servers.
