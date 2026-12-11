@@ -155,22 +155,34 @@ export function Spinner({ label = 'Working…' }: { label?: string }) {
 }
 
 /* ------------------------------ toasts ------------------------------ */
-interface Toast { id: number; text: string; tone: 'ok' | 'error' }
-const ToastCtx = createContext<(text: string, tone?: Toast['tone']) => void>(() => {});
+interface Toast { id: number; text: string; tone: 'ok' | 'error'; action?: { label: string; run: () => void } }
+type ToastOpts = Toast['tone'] | { tone?: Toast['tone']; action?: Toast['action'] };
+const ToastCtx = createContext<(text: string, opts?: ToastOpts) => void>(() => {});
 export const useToast = () => useContext(ToastCtx);
 export function ToastHost({ children }: { children: ReactNode }) {
   const [toasts, setToasts] = useState<Toast[]>([]);
-  const push = useCallback((text: string, tone: Toast['tone'] = 'ok') => {
+  const push = useCallback((text: string, opts: ToastOpts = 'ok') => {
+    const o = typeof opts === 'string' ? { tone: opts } : opts;
+    const tone = o.tone ?? 'ok';
     const id = Date.now() + Math.random();
-    setToasts((t) => [...t.slice(-2), { id, text, tone }]);
-    setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), tone === 'error' ? 7000 : 3500);
+    setToasts((t) => [...t.slice(-2), { id, text, tone, ...(o.action ? { action: o.action } : {}) }]);
+    setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), tone === 'error' ? 7000 : o.action ? 9000 : 3500);
+  }, []);
+  // A confirmation belongs to the screen it was shown on: plain toasts are cleared when the user moves on.
+  useEffect(() => {
+    const clear = () => setToasts((t) => t.filter((x) => x.tone === 'error' || x.action));
+    window.addEventListener('hashchange', clear);
+    return () => window.removeEventListener('hashchange', clear);
   }, []);
   return (
     <ToastCtx.Provider value={push}>
       {children}
-      <div className="pointer-events-none fixed bottom-4 right-4 z-50 flex max-w-[400px] flex-col items-end gap-2" aria-live="polite" role="status">
+      <div className="pointer-events-none fixed bottom-4 right-4 z-50 flex max-w-[420px] flex-col items-end gap-2" aria-live="polite" role="status">
         {toasts.map((t) => (
-          <div key={t.id} className="rise pointer-events-auto rounded-[10px] border px-4 py-2.5 text-[13px] shadow-xl" style={{ background: t.tone === 'error' ? 'var(--color-bad-bg)' : 'var(--color-desk-3)', borderColor: t.tone === 'error' ? 'var(--color-bad)' : 'var(--color-line-2)', color: t.tone === 'error' ? 'var(--color-bad)' : 'var(--color-ink)' }}>{t.text}</div>
+          <div key={t.id} className="rise pointer-events-auto flex items-center gap-3 rounded-[10px] border px-4 py-2.5 text-[13px] shadow-xl" style={{ background: t.tone === 'error' ? 'var(--color-bad-bg)' : 'var(--color-desk-3)', borderColor: t.tone === 'error' ? 'var(--color-bad)' : 'var(--color-line-2)', color: t.tone === 'error' ? 'var(--color-bad)' : 'var(--color-ink)' }}>
+            <span>{t.text}</span>
+            {t.action && <button className="font-semibold text-signal underline-offset-2 hover:underline" onClick={() => { t.action!.run(); setToasts((all) => all.filter((x) => x.id !== t.id)); }}>{t.action.label}</button>}
+          </div>
         ))}
       </div>
     </ToastCtx.Provider>
