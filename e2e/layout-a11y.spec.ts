@@ -72,6 +72,25 @@ for (const [w, h] of [[390, 844], [320, 640]] as const) {
     }
     await expect(page.getByRole('button', { name: /Open AI and privacy settings/ })).toBeVisible();
   });
+
+  test(`phone Intake (${w}px): question cards, compact filters and one-question correction`, async ({ page }) => {
+    await page.setViewportSize({ width: w, height: h });
+    await openSample(page);
+    await importSampleQuestionnaire(page, `Phone ${w}`);
+    const cards = page.getByRole('list', { name: 'Questions' });
+    await expect(cards.getByRole('listitem').first()).toContainText('A.1');
+    await expect(page.locator('table')).toHaveCount(0); // no squeezed desktop table
+    await page.getByRole('combobox', { name: 'Section' }).selectOption({ index: 2 });
+    await expect(cards.getByRole('listitem').first()).not.toContainText('A.1');
+    await page.getByRole('combobox', { name: 'Section' }).selectOption('');
+    await cards.getByRole('button', { name: 'Correct this question' }).first().click();
+    const sheet = page.getByRole('dialog', { name: /Question A\.1/ });
+    await sheet.getByLabel('Answer type').selectOption('long_text');
+    await sheet.getByRole('button', { name: 'Save', exact: true }).click();
+    await expect(cards.getByRole('listitem').first()).toContainText('Long answer');
+    const m = await page.evaluate(() => ({ sw: document.scrollingElement!.scrollWidth, iw: window.innerWidth }));
+    expect(m.sw, `Intake at ${w}px must not scroll sideways`).toBeLessThanOrEqual(m.iw + 1);
+  });
 }
 
 test('reduced motion: decorative animations are effectively disabled', async ({ page }) => {

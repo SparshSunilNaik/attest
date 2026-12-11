@@ -127,6 +127,8 @@ function ProjectQuestions({ ws, project }: { ws: Workspace; project: Project }) 
   const job = jobs?.find((j) => j.payload.revisionId === project.questionnaire?.revisionId && (j.status === 'running' || j.status === 'queued'));
   const wide = useMedia('(min-width: 1280px) and (min-height: 600px)');
   const tall = useMedia('(min-height: 860px)');
+  const phone = useMedia('(max-width: 639px)');
+  const [section, setSection] = useState('');
   const { busy, run } = useAction();
   const [page, setPage] = useState(0);
   const [sel, setSel] = useState<string | null>(null);
@@ -136,7 +138,8 @@ function ProjectQuestions({ ws, project }: { ws: Workspace; project: Project }) 
   const [asideOpen, setAsideOpen] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
   const all = questions ?? [];
-  const list = useMemo(() => all.filter(CHECKS.find((c) => c.id === check)!.test), [all, check]);
+  const sections = useMemo(() => [...new Set(all.map((q) => q.section).filter((x): x is string => !!x))], [all]);
+  const list = useMemo(() => all.filter(CHECKS.find((c) => c.id === check)!.test).filter((q) => !section || q.section === section), [all, check, section]);
   const current = all.find((q) => q.id === sel) ?? null;
   const ex = project.extraction;
   const pick = (q: Question) => { setSel(q.id); const i = list.findIndex((x) => x.id === q.id); if (i >= 0) setPage(Math.floor(i / PER)); };
@@ -148,7 +151,7 @@ function ProjectQuestions({ ws, project }: { ws: Workspace; project: Project }) 
     if (dir === 1 && !after) return;
     void run('move', () => api.post(`/workspaces/${ws.id}/questions/${q.id}/move`, { afterQuestionId: after }));
   };
-  const inspector = current ? <QuestionInspector key={current.id} ws={ws} project={project} q={current} onClose={() => setSel(null)} /> : <SkippedList ws={ws} project={project} onAdd={(text) => setAddOpen({ text })} />;
+  const inspector = current ? <QuestionInspector key={current.id} ws={ws} project={project} q={current} onClose={() => setSel(null)} inSheet={!wide} /> : <SkippedList ws={ws} project={project} onAdd={(text) => setAddOpen({ text })} />;
 
   return (
     <div className={`stack-on-narrow grid min-h-0 grid-rows-[minmax(0,1fr)] gap-3 ${wide ? 'grid-cols-[minmax(0,1fr)_360px]' : 'grid-cols-[minmax(0,1fr)]'}`}>
@@ -188,7 +191,27 @@ function ProjectQuestions({ ws, project }: { ws: Workspace; project: Project }) 
             <details className="mt-1.5 text-[12px] text-ink-3"><summary className="cursor-pointer">Map of sections and answer types</summary><IntakeMap list={all} onPick={pick} current={sel} /></details>
           ))}
         </header>
-        <div className="flex flex-wrap items-center gap-1.5 border-b border-line px-4 py-2">
+        {phone && all.length > 0 && (
+          <div className="grid grid-cols-2 gap-2 border-b border-line px-3 py-2.5">
+            <label className="text-[11.5px] text-ink-3">Show
+              <select className="field mt-0.5 py-1.5 text-[13px]" value={check} onChange={(e) => { setCheck(e.target.value as Check); setPage(0); }}>
+                {CHECKS.map((c) => <option key={c.id} value={c.id}>{c.label} ({all.filter(c.test).length})</option>)}
+              </select>
+            </label>
+            <label className="text-[11.5px] text-ink-3">Section
+              <select className="field mt-0.5 py-1.5 text-[13px]" value={section} onChange={(e) => { setSection(e.target.value); setPage(0); }}>
+                <option value="">All sections</option>
+                {sections.map((x) => <option key={x} value={x}>{x}</option>)}
+              </select>
+            </label>
+            <div className="col-span-2 flex flex-wrap gap-2">
+              {checked.size >= 2 && <button className="btn btn-sm" onClick={() => void run('merge', async () => { await api.post(`/workspaces/${ws.id}/projects/${project.id}/questions/merge`, { questionIds: [...checked] }); setChecked(new Set()); }, 'Questions merged.')}>Merge {checked.size} selected</button>}
+              {project.questionnaire && <button className="btn btn-quiet btn-sm" onClick={() => setAsideOpen(true)}>Left out ({ex.skipped?.length ?? 0})</button>}
+              {project.questionnaire && <button className="btn btn-quiet btn-sm" onClick={() => setAddOpen({ text: '' })}>Add a missed question</button>}
+            </div>
+          </div>
+        )}
+        <div className={`flex-wrap items-center gap-1.5 border-b border-line px-4 py-2 ${phone && all.length > 0 ? 'hidden' : 'flex'}`}>
           <span className="mr-1 text-[12px] text-ink-3">Check:</span>
           {CHECKS.map((c) => { const n = all.filter(c.test).length; return <button key={c.id} aria-pressed={check === c.id} onClick={() => { setCheck(c.id); setPage(0); }} className={`tag border ${check === c.id ? 'border-signal bg-desk-4 text-ink' : 'border-line-2 text-ink-3'}`}>{c.label} <span className="tnum">{n}</span></button>; })}
           <span className="flex-1" />
@@ -198,6 +221,37 @@ function ProjectQuestions({ ws, project }: { ws: Workspace; project: Project }) 
         </div>
         <ErrorNote error={error} />
         {!project.questionnaire && all.length === 0 && <Empty title="Import the client’s questionnaire" action={<button className="btn btn-primary" onClick={() => fileRef.current?.click()}>Choose a file</button>}>XLSX, DOCX, PDF, CSV or text. Attest finds the questions and keeps each one’s location (sheet and cell, table row or page). The imported file is never modified.</Empty>}
+        {phone ? (
+          <ol className="flex-1 space-y-2 p-3" aria-label="Questions">
+            {list.slice(page * PER, page * PER + PER).map((q) => {
+              const flags = CHECKS.slice(1, 4).filter((c) => c.test(q));
+              return (
+                <li key={q.id} className={`rounded-[12px] border p-3 ${sel === q.id ? 'border-signal bg-desk-3' : 'border-line'}`}>
+                  <div className="flex items-center gap-2 text-[11.5px]">
+                    <input type="checkbox" className="h-5 w-5" aria-label={`Select ${q.ref ?? q.text}`} checked={checked.has(q.id)} onChange={(e) => { const n = new Set(checked); if (e.target.checked) n.add(q.id); else n.delete(q.id); setChecked(n); }} />
+                    <span className="loc text-ink-2">{q.ref ?? '—'}</span>
+                    <span className="inline-flex items-center gap-1 text-ink-3"><span className="h-[8px] w-[8px] rounded-[2px]" style={{ background: TYPE_TONE[q.type] }} />{QTYPE[q.type]}</span>
+                  </div>
+                  <p className="doc mt-1.5 text-[15px] leading-snug text-ink">{q.text}</p>
+                  {(flags.length > 0 || q.section || q.conditionalOn) && (
+                    <p className="mt-1 flex flex-wrap gap-x-2 text-[11.5px] text-ink-3">
+                      {q.section && <span>{q.section}</span>}
+                      {flags.map((f) => <span key={f.id} className="text-review">{f.label}</span>)}
+                      {q.conditionalOn && <span>if {q.conditionalOn}</span>}
+                    </p>
+                  )}
+                  <div className="mt-2 flex items-center gap-1">
+                    <button className="btn btn-sm min-h-[40px]" onClick={() => setSel(q.id)}>Correct this question</button>
+                    <span className="flex-1" />
+                    <button className="btn btn-quiet min-h-[40px] min-w-[40px] px-2" aria-label={`Move ${q.ref ?? ''} up`} onClick={() => move(q, -1)}>↑</button>
+                    <button className="btn btn-quiet min-h-[40px] min-w-[40px] px-2" aria-label={`Move ${q.ref ?? ''} down`} onClick={() => move(q, 1)}>↓</button>
+                  </div>
+                </li>
+              );
+            })}
+            {all.length > 0 && list.length === 0 && <li className="p-3 text-[13px] text-ink-3">Nothing to check here.</li>}
+          </ol>
+        ) : (
         <div className="pane flex-1">
           <table className="w-full text-left text-[13px]">
             <thead className="sticky top-0 z-10 text-[12px] text-ink-3 [&_th]:bg-desk-2 [&_th]:shadow-[0_1px_0_var(--color-line)]">
@@ -234,6 +288,7 @@ function ProjectQuestions({ ws, project }: { ws: Workspace; project: Project }) 
           </table>
           {all.length > 0 && list.length === 0 && <p className="p-5 text-[13px] text-ink-3">Nothing to check here.</p>}
         </div>
+        )}
         <div className="border-t border-line px-4 py-1.5"><Pager page={page} pages={Math.ceil(list.length / PER)} onPage={setPage} label="Question pages" /></div>
       </section>
       {wide ? <aside className="desk-panel flex min-h-0 flex-col" aria-label="Question inspector">{inspector}</aside>
@@ -243,7 +298,7 @@ function ProjectQuestions({ ws, project }: { ws: Workspace; project: Project }) 
   );
 }
 
-function QuestionInspector({ ws, project, q, onClose }: { ws: Workspace; project: Project; q: Question; onClose: () => void }) {
+function QuestionInspector({ ws, project, q, onClose, inSheet = false }: { ws: Workspace; project: Project; q: Question; onClose: () => void; inSheet?: boolean }) {
   const { busy, run } = useAction();
   const init = () => ({ text: q.text, ref: q.ref ?? '', section: q.section ?? '', type: q.type, options: q.options.join(', '), notes: q.notes, required: q.required, explanationRequired: q.explanationRequired, conditionalOn: q.conditionalOn ?? '', product: q.scope.product ?? '', tier: q.scope.tier ?? '', region: q.scope.region ?? '' });
   const [f, setF] = useState(init);
@@ -252,7 +307,7 @@ function QuestionInspector({ ws, project, q, onClose }: { ws: Workspace; project
   const alt = q.extraction.typeConfidence === 'ambiguous' ? q.extraction.typeAlternatives ?? [] : [];
   return (
     <div className="pane flex h-full flex-col gap-3 p-4">
-      <div className="flex items-center justify-between"><h3 className="text-[14px] font-semibold">Question {q.ref ?? ''}</h3><button className="btn btn-quiet btn-sm" onClick={onClose}>Close</button></div>
+      {!inSheet && <div className="flex items-center justify-between"><h3 className="text-[14px] font-semibold">Question {q.ref ?? ''}</h3><button className="btn btn-quiet btn-sm" onClick={onClose}>Close</button></div>}
       <form className="flex flex-col gap-2.5" onSubmit={(e) => {
         e.preventDefault();
         void run('save', () => api.patch(`/workspaces/${ws.id}/questions/${q.id}`, {

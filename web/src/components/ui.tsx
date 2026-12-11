@@ -128,7 +128,7 @@ export function Sheet({ open, onClose, title, side = 'right', children }: { open
       <button className="flex-1 bg-black/55" aria-label="Close panel" onClick={onClose} style={{ order: side === 'left' ? 2 : 0 }} />
       <div className="slide-in flex h-full w-[min(460px,92vw)] flex-col border-line-2 bg-desk-2 shadow-2xl" style={{ borderLeftWidth: side === 'right' ? 1 : 0, borderRightWidth: side === 'left' ? 1 : 0 }}>
         <header className="flex items-center justify-between border-b border-line px-4 py-3"><h2 className="text-[14.5px] font-semibold">{title}</h2><button className="btn btn-quiet btn-sm" onClick={onClose}>Close</button></header>
-        <div className="min-h-0 flex-1">{children}</div>
+        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">{children}</div>
       </div>
     </div>
   );

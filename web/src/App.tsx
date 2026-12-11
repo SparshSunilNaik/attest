@@ -27,7 +27,7 @@ function PrivacyPill({ wsId }: { wsId: string | null }) {
     <button aria-label={`${label}. Open AI and privacy settings`} className="flex items-center gap-2 rounded-full border px-3 py-1 text-[12.5px] transition-colors hover:bg-desk-3" style={{ borderColor: connected ? 'var(--color-review)' : 'var(--color-line-2)', color: connected ? 'var(--color-review)' : 'var(--color-ink-2)' }}
       onClick={() => go({ area: 'settings', ws: wsId })} title={connected ? 'Connected mode: selected questions and evidence can be sent to OpenRouter when you choose to.' : 'Private mode: no document content leaves this computer.'}>
       <span className="h-2 w-2 rounded-full" style={{ background: connected ? 'var(--color-review)' : 'var(--color-ok)' }} aria-hidden="true" />
-      <span className={connected ? '' : 'hidden xl:inline'}>{label}</span><span className={connected ? 'sr-only' : 'xl:hidden'}>{connected ? '' : 'Private'}</span>
+      <span className="hidden max-w-[34ch] truncate xl:inline" aria-hidden="true">{label}</span><span className="xl:hidden" aria-hidden="true">{connected ? 'Connected' : 'Private'}</span>
     </button>
   );
 }
