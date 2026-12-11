@@ -49,7 +49,7 @@ Measured on scripted walkthroughs with fictional data (not research with real us
 ## State at handover
 
 - Git: every commit is authored and committed by Sparsh Sunil Naik, with no AI attribution; `main` = `origin/main` at the verified release commit (`docs/SESSION-04.1-CHECKPOINTS.md`).
-- Tests: 241 unit and integration tests; 34 browser tests (17 Chromium, 17 WebKit); evaluation integrity gates pass with stored evidence and claim metrics unchanged from Session 03. Firefox is not tested on this machine.
+- Tests: 250 unit and integration tests; 34 browser tests (17 Chromium, 17 WebKit); evaluation integrity gates pass with stored evidence and claim metrics unchanged from Session 03. Firefox is not tested on this machine.
 - Your workspace: schema 4 (unchanged); Private mode; provider none; no key. Backed up and verified at the start of Session 04.1 (`attest-2026-12-11T19-37-47-272Z.attest-backup.zip`) and restarted on the final build at http://127.0.0.1:4317.
 - No real AI requests, model downloads, spending or deployment in Sessions 04 and 04.1.
 
