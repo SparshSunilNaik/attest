@@ -4,6 +4,8 @@ import type { AiStatus, Project, Workspace } from './lib/types.ts';
 import { Spinner, ToastHost } from './components/ui.tsx';
 import { Home } from './pages/Home.tsx';
 import { Mark } from './components/Mark.tsx';
+import { ImportTray } from './components/ImportTray.tsx';
+import { openImport, rememberPlace } from './lib/workflow.ts';
 
 const Knowledge = lazy(() => import('./pages/Knowledge.tsx').then((m) => ({ default: m.Knowledge })));
 const Intake = lazy(() => import('./pages/Intake.tsx').then((m) => ({ default: m.Intake })));
@@ -11,12 +13,14 @@ const Studio = lazy(() => import('./pages/Studio.tsx').then((m) => ({ default: m
 const Delivery = lazy(() => import('./pages/Delivery.tsx').then((m) => ({ default: m.Delivery })));
 const Settings = lazy(() => import('./pages/Settings.tsx').then((m) => ({ default: m.Settings })));
 
+// The workflow in the user's words: what the company knows → what the client asks → the answers → what is sent.
 const AREAS = [
   { id: 'knowledge', label: 'Knowledge' },
-  { id: 'intake', label: 'Intake' },
-  { id: 'studio', label: 'Response Studio' },
-  { id: 'delivery', label: 'Delivery' },
+  { id: 'intake', label: 'Questionnaire' },
+  { id: 'studio', label: 'Answers' },
+  { id: 'delivery', label: 'Export' },
 ] as const;
+
 
 /** Always-visible statement of where AI processing can happen. */
 function PrivacyPill({ wsId }: { wsId: string | null }) {
@@ -46,11 +50,29 @@ export function App() {
     const where = route.area === 'home' ? 'Workspaces' : route.area === 'settings' ? 'Settings' : AREAS.find((a) => a.id === route.area)?.label;
     document.title = [where, ws?.name, 'Attest'].filter(Boolean).join(' · ');
   }, [route.area, ws?.name]);
+  // Remember the last working place (ids only) so returning users can resume.
+  useEffect(() => {
+    if (!route.ws || route.area === 'home' || route.area === 'settings') return;
+    rememberPlace({ ws: route.ws, area: route.area, project: route.project ?? projectId, question: route.question });
+  }, [route.ws, route.area, route.project, route.question, projectId]);
+  // One import tray for the whole app.
+  const [tray, setTray] = useState<{ files: File[]; prefer?: 'questionnaire' | 'knowledge' } | null>(null);
+  const [dragging, setDragging] = useState(false);
+  useEffect(() => {
+    const onOpen = (e: Event) => setTray((e as CustomEvent<{ files: File[]; prefer?: 'questionnaire' | 'knowledge' }>).detail);
+    window.addEventListener('attest:import', onOpen);
+    return () => window.removeEventListener('attest:import', onOpen);
+  }, []);
+  const hasFiles = (e: React.DragEvent) => [...e.dataTransfer.types].includes('Files');
 
   return (
     <ToastHost>
       <a href="#main" className="sr-only focus:not-sr-only focus:absolute focus:left-2 focus:top-2 focus:z-50 focus:rounded-[8px] focus:bg-desk-3 focus:p-2">Skip to workspace</a>
-      <div className="app-shell desk-bg">
+      <div className="app-shell desk-bg"
+        onDragOver={(e) => { if (ws && hasFiles(e)) { e.preventDefault(); setDragging(true); } }}
+        onDragLeave={(e) => { if (e.currentTarget === e.target || !e.relatedTarget) setDragging(false); }}
+        onDrop={(e) => { if (!ws || !hasFiles(e)) return; e.preventDefault(); setDragging(false); openImport([...e.dataTransfer.files], route.area === 'intake' ? 'questionnaire' : undefined); }}>
+        {dragging && <div className="pointer-events-none fixed inset-0 z-40 grid place-items-center bg-desk/80" aria-hidden="true"><p className="doc rounded-[14px] border-2 border-dashed border-signal px-8 py-6 text-[22px] text-ink">Drop to import into {ws?.name}</p></div>}
         <header className="flex flex-wrap items-center gap-x-3 border-b border-line bg-[#0c161a]/90 px-4 lg:flex-nowrap xl:gap-x-5" style={{ minHeight: 52 }}>
           <a href="#/" className="flex items-center gap-2 py-3 text-[17px] font-bold tracking-[.01em] text-ink" aria-label="Attest — workspaces"><Mark /> Attest</a>
           <nav className="no-scrollbar order-last -mx-4 flex w-[calc(100%+2rem)] gap-x-4 overflow-x-auto px-4 [mask-image:linear-gradient(to_right,black_88%,transparent)] md:[mask-image:none] lg:order-none lg:mx-0 lg:w-auto lg:min-w-0 lg:px-0 xl:gap-x-5" aria-label="Primary">
@@ -85,6 +107,7 @@ export function App() {
             {ws && route.area === 'delivery' && <Delivery ws={ws} projects={projects} projectId={projectId} />}
           </Suspense>
         </main>
+        {ws && <ImportTray ws={ws} files={tray?.files ?? []} prefer={tray?.prefer} open={!!tray} onClose={() => setTray(null)} />}
       </div>
     </ToastHost>
   );

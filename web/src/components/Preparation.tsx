@@ -2,6 +2,7 @@ import { api } from '../lib/api.ts';
 import { go, useResource } from '../lib/hooks.ts';
 import type { Workspace } from '../lib/types.ts';
 import { useAction } from './ui.tsx';
+import { openImport } from '../lib/workflow.ts';
 
 /**
  * Workspace preparation (Session 03): what to do next, shown where a workspace is still empty or sparse.
@@ -53,9 +54,9 @@ export function EvidencePath({ compact = false }: { compact?: boolean }) {
 /** Next steps for a workspace, each with its real status. */
 export function PreparationSteps({ ws, sources, questionnaires, onImport }: { ws: Workspace; sources: number; questionnaires: number; onImport?: () => void }) {
   const steps = [
-    { n: 1, title: 'Add the company’s knowledge', done: sources > 0, detail: sources ? `${sources} source${sources === 1 ? '' : 's'} in the vault` : 'Policies, specifications, past answers', action: onImport ? <button className="btn btn-sm" onClick={onImport}>Import sources</button> : <button className="btn btn-sm" onClick={() => go({ ws: ws.id, area: 'knowledge' })}>Open the vault</button> },
-    { n: 2, title: 'Import the client’s questionnaire', done: questionnaires > 0, detail: questionnaires ? `${questionnaires} questionnaire${questionnaires === 1 ? '' : 's'}` : 'XLSX, DOCX, PDF or CSV', action: <button className="btn btn-sm" onClick={() => go({ ws: ws.id, area: 'intake' })}>Go to Intake</button> },
-    { n: 3, title: 'Answer with evidence, then approve', done: false, detail: questionnaires ? 'Ready in Response Studio' : 'Opens once a questionnaire is imported', action: questionnaires ? <button className="btn btn-sm" onClick={() => go({ ws: ws.id, area: 'studio' })}>Open Response Studio</button> : null },
+    { n: 1, title: 'Add the company’s knowledge', done: sources > 0, detail: sources ? `${sources} source${sources === 1 ? '' : 's'} in the vault` : 'Policies, specifications, past answers', action: onImport ? <button className="btn btn-sm" onClick={onImport}>Import files</button> : <button className="btn btn-sm" onClick={() => go({ ws: ws.id, area: 'knowledge' })}>Open the vault</button> },
+    { n: 2, title: 'Import the client’s questionnaire', done: questionnaires > 0, detail: questionnaires ? `${questionnaires} questionnaire${questionnaires === 1 ? '' : 's'}` : 'XLSX, DOCX, PDF or CSV', action: <button className="btn btn-sm" onClick={() => openImport([], 'questionnaire')}>Import questionnaire</button> },
+    { n: 3, title: 'Answer with evidence, then approve', done: false, detail: questionnaires ? 'Ready in Answers' : 'Opens once a questionnaire is imported', action: questionnaires ? <button className="btn btn-sm" onClick={() => go({ ws: ws.id, area: 'studio' })}>Start answering</button> : null },
   ];
   return (
     <ol className="grid gap-2" aria-label="Preparing this workspace">

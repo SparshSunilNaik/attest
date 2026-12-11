@@ -5,6 +5,24 @@ import { ACTION_LABEL, REVIEW, relTime } from '../lib/format.ts';
 import type { Activity, Project, ReviewState, Workspace } from '../lib/types.ts';
 import { Pager, Spinner, StateGlyph, useAction } from '../components/ui.tsx';
 import { Mark } from '../components/Mark.tsx';
+import { lastPlace, openImport } from '../lib/workflow.ts';
+
+const AREA_LABEL: Record<string, string> = { knowledge: 'Knowledge', intake: 'Questionnaire', studio: 'Answers', delivery: 'Export' };
+const list0 = (w: Workspace[] | null | undefined) => w ?? [];
+
+/** Choose or drop files to start: creates a workspace and opens the import list. */
+function StartWithFiles({ onFiles, busy, big = false }: { onFiles: (f: File[]) => void; busy: boolean; big?: boolean }) {
+  const [over, setOver] = useState(false);
+  return (
+    <label className={`flex cursor-pointer flex-col items-center justify-center rounded-[12px] border-2 border-dashed text-center transition-colors ${over ? 'border-signal bg-desk-3' : 'border-line-2 hover:border-signal'} ${big ? 'min-h-[150px] w-full max-w-[520px] p-6' : 'p-3'}`}
+      onDragOver={(e) => { e.preventDefault(); e.stopPropagation(); setOver(true); }} onDragLeave={() => setOver(false)}
+      onDrop={(e) => { e.preventDefault(); e.stopPropagation(); setOver(false); if (e.dataTransfer.files.length) onFiles([...e.dataTransfer.files]); }}>
+      <input type="file" multiple className="sr-only" accept=".pdf,.docx,.xlsx,.csv,.txt,.md" onChange={(e) => { if (e.target.files?.length) onFiles([...e.target.files]); }} disabled={busy} />
+      <span className={`${big ? 'doc text-[19px]' : 'text-[13.5px] font-semibold'} text-ink`}>{busy ? 'Creating the workspace…' : 'Start with your files'}</span>
+      <span className="mt-0.5 text-[12px] text-ink-3">Drop policies and the questionnaire here, or choose them</span>
+    </label>
+  );
+}
 
 const ORDER: ReviewState[] = ['approved', 'needs_review', 'draft', 'revision_requested', 'needs_evidence', 'unanswered'];
 /** Collapse consecutive identical actions ("indexed a source ×8"). */
@@ -77,17 +95,26 @@ function Dossier({ w }: { w: Workspace }) {
 export function Home({ workspaces, missing }: { workspaces: Workspace[] | null; missing?: boolean }) {
   const { busy, run } = useAction();
   const [creating, setCreating] = useState(false);
-  const [f, setF] = useState({ name: '', products: '', tiers: '', reviewer: '' });
+  const [f, setF] = useState({ name: '' });
+  const last = lastPlace();
+  const lastWs = last ? list0(workspaces).find((w) => w.id === last.ws) : undefined;
   const [page, setPage] = useState(0);
   const { data: activity } = useResource<Activity[]>('/activity?limit=30');
   const { data: system } = useResource<{ dataDir: string; encryption: string; network: string }>('/system');
   const PER = 4;
   const list = workspaces ?? [];
-  const split = (v: string) => v.split(',').map((x) => x.trim()).filter(Boolean);
 
   const create = () => run('create', async () => {
-    const w = await api.post<Workspace>('/workspaces', { name: f.name, products: split(f.products), tiers: split(f.tiers), reviewerName: f.reviewer });
+    const w = await api.post<Workspace>('/workspaces', { name: f.name, reviewerName: '' });
     go({ ws: w.id, area: 'knowledge' });
+  });
+  // Start from files: a workspace is created with a provisional name (rename it any time in Settings).
+  const startWithFiles = (files: File[]) => run('start', async () => {
+    const taken = new Set(list.map((w) => w.name));
+    let name = 'Untitled workspace'; for (let i = 2; taken.has(name); i++) name = `Untitled workspace ${i}`;
+    const w = await api.post<Workspace>('/workspaces', { name, reviewerName: '' });
+    go({ ws: w.id, area: 'knowledge' });
+    openImport(files);
   });
   const sample = () => run('sample', async () => {
     const r = await api.post<{ workspace: Workspace }>('/workspaces/sample');
@@ -107,11 +134,12 @@ export function Home({ workspaces, missing }: { workspaces: Workspace[] | null; 
         </header>
         {!workspaces && <Spinner label="Loading workspaces…" />}
         {workspaces?.length === 0 && (
-          <div className="desk-panel flex flex-1 flex-col items-center justify-center gap-3 p-8 text-center">
+          <div className="desk-panel flex flex-1 flex-col items-center justify-center gap-4 p-8 text-center">
             <Mark size={44} />
-            <p className="doc text-[22px] text-ink">No workspaces yet</p>
-            <p className="max-w-[52ch] text-[14px] text-ink-2">Create a workspace for your company, or open the fictional sample company to walk through the full workflow first.</p>
-            <div className="flex gap-2"><button className="btn btn-primary" onClick={() => setCreating(true)}>Create a workspace</button><button className="btn" onClick={() => void sample()} disabled={busy === 'sample'}>{busy === 'sample' ? 'Creating…' : 'Open the sample company'}</button></div>
+            <p className="doc text-[24px] text-ink">Answer a security questionnaire from your own documents</p>
+            <p className="max-w-[60ch] text-[14px] text-ink-2">Add your company’s policies and the client’s questionnaire. Attest finds the passages that answer each question, drafts only what it can cite, and you approve every answer before it is exported.</p>
+            <StartWithFiles busy={busy === 'start'} onFiles={(fs) => void startWithFiles(fs)} big />
+            <p className="text-[13px] text-ink-2">or <button className="font-semibold text-signal underline-offset-2 hover:underline" onClick={() => void sample()} disabled={busy === 'sample'}>{busy === 'sample' ? 'creating the sample…' : 'try the fictional sample company'}</button> first.</p>
           </div>
         )}
         <div className={`pane -mx-1 grid min-h-0 flex-1 grid-cols-1 content-start gap-4 px-1 pb-1 ${list.length > 1 ? 'xl:grid-cols-2' : ''}`} tabIndex={list.length ? 0 : -1} aria-label="Workspace list">
@@ -122,20 +150,24 @@ export function Home({ workspaces, missing }: { workspaces: Workspace[] | null; 
         <section className="desk-panel p-5">
           {!creating ? (
             <>
-              <h2 className="text-[15px] font-semibold">Start something</h2>
+              <h2 className="text-[15px] font-semibold">{lastWs ? 'Pick up where you left off' : 'Start'}</h2>
               <div className="mt-3 flex flex-col gap-2">
-                <button className="btn btn-primary justify-start" onClick={() => setCreating(true)}>New company workspace</button>
+                {lastWs && last && (
+                  <button className="btn btn-primary justify-start whitespace-normal text-left" onClick={() => go({ ws: last.ws, area: last.area as never, project: last.project, question: last.question })}>
+                    Resume: {lastWs.name} · {AREA_LABEL[last.area] ?? 'workspace'}
+                  </button>
+                )}
+                <StartWithFiles busy={busy === 'start'} onFiles={(fs) => void startWithFiles(fs)} />
                 <button className="btn justify-start" onClick={() => void sample()} disabled={busy === 'sample'}>{busy === 'sample' ? 'Creating…' : 'Open the sample company'}</button>
+                <button className="btn btn-quiet btn-sm justify-start" onClick={() => setCreating(true)}>New empty workspace</button>
                 <p className="text-[12px] text-ink-3">The sample (Velloran Software) is entirely fictional and includes a superseded policy, a real conflict and an old answer with no current proof.</p>
               </div>
             </>
           ) : (
             <form className="flex flex-col gap-2.5" onSubmit={(e) => { e.preventDefault(); void create(); }}>
-              <h2 className="text-[15px] font-semibold">New company workspace</h2>
-              <label className="label">Company name<input className="field mt-1" required autoFocus value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} autoComplete="organization" /></label>
-              <label className="label">Products (comma-separated)<input className="field mt-1" value={f.products} onChange={(e) => setF({ ...f, products: e.target.value })} placeholder="e.g. Core platform, Mobile app" autoComplete="off" /></label>
-              <label className="label">Plans or tiers (comma-separated)<input className="field mt-1" value={f.tiers} onChange={(e) => setF({ ...f, tiers: e.target.value })} placeholder="e.g. Starter, Team, Enterprise" autoComplete="off" /></label>
-              <label className="label">Your name as reviewer<input className="field mt-1" value={f.reviewer} onChange={(e) => setF({ ...f, reviewer: e.target.value })} placeholder="Recorded on approvals" autoComplete="name" /></label>
+              <h2 className="text-[15px] font-semibold">New empty workspace</h2>
+              <label className="label">Company name<input className="field mt-1" required autoFocus value={f.name} onChange={(e) => setF({ name: e.target.value })} autoComplete="organization" /></label>
+              <p className="text-[12px] text-ink-3">Products, plans and regions can be added later in Settings; Attest asks for your name when you first approve an answer.</p>
               <div className="flex gap-2"><button className="btn btn-primary" disabled={!f.name.trim() || busy === 'create'} aria-busy={busy === 'create'}>Create workspace</button><button type="button" className="btn btn-quiet" onClick={() => setCreating(false)}>Cancel</button></div>
             </form>
           )}
@@ -152,7 +184,7 @@ export function Home({ workspaces, missing }: { workspaces: Workspace[] | null; 
             ))}
           </ol>
         </section>
-        <p className="px-1 text-[12px] leading-relaxed text-ink-3">{system ? <>Data stays in <span className="loc break-all" translate="no">{system.dataDir}</span>. {system.encryption}</> : ' '}</p>
+        <p className="px-1 text-[12px] leading-relaxed text-ink-3" title={system?.dataDir}>Everything stays on this computer. {system?.encryption ?? ''}</p>
       </aside>
     </div>
   );

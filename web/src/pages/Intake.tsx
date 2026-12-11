@@ -165,7 +165,7 @@ function ProjectQuestions({ ws, project }: { ws: Workspace; project: Project }) 
             <div className="flex flex-wrap gap-2">
               {ws.isSample && !project.questionnaire && <button className="btn btn-sm" disabled={busy === 'sample'} onClick={() => void run('sample', () => api.post(`/workspaces/${ws.id}/projects/${project.id}/questionnaire/sample`), 'Sample questionnaire imported.')}>Use the sample questionnaire</button>}
               <button className={`btn btn-sm ${project.questionnaire ? '' : 'btn-primary'}`} onClick={() => fileRef.current?.click()} disabled={busy === 'upload'}>{project.questionnaire ? 'Replace file…' : 'Import questionnaire'}</button>
-              {all.length > 0 && <button className="btn btn-primary btn-sm" onClick={() => go({ area: 'studio', ws: ws.id, project: project.id, question: all[0]!.id })}>Answer in Response Studio</button>}
+              {all.length > 0 && <button className="btn btn-primary btn-sm" onClick={() => go({ area: 'studio', ws: ws.id, project: project.id, question: all[0]!.id })}>Start answering</button>}
               <input ref={fileRef} type="file" className="hidden" accept=".xlsx,.docx,.pdf,.csv,.txt,.md" onChange={(e) => { const f = e.target.files?.[0]; if (f) void upload(f); e.target.value = ''; }} />
             </div>
           </div>
@@ -220,7 +220,7 @@ function ProjectQuestions({ ws, project }: { ws: Workspace; project: Project }) 
           {project.questionnaire && <button className="btn btn-quiet btn-sm" onClick={() => setAddOpen({ text: '' })}>Add a missed question</button>}
         </div>
         <ErrorNote error={error} />
-        {!project.questionnaire && all.length === 0 && <Empty title="Import the client’s questionnaire" action={<button className="btn btn-primary" onClick={() => fileRef.current?.click()}>Choose a file</button>}>XLSX, DOCX, PDF, CSV or text. Attest finds the questions and keeps each one’s location (sheet and cell, table row or page). The imported file is never modified.</Empty>}
+        {!project.questionnaire && all.length === 0 && <Empty title="Import the client’s questionnaire" action={<button className="btn btn-primary" onClick={() => fileRef.current?.click()}>Choose the file</button>}>XLSX, DOCX, PDF, CSV or text. Attest finds the questions and keeps each one’s location (sheet and cell, table row or page). The imported file is never modified.</Empty>}
         {phone ? (
           <ol className="flex-1 space-y-2 p-3" aria-label="Questions">
             {list.slice(page * PER, page * PER + PER).map((q) => {

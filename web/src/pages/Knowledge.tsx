@@ -5,6 +5,7 @@ import { AUTHORITY, age, fmtBytes, fmtDate, fmtDateTime, fmtLoc } from '../lib/f
 import type { Authority, Disagreement, Doc, DocDetail, SearchResult, Workspace } from '../lib/types.ts';
 import { AuthorityTag, Dialog, Empty, ErrorNote, Spinner, useAction } from '../components/ui.tsx';
 import { PaperReader } from '../components/PaperReader.tsx';
+import { openImport } from '../lib/workflow.ts';
 import { Preparation, PreparationSteps, TopicCoverage, useCoverage } from '../components/Preparation.tsx';
 
 function SparseCoverage({ ws, onSearch }: { ws: Workspace; onSearch: (q: string) => void }) {
@@ -23,10 +24,21 @@ export function Knowledge({ ws, docId }: { ws: Workspace; docId: string | null }
   useEffect(() => { setPoll(pending ? 1200 : 0); }, [pending]);
   const [view, setView] = useLocalPref<'shelf' | 'list'>('vault.view', 'shelf');
   const [groupBy, setGroupBy] = useLocalPref<'authority' | 'product'>('vault.group', 'authority');
-  const [uploadOpen, setUploadOpen] = useState(false);
   const [search, setSearch] = useState<{ q: string; documentId: string | null } | null>(null);
   const [focus, setFocus] = useState<{ start: number; end: number; revisionId: string } | null>(null);
   const [q, setQ] = useState('');
+  // Live search: results follow typing (local index, debounced); Enter still works.
+  useEffect(() => {
+    const t = q.trim();
+    if (t.length < 3) return;
+    const h = setTimeout(() => setSearch((s) => (s && s.q === t ? s : { q: t, documentId: s?.documentId ?? null })), 280);
+    return () => clearTimeout(h);
+  }, [q]);
+  useEffect(() => {
+    const k = (e: KeyboardEvent) => { const el = e.target as HTMLElement; if (e.key === '/' && !['INPUT', 'TEXTAREA', 'SELECT'].includes(el.tagName) && !document.querySelector('[role="dialog"]')) { e.preventDefault(); document.getElementById('vault-q')?.focus(); } };
+    window.addEventListener('keydown', k);
+    return () => window.removeEventListener('keydown', k);
+  }, []);
 
   const openPassage = async (pid: number) => {
     const p = await api.get<{ documentId: string; revisionId: string; segStart: number; segEnd: number }>(`/workspaces/${ws.id}/passages/${pid}`);
@@ -44,8 +56,7 @@ export function Knowledge({ ws, docId }: { ws: Workspace; docId: string | null }
         )}
         <form role="search" className="flex min-w-[220px] flex-1 items-center gap-2 sm:max-w-[520px]" onSubmit={(e) => { e.preventDefault(); if (q.trim()) setSearch({ q: q.trim(), documentId: null }); }}>
           <label className="sr-only" htmlFor="vault-q">Search evidence</label>
-          <input id="vault-q" className="field py-1.5" placeholder="Search what your documents say…" value={q} onChange={(e) => setQ(e.target.value)} autoComplete="off" />
-          <button className="btn btn-sm">Search</button>
+          <input id="vault-q" className="field py-1.5" type="search" placeholder="Search what your documents say…  /" value={q} onChange={(e) => setQ(e.target.value)} autoComplete="off" />
         </form>
         {!docId && (
           <div className="ml-auto flex flex-wrap items-center gap-2">
@@ -53,19 +64,19 @@ export function Knowledge({ ws, docId }: { ws: Workspace; docId: string | null }
               {(['shelf', 'list'] as const).map((v) => <button key={v} className={`rounded-[7px] px-2.5 py-1 text-[12.5px] ${view === v ? 'bg-desk-4 text-ink' : 'text-ink-3'}`} aria-pressed={view === v} onClick={() => setView(v)}>{v === 'shelf' ? 'Shelf' : 'List'}</button>)}
             </div>
             <label className="text-[12.5px] text-ink-3">Group by <select className="ml-1 rounded-[7px] border border-line-2 bg-desk px-2 py-1 text-ink" value={groupBy} onChange={(e) => setGroupBy(e.target.value as 'authority' | 'product')}><option value="authority">Authority</option><option value="product">Product</option></select></label>
-            <button className="btn btn-primary btn-sm" onClick={() => setUploadOpen(true)}>Import sources</button>
+            <button className="btn btn-primary btn-sm" onClick={() => openImport()}>Import files</button>
           </div>
         )}
       </div>
       <div className="min-h-0 flex-1">
         {docId ? <Reader ws={ws} docId={docId} focus={focus} onSearchWithin={(text) => setSearch({ q: text, documentId: docId })} />
           : !docs ? <div className="p-6"><Spinner label="Loading sources…" /></div>
-          : docs.length === 0 ? <Preparation ws={ws} title="Build the evidence your answers will cite" lead="Import the company’s policies, specifications and past answers, and mark each one’s authority. Only approved, current sources can stand as proof; the rest stays visible as context." sources={0} questionnaires={ws.counts.projects} onImport={() => setUploadOpen(true)} />
+          : docs.length === 0 ? <Preparation ws={ws} title="Build the evidence your answers will cite" lead="Import the company’s policies, specifications and past answers, and mark each one’s authority. Only approved, current sources can stand as proof; the rest stays visible as context." sources={0} questionnaires={ws.counts.projects} onImport={() => openImport()} />
           : view === 'shelf' && docs.length <= 3 ? (
             <div className="stack-on-narrow grid h-full grid-cols-[minmax(0,1fr)] grid-rows-[minmax(0,1fr)] md:grid-cols-[minmax(0,1fr)_minmax(300px,360px)]">
               <Shelf ws={ws} docs={docs} groupBy={groupBy} />
               <aside className="pane border-line p-4 md:border-l" aria-label="Next steps">
-                <PreparationSteps ws={ws} sources={docs.length} questionnaires={ws.counts.projects} onImport={() => setUploadOpen(true)} />
+                <PreparationSteps ws={ws} sources={docs.length} questionnaires={ws.counts.projects} onImport={() => openImport()} />
                 <div className="mt-5"><SparseCoverage ws={ws} onSearch={(q) => setSearch({ q, documentId: null })} /></div>
               </aside>
             </div>
@@ -74,7 +85,6 @@ export function Knowledge({ ws, docId }: { ws: Workspace; docId: string | null }
           : <DocList ws={ws} docs={docs} />}
       </div>
       {search && <SearchInspector ws={ws} initial={search} onClose={() => setSearch(null)} onOpen={(pid) => void openPassage(pid)} />}
-      <UploadDialog ws={ws} open={uploadOpen} onClose={() => setUploadOpen(false)} />
     </div>
   );
 }
@@ -313,52 +323,6 @@ function AuthorityPicker({ value, onChange }: { value: Authority; onChange: (a: 
   );
 }
 
-function UploadDialog({ ws, open, onClose }: { ws: Workspace; open: boolean; onClose: () => void }) {
-  const { busy, run } = useAction();
-  const [files, setFiles] = useState<File[]>([]);
-  const [authority, setAuthority] = useState<Authority>('unreviewed');
-  const [scope, setScope] = useState('');
-  const [effectiveDate, setEffective] = useState('');
-  const [reviewDate, setReview] = useState('');
-  const [results, setResults] = useState<string[]>([]);
-  const submit = () => run('upload', async () => {
-    const out: string[] = [];
-    for (const f of files) {
-      try {
-        const r = await api.upload<{ deduplicated: boolean }>(`/workspaces/${ws.id}/documents`, f, { authority, scope, effectiveDate, reviewDate });
-        out.push(`${f.name}: ${r.deduplicated ? 'already imported (identical file); kept the existing copy' : 'imported, indexing…'}`);
-      } catch (e) { out.push(`${f.name}: ${(e as Error).message}`); }
-    }
-    setResults(out);
-    setFiles([]);
-  });
-  return (
-    <Dialog open={open} onClose={() => { setResults([]); onClose(); }} title="Import knowledge sources" wide
-      footer={<button className="btn btn-primary" disabled={!files.length || busy === 'upload'} aria-busy={busy === 'upload'} onClick={() => void submit()}>{busy === 'upload' ? 'Importing…' : `Import ${files.length || ''} file${files.length === 1 ? '' : 's'}`}</button>}>
-      <div className="grid gap-6 md:grid-cols-2">
-        <div className="flex flex-col gap-3">
-          <label className="flex min-h-[150px] cursor-pointer flex-col items-center justify-center rounded-[12px] border-2 border-dashed border-line-2 bg-desk p-4 text-center text-[13px] text-ink-2 hover:border-signal">
-            <input type="file" multiple className="sr-only" accept=".pdf,.docx,.xlsx,.csv,.txt,.md" onChange={(e) => setFiles([...(e.target.files ?? [])])} />
-            <span className="doc text-[17px] text-ink">Choose files</span>
-            PDF, DOCX, XLSX, CSV, TXT or Markdown. Copies are kept privately on this computer.
-          </label>
-          <ul className="text-[13px]">{files.map((f) => <li key={f.name}>{f.name} <span className="text-ink-3">{fmtBytes(f.size)}</span></li>)}</ul>
-          {results.length > 0 && <ul className="space-y-1 text-[12.5px]" aria-live="polite">{results.map((r) => <li key={r}>{r}</li>)}</ul>}
-        </div>
-        <div className="flex flex-col gap-3">
-          <AuthorityPicker value={authority} onChange={setAuthority} />
-          <label className="label">Applies to product
-            <select className="field mt-1" value={scope} onChange={(e) => setScope(e.target.value)}><option value="">Whole company</option>{ws.products.map((p) => <option key={p}>{p}</option>)}</select>
-          </label>
-          <div className="grid grid-cols-2 gap-3">
-            <label className="label">Effective date<input type="date" className="field mt-1" value={effectiveDate} onChange={(e) => setEffective(e.target.value)} /></label>
-            <label className="label">Review or expiry date<input type="date" className="field mt-1" value={reviewDate} onChange={(e) => setReview(e.target.value)} /></label>
-          </div>
-        </div>
-      </div>
-    </Dialog>
-  );
-}
 
 /* ----------------------------------------------------------------- contextual search */
 
@@ -408,6 +372,7 @@ function SearchInspector({ ws, initial, onClose, onOpen }: { ws: Workspace; init
   const [within, setWithin] = useState(initial.documentId);
   const [diag, setDiag] = useState(false);
   useEffect(() => { setQ(initial.q); setSubmitted(initial.q); setWithin(initial.documentId); }, [initial]);
+  useEffect(() => { const t = q.trim(); if (t.length < 3 || t === submitted) return; const h = setTimeout(() => setSubmitted(t), 280); return () => clearTimeout(h); }, [q]); // eslint-disable-line react-hooks/exhaustive-deps
   const params = new URLSearchParams({ q: submitted, limit: '12' });
   if (auth.length) params.set('authority', auth.join(','));
   if (product) params.set('scope', product);
@@ -424,8 +389,7 @@ function SearchInspector({ ws, initial, onClose, onOpen }: { ws: Workspace; init
         <div className="flex items-center justify-between"><h2 className="text-[15px] font-semibold">Search evidence</h2><button className="btn btn-quiet btn-sm" onClick={onClose}>Close</button></div>
         <form className="mt-2 flex gap-2" role="search" onSubmit={(e) => { e.preventDefault(); setSubmitted(q.trim()); }}>
           <label className="sr-only" htmlFor="insp-q">Search query</label>
-          <input id="insp-q" className="field" value={q} onChange={(e) => setQ(e.target.value)} autoComplete="off" />
-          <button className="btn">Search</button>
+          <input id="insp-q" className="field" type="search" value={q} onChange={(e) => setQ(e.target.value)} autoComplete="off" />
         </form>
         <div className="mt-2.5 flex flex-wrap gap-1" role="group" aria-label="Authority filter">
           {AUTHS.filter((a) => a !== 'superseded').map((a) => <button key={a} aria-pressed={auth.includes(a)} onClick={() => setAuth(auth.includes(a) ? auth.filter((x) => x !== a) : [...auth, a])} className={`tag border ${auth.includes(a) ? 'border-signal bg-desk-4 text-ink' : 'border-line-2 text-ink-3'}`}>{AUTHORITY[a].label}</button>)}
