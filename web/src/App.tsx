@@ -1,7 +1,7 @@
-import { lazy, Suspense, useEffect, useState } from 'react';
+import { Fragment, lazy, Suspense, useEffect, useState } from 'react';
 import { go, useResource, useRoute } from './lib/hooks.ts';
 import type { AiStatus, Project, Workspace } from './lib/types.ts';
-import { Spinner, ToastHost } from './components/ui.tsx';
+import { Dialog, KBD, Spinner, ToastHost } from './components/ui.tsx';
 import { Home } from './pages/Home.tsx';
 import { Mark } from './components/Mark.tsx';
 import { ImportTray } from './components/ImportTray.tsx';
@@ -12,6 +12,17 @@ const Intake = lazy(() => import('./pages/Intake.tsx').then((m) => ({ default: m
 const Studio = lazy(() => import('./pages/Studio.tsx').then((m) => ({ default: m.Studio })));
 const Delivery = lazy(() => import('./pages/Delivery.tsx').then((m) => ({ default: m.Delivery })));
 const Settings = lazy(() => import('./pages/Settings.tsx').then((m) => ({ default: m.Settings })));
+
+const SHORTCUTS: [string, string][] = [
+  ['/', 'Search: questions in Answers, documents in Knowledge'],
+  ['n', 'Next unresolved question'],
+  ['j k', 'Next or previous question'],
+  ['e', 'Edit the answer'],
+  ['⌘S', 'Save the answer as a new revision'],
+  ['Esc', 'Close the editor (when nothing changed) or a dialog'],
+  ['[ ]', 'Previous or next statement and its proof'],
+  ['?', 'Show or hide this list'],
+];
 
 // The workflow in the user's words: what the company knows → what the client asks → the answers → what is sent.
 const AREAS = [
@@ -63,6 +74,15 @@ export function App() {
     window.addEventListener('attest:import', onOpen);
     return () => window.removeEventListener('attest:import', onOpen);
   }, []);
+  const [keys, setKeys] = useState(false);
+  useEffect(() => {
+    const k = (e: KeyboardEvent) => {
+      const el = e.target as HTMLElement;
+      if (e.key === '?' && !['INPUT', 'TEXTAREA', 'SELECT'].includes(el.tagName) && !el.isContentEditable) { e.preventDefault(); setKeys((v) => !v); }
+    };
+    window.addEventListener('keydown', k);
+    return () => window.removeEventListener('keydown', k);
+  }, []);
   const hasFiles = (e: React.DragEvent) => [...e.dataTransfer.types].includes('Files');
 
   return (
@@ -107,6 +127,11 @@ export function App() {
             {ws && route.area === 'delivery' && <Delivery ws={ws} projects={projects} projectId={projectId} />}
           </Suspense>
         </main>
+        <Dialog open={keys} onClose={() => setKeys(false)} title="Keyboard shortcuts">
+          <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-[13px]">
+            {SHORTCUTS.map(([k, d]) => <Fragment key={d}><dt className="text-right">{k.split(' ').map((x) => <KBD key={x}>{x}</KBD>)}</dt><dd className="text-ink-2">{d}</dd></Fragment>)}
+          </dl>
+        </Dialog>
         {ws && <ImportTray ws={ws} files={tray?.files ?? []} prefer={tray?.prefer} open={!!tray} onClose={() => setTray(null)} />}
       </div>
     </ToastHost>

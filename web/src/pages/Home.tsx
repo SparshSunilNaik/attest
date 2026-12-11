@@ -85,7 +85,7 @@ function Dossier({ w }: { w: Workspace }) {
         <span>{w.lastActivity ? `Last: ${ACTION_LABEL[w.lastActivity.action] ?? w.lastActivity.action} ${relTime(w.lastActivity.at)}` : 'No activity yet'}</span>
         <span className="flex gap-1">
           <button className="btn btn-quiet btn-sm" onClick={() => go({ ws: w.id, area: 'knowledge' })}>Knowledge</button>
-          <button className="btn btn-quiet btn-sm" onClick={() => go({ ws: w.id, area: 'delivery' })}>Delivery</button>
+          <button className="btn btn-quiet btn-sm" onClick={() => go({ ws: w.id, area: 'delivery' })}>Export</button>
         </span>
       </footer>
     </article>
