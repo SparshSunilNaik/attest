@@ -108,3 +108,20 @@ Status key: **Auto** = covered by an automated test that passed in the final `ve
 | 50 | Git authorship | Done | Every Session 03 commit is by Sparsh Sunil Naik (checked by the push hook and `git log`) |
 | 51 | No AI attribution | Done | Push hook; `git log` search |
 | 52 | Remote main matches the final verified commit | Done | `docs/HANDOVER.md` |
+
+## Sessions 04 and 04.1 (0.3.0-rc.3)
+
+| # | Item | Status | How to check |
+| --- | --- | --- | --- |
+| 53 | Files-first start, one import list, Resume | Done | First screen → **Start with your files**; reload → **Resume** |
+| 54 | Review queue, find (`/`), next unresolved (`n`), **Approve and next** only for fully supported answers | Done | Answers; `docs/UX-RESULTS.md` |
+| 55 | Undecided Yes/No, team notes and placeholders cannot be approved; partial support and changed evidence need the dialog | Done | Server tests `server/test/integrity.test.ts`; try approving "TBD" |
+| 56 | Client submission contains questions and approved answers only | Done | Export → Client submission; tests `server/test/exports-s041.test.ts` (17 kinds of internal content, every format) |
+| 57 | Evidence package contains only the citations you tick | Done | Export → Evidence package → Select evidence |
+| 58 | Internal review package is labelled INTERNAL and marks drafts | Done | Export → Internal review |
+| 59 | A completed workbook that fails its integrity check is not created | Done | Forced-failure test in `server/test/exports-s041.test.ts` |
+| 60 | Verification tiles never look green under a "Not supported" verdict | Done | `web/src/lib/verdict.test.ts`; select an unsupported statement |
+| 61 | Names and edited question fields are checked before client exports; the client's own wording is not flagged | Done | `server/test/exports-s041.test.ts` (metadata) |
+| 62 | Test runs leave no temporary folders; old test folders cleaned safely | Done | `node scripts/clean-test-temp.mjs` (dry run) |
+| 63 | No real AI requests, model downloads or spending in Sessions 04 and 04.1 | Done | `docs/SESSION-04-CHECKPOINTS.md`, `docs/SESSION-04.1-CHECKPOINTS.md` |
+| 64 | Engineering frozen; status internal beta / assisted human-reviewed workflow | Done | `PROJECT-STATUS.md` |

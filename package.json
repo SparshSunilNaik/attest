@@ -1,7 +1,7 @@
 {
   "name": "attest",
   "private": true,
-  "version": "0.3.0-rc.2",
+  "version": "0.3.0-rc.3",
   "description": "Attest — evidence-grounded RFP and security questionnaire workspace. Every answer. Backed by evidence.",
   "type": "module",
   "packageManager": "pnpm@12.28.0",

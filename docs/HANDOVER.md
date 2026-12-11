@@ -1,8 +1,16 @@
-# Session 04 handover (2026-12-12)
+# Handover (Session 04.1, 2026-12-12)
 
-**Version 0.3.0-rc.2, a local release candidate.** Recommended status is unchanged: **internal beta / assisted manual workflow**. Session 04 made the existing workflow easier to use; it did not widen what the intelligence engine does, change evidence thresholds or evaluation expectations, or change the database schema.
+**Version 0.3.0-rc.3, the final local release candidate. Engineering frozen — internal beta / assisted human-reviewed workflow.** See `PROJECT-STATUS.md` for the freeze record, limitations, priorities and conditions for any commercial release.
 
-## What changed for you
+## Session 04.1 (closing session)
+
+- **Exports have a purpose** (`docs/EXPORTS.md`): the default *client submission* holds the client's questions and approved answers only; the *evidence package* adds only the citations you tick; the *internal review package* holds everything, labelled INTERNAL. The server enforces this for every format.
+- **A completed workbook that fails its integrity check is not created**; nothing is listed or downloaded, and your answers are untouched.
+- **Verification tiles** no longer look green under a "Not supported" verdict; a sentence explains why individual checks passed but the statement is not established.
+- **Names and question fields you typed or edited** are checked for notes and placeholders before a client export; the client's own wording is never flagged.
+- **Temporary test folders:** 1,385 leftovers (953 MB) removed safely; test runs now clean up after themselves (`scripts/clean-test-temp.mjs`).
+
+## Session 04 (usability), for reference
 
 - The areas are named for the work: **Knowledge → Questionnaire → Answers → Export**. Press `?` for keyboard shortcuts.
 - **One import** for everything, by button or by dropping files: each file gets its own type (Unreviewed until you choose; suggestions only on request), and a client questionnaire in the batch becomes a questionnaire.
@@ -26,28 +34,25 @@ Measured on scripted walkthroughs with fictional data (not research with real us
 | Design audit | `docs/DESIGN-AUDIT.md` (rounds 1–4) |
 | UX baseline, audit and results | `docs/UX-BASELINE.md`, `docs/UX-FRICTION-AUDIT.md`, `docs/UX-RESULTS.md`; scripts in `scripts/ux/` |
 | Screenshots | Session 02: `docs/screenshots/*.png`; Session 03: `docs/screenshots/session-03/`; Session 04: `docs/screenshots/session-04/` (reproduce with `scripts/showcase/capture-screens.mjs`) |
-| Product film, teaser, poster, captions, transcript | `release-artifacts/film/` (git-ignored; re-recorded for the new interface); the Session 03 film is kept in `release-artifacts/film-0.3.0-rc.1/` |
+| Product film, teaser, poster, captions, transcript | `release-artifacts/film/` (git-ignored; shows **0.3.0-rc.2**: the Export screen has since gained the evidence and internal packages); the Session 03 film is kept in `release-artifacts/film-0.3.0-rc.1/` |
 | Showcase | `release-artifacts/showcase/` (static; open `index.html` through any static server); source in `showcase/`; the Session 03 build is kept in `release-artifacts/showcase-0.3.0-rc.1/` |
 | Sales kit | `docs/sales/SALES-KIT.md` |
-| Release candidate | `release-artifacts/rc/attest-0.3.0-rc.2/` (rc.1 kept in `release-artifacts/rc/attest-0.3.0-rc.1/`) |
-| Checksum manifest | `release-artifacts/rc/attest-0.3.0-rc.2/SHA256SUMS` (also `release-artifacts/showcase/SHA256SUMS`) |
+| Release candidate | `release-artifacts/rc/attest-0.3.0-rc.3/` (rc.2 and rc.1 kept alongside) |
+| Checksum manifest | `release-artifacts/rc/attest-0.3.0-rc.3/SHA256SUMS` (also `release-artifacts/showcase/SHA256SUMS`) |
 | Owner acceptance checklist | `docs/OWNER-ACCEPTANCE.md` (52 items, each with its status) |
-| Checkpoint registers | `docs/SESSION-04-CHECKPOINTS.md` (this session), `docs/SESSION-03-CHECKPOINTS.md` |
+| Checkpoint registers | `docs/SESSION-04.1-CHECKPOINTS.md` (closing session), `docs/SESSION-04-CHECKPOINTS.md`, `docs/SESSION-03-CHECKPOINTS.md` |
+| Project status and freeze | `PROJECT-STATUS.md` |
+| Export purposes | `docs/EXPORTS.md` |
 | User and installation guides | `docs/USER-GUIDE.md`, `docs/INSTALL.md` |
 | Your backups | `~/Library/Application Support/Attest/backups/` (Session 03 pre-migration backup `attest-2026-12-11T14-12-53-996Z.attest-backup.zip`, verified) |
 
 ## State at handover
 
-- Git: every Session 04 commit is authored and committed by Sparsh Sunil Naik, with no AI attribution, pushed to `origin/main` after `verify --full` (see `docs/SESSION-04-CHECKPOINTS.md`).
-- Tests: 220 unit and integration tests; 34 browser tests (17 in Chromium, 17 in WebKit); evaluation integrity gates pass with stored evidence and claim metrics unchanged from Session 03. Firefox cannot be launched on this machine (not re-investigated).
-- Independent review: three rounds by separate review agents on the finished build. Every P0 found was fixed and re-tested; open items are listed in `docs/UX-FRICTION-AUDIT.md` (notably: the response XLSX/DOCX include an evidence appendix and review columns, an owner decision; a statement can read "Not supported" while its four check tiles are green).
-- Approval rules are stricter than in rc.1: undecided Yes/No answers, Attest's notes and certain placeholders can never be approved; likely notes or placeholders, partial support and evidence that changed after saving need explicit acknowledgement in the review dialog. Approved-only JSON now holds approved answers only.
-- Your workspace: no schema change (still schema 4); Private mode; provider unchanged; no key. The app on port 4317 was restarted on the rc.2 build after a verified backup (see the checkpoint register).
-- No real AI requests, no API key, no downloads of models, no spending in this session.
+- Git: every commit is authored and committed by Sparsh Sunil Naik, with no AI attribution; `main` = `origin/main` at the verified release commit (`docs/SESSION-04.1-CHECKPOINTS.md`).
+- Tests: 241 unit and integration tests; 34 browser tests (17 Chromium, 17 WebKit); evaluation integrity gates pass with stored evidence and claim metrics unchanged from Session 03. Firefox is not tested on this machine.
+- Your workspace: schema 4 (unchanged); Private mode; provider none; no key. Backed up and verified at the start of Session 04.1 (`attest-2026-12-11T19-37-47-272Z.attest-backup.zip`) and restarted on the final build at http://127.0.0.1:4317.
+- No real AI requests, model downloads, spending or deployment in Sessions 04 and 04.1.
 
 ## What you may want to do next
 
-1. Decide whether the response XLSX/DOCX formats should keep their evidence appendix and review columns when sent to a client (`docs/UX-FRICTION-AUDIT.md`, N3/T6). The recommended export, the client's own workbook, contains answers only.
-2. Try the new flow on a real questionnaire of your own: drop the files on the first screen, review with the queue, and note anything that still takes too many steps. The interaction target (−30%) was not met on the scripted tasks (−22%).
-3. If you have not already, revoke the OpenRouter key pasted during Session 03 (it was not used in Session 04).
-4. Commission another untouched held-out evaluation set before quoting accuracy externally.
+Engineering is frozen. Before any further development or commercial use, see `PROJECT-STATUS.md` (priorities and conditions). If you have not already, revoke the OpenRouter key pasted during Session 03 (it was not used afterwards).

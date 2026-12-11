@@ -25,7 +25,7 @@ execFileSync('git', ['archive', '--format=tar.gz', `--prefix=${name}/`, '-o', jo
 execSync(`tar -czf ${JSON.stringify(join(OUT, `${name}-web-dist.tar.gz`))} -C ${JSON.stringify(ROOT)} dist`);
 cpSync(join(ROOT, 'pnpm-lock.yaml'), join(OUT, 'pnpm-lock.yaml'));
 cpSync(join(ROOT, 'web', 'public', 'THIRD-PARTY-NOTICES.txt'), join(OUT, 'THIRD-PARTY-NOTICES.txt'));
-for (const d of ['README.md', 'docs/USER-GUIDE.md', 'docs/INSTALL.md', 'docs/SECURITY-PRIVACY.md', 'docs/EVALUATION.md', 'docs/REAL-MODEL-EVALUATION.md', 'docs/MVP-SCOPE.md', 'docs/OWNER-ACCEPTANCE.md', 'docs/OPENROUTER-INTEGRATION.md', 'docs/THIRD-PARTY-LICENCES.md', 'docs/sales/SALES-KIT.md', 'docs/SESSION-03-CHECKPOINTS.md', 'docs/SESSION-04-CHECKPOINTS.md', 'docs/UX-BASELINE.md', 'docs/UX-FRICTION-AUDIT.md', 'docs/UX-RESULTS.md', 'docs/PERFORMANCE.md', 'docs/DESIGN-AUDIT.md', 'docs/HANDOVER.md']) {
+for (const d of ['README.md', 'docs/USER-GUIDE.md', 'docs/INSTALL.md', 'docs/SECURITY-PRIVACY.md', 'docs/EVALUATION.md', 'docs/REAL-MODEL-EVALUATION.md', 'docs/MVP-SCOPE.md', 'docs/OWNER-ACCEPTANCE.md', 'docs/OPENROUTER-INTEGRATION.md', 'docs/THIRD-PARTY-LICENCES.md', 'docs/sales/SALES-KIT.md', 'docs/SESSION-03-CHECKPOINTS.md', 'docs/SESSION-04-CHECKPOINTS.md', 'docs/SESSION-04.1-CHECKPOINTS.md', 'docs/EXPORTS.md', 'PROJECT-STATUS.md', 'docs/UX-BASELINE.md', 'docs/UX-FRICTION-AUDIT.md', 'docs/UX-RESULTS.md', 'docs/PERFORMANCE.md', 'docs/DESIGN-AUDIT.md', 'docs/HANDOVER.md']) {
   if (existsSync(join(ROOT, d))) cpSync(join(ROOT, d), join(OUT, 'docs', d.split('/').pop()));
   else console.warn(`missing ${d}`);
 }

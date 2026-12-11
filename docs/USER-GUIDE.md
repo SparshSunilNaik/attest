@@ -55,7 +55,13 @@ When every statement is backed by current evidence and nothing is waiting for co
 
 ## 6. Export
 
-**Download the completed workbook** puts the approved answers into a copy of the client's own file (or a response document when the questionnaire was not a workbook). See how many answers are approved and why others are left out, preview the response document, choose **Approved answers only** (others left blank and listed) or **Everything, marked DRAFT**, and export: a completed copy of the client's workbook, a response XLSX or DOCX, CSV, JSON, and an evidence appendix.
+Choose who the export is for (details in `docs/EXPORTS.md`):
+
+- **Client submission** (default): the client's questions and your approved answers only. **Download the completed workbook** puts them into a copy of the client's own file (or a response document when the questionnaire was not a workbook). Nothing internal is included: no statuses, evidence, approver names, notes or drafts; unapproved questions read "No response provided."
+- **Evidence package**: the same, plus only the citations you tick under **Select evidence**. Nothing is ticked until you choose.
+- **Internal review**: everything for your team (drafts marked, statuses, evidence, approvals), labelled INTERNAL.
+
+Before a client or evidence export, Attest checks names and any question text you typed or edited for notes and placeholders; fix what it lists, or confirm that likely ones are meant for the client. If the completed workbook fails its integrity check, no file is created and the screen says why; your answers and approvals are unchanged.
 
 ## 7. AI and privacy
 
