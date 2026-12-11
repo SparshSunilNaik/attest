@@ -8,6 +8,7 @@ import { CONSENT_TEXT, CONSENT_TEXT_VERSION, EMBEDDINGS_CONSENT_TEXT, consentHis
 import { ProviderError, type ChatMessage, type ModelInfo } from './types.ts';
 import { detect, payloadHash, redact, type Finding } from './outbound.ts';
 import { approxTokens, estimateCost, recordUsage, usageSummary, type CostEstimate } from './spend.ts';
+import { FREE_MAX_PRICE, assertFreeEligible, assertNotHalted, cachedFreeCheck, checkFreeModel, clearHalt, currentHalt, inspectResponse } from './freepolicy.ts';
 
 const MODEL_ID = /^[a-z0-9][a-z0-9._\-]*\/[A-Za-z0-9._:\-]{1,120}$/;
 
@@ -37,6 +38,9 @@ export async function aiStatus(ctx: Ctx) {
     consent: { connected: hasConsent(ctx.db, 'connected_mode'), embeddings: hasConsent(ctx.db, 'remote_embeddings'), textVersion: CONSENT_TEXT_VERSION, text: CONSENT_TEXT, embeddingsText: EMBEDDINGS_CONSENT_TEXT, history: consentHistory(ctx.db) },
     catalog: { fetchedAt: cat.fetchedAt, count: cat.models.length, selected: model },
     pricing: model ? (model.free ? 'free' : model.pricePromptPerM === null ? 'unknown' : 'paid') : s.openrouter.model ? 'unknown' : null,
+    freeCheck: cachedFreeCheck(ctx, s.openrouter.model, 'chat'),
+    embedFreeCheck: cachedFreeCheck(ctx, s.openrouter.embedModel, 'embedding'),
+    halt: currentHalt(ctx),
     usage: usageSummary(ctx.db, ctx.ai.startedAt),
     ready: readiness(ctx, s, key.configured),
   };
@@ -73,11 +77,19 @@ export async function updateAiSettings(ctx: Ctx, patch: SettingsPatch) {
     if (o.retries !== undefined) s.openrouter.retries = num(o.retries, 0, 3, 'Retries');
     if (o.sessionBudgetUsd !== undefined) s.openrouter.sessionBudgetUsd = num(o.sessionBudgetUsd, 0, 100, 'Session budget');
     if (o.dailyRequestLimit !== undefined) s.openrouter.dailyRequestLimit = num(o.dailyRequestLimit, 1, 10_000, 'Daily request limit');
-    if (o.allowPaid !== undefined) { s.openrouter.allowPaid = !!o.allowPaid; recordConsent(ctx.db, 'paid_inference', s.openrouter.allowPaid); }
+    if (o.freeOnly !== undefined) {
+      if (o.freeOnly) { s.openrouter.freeOnly = true; if (s.openrouter.allowPaid) { s.openrouter.allowPaid = false; recordConsent(ctx.db, 'paid_inference', false, { reason: 'free-only mode turned on' }); } }
+      else s.openrouter.freeOnly = false;
+    }
+    if (o.allowPaid !== undefined) {
+      if (o.allowPaid && s.openrouter.freeOnly) throw badRequest('Free-only mode is on, so paid inference cannot be allowed. Turn free-only mode off first.');
+      s.openrouter.allowPaid = !!o.allowPaid; recordConsent(ctx.db, 'paid_inference', s.openrouter.allowPaid);
+    }
     for (const k of ['denyDataCollection', 'zeroDataRetention', 'redactSecrets', 'sendDocumentNames'] as const) if (o[k] !== undefined) s.openrouter[k] = !!o[k];
     if (o.keyStorage !== undefined) s.openrouter.keyStorage = o.keyStorage === 'keychain' ? 'keychain' : 'session';
   }
   if (patch.mode === 'connected') {
+    assertNotHalted(ctx);
     if (s.provider !== 'openrouter') throw badRequest('Select OpenRouter as the provider before enabling Connected mode.');
     if (patch.acceptConsentVersion !== CONSENT_TEXT_VERSION && !hasConsent(ctx.db, 'connected_mode')) throw new AppError(409, 'consent_required', 'Read and accept the Connected-mode disclosure first.', { text: CONSENT_TEXT, version: CONSENT_TEXT_VERSION });
     if (patch.acceptConsentVersion === CONSENT_TEXT_VERSION) recordConsent(ctx.db, 'connected_mode', true);
@@ -89,7 +101,7 @@ export async function updateAiSettings(ctx: Ctx, patch: SettingsPatch) {
   // Leaving OpenRouter always returns to Private mode: never keep a remote mode for a local provider.
   if (s.provider !== 'openrouter') s.mode = 'private';
   saveAiSettings(ctx.db, s);
-  audit(ctx.db, { workspaceId: null, action: 'ai.settings_changed', entityType: 'settings', detail: { mode: s.mode, provider: s.provider, model: s.openrouter.model, allowPaid: s.openrouter.allowPaid } });
+  audit(ctx.db, { workspaceId: null, action: 'ai.settings_changed', entityType: 'settings', detail: { mode: s.mode, provider: s.provider, model: s.openrouter.model, freeOnly: s.openrouter.freeOnly, allowPaid: s.openrouter.allowPaid } });
   return aiStatus(ctx);
 }
 
@@ -149,6 +161,8 @@ export interface OutboundPlan {
   approxTokens: number;
   estimate: CostEstimate;
   pricing: 'free' | 'paid' | 'unknown';
+  freeOnly: boolean;
+  freeCheck: { eligible: boolean; checkedAt: string; fresh: boolean; endpoints: number } | null;
   hash: string;
   blockers: string[];
   candidates: Candidate[];
@@ -183,17 +197,23 @@ export function planOutbound(ctx: Ctx, questionText: string, questionType: strin
   const estimate = estimateCost(model, chars, o.maxOutputTokens);
   const pricing: OutboundPlan['pricing'] = model ? (model.free ? 'free' : model.pricePromptPerM === null ? 'unknown' : 'paid') : 'unknown';
   const blockers: string[] = [];
-  if (pricing !== 'free' && !o.allowPaid) blockers.push(pricing === 'unknown' ? 'The cost of this model cannot be determined, and paid inference is not allowed. Allow paid inference in Settings, or select a model whose catalogue price is free.' : 'This model is paid, and paid inference is not allowed in Settings.');
+  const halt = currentHalt(ctx);
+  if (halt) blockers.push(`Remote requests are stopped: ${halt.reason}`);
+  const fc = cachedFreeCheck(ctx, o.model, 'chat');
+  if (o.freeOnly) {
+    if (fc && !fc.eligible) blockers.push(`Free-only mode: this model could not be confirmed as free (${fc.reasons.slice(0, 2).join('; ')}).`);
+    else if (model && !model.free) blockers.push('Free-only mode: the catalogue lists a non-zero or unknown price for this model.');
+  } else if (pricing !== 'free' && !o.allowPaid) blockers.push(pricing === 'unknown' ? 'The cost of this model cannot be determined, and paid inference is not allowed. Allow paid inference in Settings, or select a model whose catalogue price is free.' : 'This model is paid, and paid inference is not allowed in Settings.');
   if (model && model.structuredOutputs === false) blockers.push('The catalogue says this model does not support structured outputs.');
   const spent = usageSummary(ctx.db, ctx.ai.startedAt);
   if (estimate.usd !== null && spent.sessionUsd + estimate.usd > o.sessionBudgetUsd) blockers.push(`This request (≈$${estimate.usd}) would exceed the session budget of $${o.sessionBudgetUsd} (already ≈$${spent.sessionUsd}).`);
   if (spent.todayRequests >= o.dailyRequestLimit) blockers.push(`The daily request limit (${o.dailyRequestLimit}) has been reached.`);
-  return { provider: 'openrouter', model: o.model, purpose: 'Draft an answer to one questionnaire question from the listed evidence', messages, passages, findings, chars, approxTokens: approxTokens(chars), estimate, pricing, hash: payloadHash({ model: o.model, messages, maxTokens: o.maxOutputTokens }), blockers, candidates };
+  return { provider: 'openrouter', model: o.model, purpose: 'Draft an answer to one questionnaire question from the listed evidence', messages, passages, findings, chars, approxTokens: approxTokens(chars), estimate, pricing, freeOnly: o.freeOnly, freeCheck: fc ? { eligible: fc.eligible, checkedAt: fc.checkedAt, fresh: fc.fresh, endpoints: fc.endpoints.length } : null, hash: payloadHash({ model: o.model, messages, maxTokens: o.maxOutputTokens }), blockers, candidates };
 }
 
 export function previewView(plan: OutboundPlan) {
   return {
-    provider: plan.provider, model: plan.model, purpose: plan.purpose, chars: plan.chars, approxTokens: plan.approxTokens, estimate: plan.estimate, pricing: plan.pricing,
+    provider: plan.provider, model: plan.model, purpose: plan.purpose, chars: plan.chars, approxTokens: plan.approxTokens, estimate: plan.estimate, pricing: plan.pricing, freeOnly: plan.freeOnly, freeCheck: plan.freeCheck,
     passages: plan.passages.map((p) => ({ label: p.label, meta: p.meta, text: p.text, redacted: p.redacted })),
     findings: plan.findings, sensitive: plan.findings.length > 0, hash: plan.hash, blockers: plan.blockers,
     messages: plan.messages,
@@ -209,24 +229,104 @@ export async function guardSend(ctx: Ctx, plan: OutboundPlan, opts: { previewHas
   if (!opts.previewHash || opts.previewHash !== plan.hash) throw new AppError(409, 'preview_required', 'Review the outbound request preview before sending. (The request changed since the preview was shown.)');
   if (plan.findings.length && !opts.acknowledgeSensitive) throw new AppError(409, 'sensitive_content', 'The request may contain sensitive material. Review the flagged items and confirm before sending.', { findings: plan.findings });
   if (plan.blockers.length) throw new AppError(409, 'policy_blocked', plan.blockers.join(' '));
+  // Live, fail-closed price verification immediately before sending (re-fetched when older than 15 minutes).
+  if (s.openrouter.freeOnly) await assertFreeEligible(ctx, plan.model, 'chat', Math.min(s.openrouter.timeoutMs, 20_000));
 }
 
-export async function sendChat(ctx: Ctx, workspaceId: string, plan: OutboundPlan, schema: object, signal?: AbortSignal) {
+/** Request budget, checked before every attempt (retries included). */
+export function assertRequestBudget(ctx: Ctx) {
+  assertNotHalted(ctx);
+  const s = getAiSettings(ctx.db);
+  const spent = usageSummary(ctx.db, ctx.ai.startedAt);
+  if (spent.todayRequests >= s.openrouter.dailyRequestLimit) throw new AppError(409, 'budget_exceeded', `The daily request limit (${s.openrouter.dailyRequestLimit}) has been reached. Retries count toward it.`);
+}
+
+/** Shared send path for every structured chat request (drafts, connection tests). */
+async function structuredChat(ctx: Ctx, workspaceId: string | null, purpose: string, model: string, messages: ChatMessage[], schema: object, schemaName: string, chars: number, estimateUsd: number | null, signal?: AbortSignal) {
   const s = getAiSettings(ctx.db);
   const key = await ctx.ai.credentials.resolve(s.openrouter.keyStorage === 'keychain');
   if (!key) throw new AppError(409, 'no_key', 'No OpenRouter API key is configured.');
-  const model = catalogEntry(ctx, s.openrouter.model);
-  const maxPrice = model && model.pricePromptPerM !== null && model.priceCompletionPerM !== null && !model.free ? { prompt: model.pricePromptPerM, completion: model.priceCompletionPerM } : null;
+  const info = catalogEntry(ctx, model);
+  const maxPrice = s.openrouter.freeOnly ? FREE_MAX_PRICE
+    : info && info.pricePromptPerM !== null && info.priceCompletionPerM !== null && !info.free ? { prompt: info.pricePromptPerM, completion: info.priceCompletionPerM } : null;
+  let attemptNo = 0;
   try {
-    const res = await ctx.ai.openrouter.chat(key.key, { model: plan.model, messages: plan.messages, schema, schemaName: 'attest_answer', maxTokens: s.openrouter.maxOutputTokens, timeoutMs: s.openrouter.timeoutMs, ...(signal ? { signal } : {}) }, { denyDataCollection: s.openrouter.denyDataCollection, zeroDataRetention: s.openrouter.zeroDataRetention }, maxPrice, s.openrouter.retries);
-    recordUsage(ctx.db, { workspaceId, provider: 'openrouter', model: plan.model, purpose: 'draft', status: 'ok', requestChars: plan.chars, usage: res.usage, estimateUsd: plan.estimate.usd, ms: res.ms });
-    return res;
+    const res = await ctx.ai.openrouter.chat(key.key, { model, messages, schema, schemaName, maxTokens: s.openrouter.maxOutputTokens, timeoutMs: s.openrouter.timeoutMs, ...(signal ? { signal } : {}) },
+      { denyDataCollection: s.openrouter.denyDataCollection, zeroDataRetention: s.openrouter.zeroDataRetention }, maxPrice, s.openrouter.retries, {
+        beforeAttempt: (n) => { attemptNo = n + 1; assertRequestBudget(ctx); },
+        onAttemptError: (e, ms) => recordUsage(ctx.db, { workspaceId, provider: 'openrouter', model, purpose, status: 'error', requestChars: chars, errorCode: (e as ProviderError).code ?? 'unknown', ms, attempt: attemptNo }),
+      });
+    recordUsage(ctx.db, { workspaceId, provider: 'openrouter', model, purpose, status: 'ok', requestChars: chars, usage: res.usage, estimateUsd, ms: res.ms, generationId: res.generationId ?? null, providerName: res.providerName ?? null, responseModel: res.model, attempt: attemptNo });
+    const anomaly = inspectResponse(ctx, model, res, s.openrouter.freeOnly).anomaly;
+    if (anomaly === 'charged' || anomaly === 'different_model') throw new AppError(409, 'halted', 'The response was not what free-only mode allows (see Settings). It was not saved, and remote requests are stopped.');
+    return { ...res, anomaly };
   } catch (e) {
-    recordUsage(ctx.db, { workspaceId, provider: 'openrouter', model: plan.model, purpose: 'draft', status: 'error', requestChars: plan.chars, errorCode: (e as ProviderError).code ?? 'unknown' });
     const err = toAppError(e);
     throw new AppError(err.status, err.code, await ctx.ai.credentials.scrub(err.message, s.openrouter.keyStorage === 'keychain'), err.details);
   }
 }
+
+export async function sendChat(ctx: Ctx, workspaceId: string, plan: OutboundPlan, schema: object, signal?: AbortSignal) {
+  return structuredChat(ctx, workspaceId, 'draft', plan.model, plan.messages, schema, 'attest_answer', plan.chars, plan.estimate.usd, signal);
+}
+
+/* ------------------------------------------------------------- connection test and key status */
+
+/** The exact, fictional text of the connection test. It contains no workspace data and is shown before sending. */
+export const CONNECTION_TEST = {
+  system: 'You extract facts from the provided text only. Return JSON that matches the schema.',
+  user: 'Fictional company Northstar Example retains standard audit logs for seven days. Return the retention period as structured JSON.',
+  schema: { type: 'object', properties: { retention_days: { type: 'integer' }, subject: { type: 'string' } }, required: ['retention_days', 'subject'], additionalProperties: false },
+};
+
+export async function connectionTest(ctx: Ctx, signal?: AbortSignal) {
+  const s = getAiSettings(ctx.db);
+  const r = readiness(ctx, s, (await ctx.ai.credentials.status(s.openrouter.keyStorage === 'keychain')).configured);
+  if (!r.ok) throw new AppError(409, s.mode !== 'connected' ? 'private_mode' : 'not_configured', r.reason!);
+  const model = s.openrouter.model!;
+  const check = s.openrouter.freeOnly ? await assertFreeEligible(ctx, model, 'chat', Math.min(s.openrouter.timeoutMs, 20_000), signal) : null;
+  const messages: ChatMessage[] = [{ role: 'system', content: CONNECTION_TEST.system }, { role: 'user', content: CONNECTION_TEST.user }];
+  const res = await structuredChat(ctx, null, 'connection test', model, messages, CONNECTION_TEST.schema, 'attest_connection_test', CONNECTION_TEST.system.length + CONNECTION_TEST.user.length, 0, signal);
+  let parsed: unknown = null;
+  let schemaValid = false;
+  try {
+    parsed = JSON.parse(res.content);
+    const p = parsed as { retention_days?: unknown; subject?: unknown };
+    schemaValid = Number.isInteger(p.retention_days) && typeof p.subject === 'string';
+  } catch { /* invalid JSON is reported, not thrown */ }
+  const correct = schemaValid && (parsed as { retention_days: number }).retention_days === 7;
+  audit(ctx.db, { workspaceId: null, action: 'ai.connection_test', entityType: 'settings', detail: { model, schemaValid, correct } });
+  return {
+    model, responseModel: res.model, provider: res.providerName ?? null, ms: res.ms, attempts: res.attempts ?? 1, schemaValid, correct,
+    output: typeof res.content === 'string' ? res.content.slice(0, 400) : null,
+    usage: res.usage, anomaly: res.anomaly, freeCheck: check ? { checkedAt: check.checkedAt, endpoints: check.endpoints } : null,
+  };
+}
+
+/** OpenRouter's own report of this key's limit, usage and free-model allowance (GET /key). Connected mode only. */
+export async function keyStatus(ctx: Ctx, signal?: AbortSignal) {
+  const s = getAiSettings(ctx.db);
+  if (s.mode !== 'connected' || s.provider !== 'openrouter') throw new AppError(409, 'private_mode', 'Checking the key contacts OpenRouter. Enable Connected mode first.');
+  const key = await ctx.ai.credentials.resolve(s.openrouter.keyStorage === 'keychain');
+  if (!key) throw new AppError(409, 'no_key', 'No OpenRouter API key is configured.');
+  try {
+    const info = await ctx.ai.openrouter.keyInfo(key.key, Math.min(s.openrouter.timeoutMs, 20_000), signal);
+    return { ...info, checkedAt: new Date().toISOString() };
+  } catch (e) {
+    const err = toAppError(e);
+    throw new AppError(err.status, err.code, await ctx.ai.credentials.scrub(err.message, s.openrouter.keyStorage === 'keychain'));
+  }
+}
+
+/** Re-check the selected model's prices now (metadata only). */
+export async function recheckFree(ctx: Ctx, signal?: AbortSignal) {
+  const s = getAiSettings(ctx.db);
+  if (s.mode !== 'connected' || s.provider !== 'openrouter') throw new AppError(409, 'private_mode', 'Checking prices contacts OpenRouter. Enable Connected mode first.');
+  if (!s.openrouter.model) throw new AppError(409, 'not_configured', 'Select a model first.');
+  return checkFreeModel(ctx, s.openrouter.model, 'chat', Math.min(s.openrouter.timeoutMs, 20_000), signal);
+}
+
+export function resumeAfterHalt(ctx: Ctx) { clearHalt(ctx); return aiStatus(ctx); }
 
 export function questionScopeText(ctx: Ctx, workspaceId: string, questionId: string): string {
   const q = getQuestion(ctx, workspaceId, questionId);

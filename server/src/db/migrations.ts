@@ -404,6 +404,16 @@ CREATE TABLE embedding_indexes (
 );
 `,
   },
+  {
+    version: 4,
+    name: 'provider usage: generation id, serving provider, returned model and attempt number',
+    sql: `
+ALTER TABLE provider_usage ADD COLUMN generation_id TEXT;
+ALTER TABLE provider_usage ADD COLUMN provider_name TEXT;
+ALTER TABLE provider_usage ADD COLUMN response_model TEXT;
+ALTER TABLE provider_usage ADD COLUMN attempt INTEGER NOT NULL DEFAULT 1;
+`,
+  },
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS[MIGRATIONS.length - 1]!.version;

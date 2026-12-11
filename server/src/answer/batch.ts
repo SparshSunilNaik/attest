@@ -26,9 +26,17 @@ import { draftExtractive, draftWithModel, previewModelDraft } from './draft.ts';
 export type BatchMode = 'extractive' | 'model';
 export type BatchFilter = 'unanswered' | 'unapproved';
 const MAX_ITEMS = 500;
+/** Minimum spacing between remote batch requests (OpenRouter free models: 20 requests per minute). */
+export const REMOTE_SPACING_MS = Number(process.env.ATTEST_REMOTE_SPACING_MS ?? 3_500);
+const pace = (ms: number, signal: AbortSignal) => new Promise<void>((resolve) => {
+  if (ms <= 0 || signal.aborted) return resolve();
+  const t = setTimeout(resolve, ms);
+  signal.addEventListener('abort', () => { clearTimeout(t); resolve(); }, { once: true });
+});
 /** Errors that say "stop and ask a person", not "this one question failed". */
 const SYSTEMIC = new Set([
-  'private_mode', 'not_configured', 'no_key', 'policy_blocked', 'sensitive_content', 'preview_required', // Attest's own gates
+  'private_mode', 'not_configured', 'no_key', 'policy_blocked', 'sensitive_content', 'preview_required', 'budget_exceeded', // Attest's own gates
+  'not_free', 'free_check_failed', 'halted', 'network', // free-only enforcement and connectivity: never push on to the next question
   'rate_limited', 'insufficient_credits', 'invalid_key', 'forbidden', 'no_provider', 'timeout', 'unsupported_structured_outputs', // OpenRouter
   'model_unavailable', 'model_missing', 'model_not_configured', // local model
 ]);
@@ -224,6 +232,8 @@ export async function batchJob(ctx: Ctx, job: JobContext) {
         } else view = await draftWithModel(ctx, b.workspace_id, q.id, { signal: job.signal });
       }
       ctx.db.run("UPDATE batch_items SET status = 'done', result_answer_id = ?, error = NULL, updated_at = ? WHERE id = ?", (view as { current?: { id: string } | null }).current?.id ?? null, nowIso(), it.id);
+      // Free models allow about 20 requests a minute: pace remote requests instead of flooding and retrying.
+      if (b.mode === 'model' && b.provider === 'openrouter') await pace(REMOTE_SPACING_MS, job.signal);
     } catch (e) {
       if (job.signal.aborted) { ctx.db.run("UPDATE batch_items SET status = 'pending', updated_at = ? WHERE id = ? AND status = 'running'", nowIso(), it.id); return; }
       const code = (e as AppError).code ?? 'error';

@@ -18,7 +18,8 @@ import { AppError, badRequest } from '../util/errors.ts';
 import { nowIso } from '../util/ids.ts';
 import { audit } from '../audit.ts';
 import { EMBEDDINGS_CONSENT_TEXT, EMBEDDINGS_CONSENT_VERSION, getAiSettings, hasConsent, recordConsent } from '../providers/settings.ts';
-import { catalogEntry, toAppError } from '../providers/service.ts';
+import { assertRequestBudget, catalogEntry, toAppError } from '../providers/service.ts';
+import { assertFreeEligible, inspectResponse } from '../providers/freepolicy.ts';
 import { recordUsage, usageSummary } from '../providers/spend.ts';
 import { redact } from '../providers/outbound.ts';
 
@@ -45,12 +46,15 @@ async function embedTexts(ctx: Ctx, ws: string, e: Embedder, texts: string[], pu
   const gate = remoteGate(ctx);
   if (!gate.ok || gate.model !== e.model) throw new AppError(409, 'private_mode', gate.reason ?? 'The remote embedding model changed; rebuild the index.');
   const s = getAiSettings(ctx.db);
+  assertRequestBudget(ctx);
   const spent = usageSummary(ctx.db, ctx.ai.startedAt);
-  if (spent.todayRequests >= s.openrouter.dailyRequestLimit) throw new AppError(409, 'policy_blocked', `The daily request limit (${s.openrouter.dailyRequestLimit}) has been reached.`);
-  const info = catalogEntry(ctx, e.model);
-  const pricing = info ? (info.free ? 'free' : info.pricePromptPerM === null ? 'unknown' : 'paid') : 'unknown';
-  if (pricing !== 'free' && !s.openrouter.allowPaid) throw new AppError(409, 'policy_blocked', 'This embedding model is paid or has an unknown price, and paid inference is not allowed in Settings.');
-  if (spent.sessionUsd >= s.openrouter.sessionBudgetUsd) throw new AppError(409, 'policy_blocked', `The session budget of $${s.openrouter.sessionBudgetUsd} has been reached.`);
+  if (s.openrouter.freeOnly) await assertFreeEligible(ctx, e.model, 'embedding', Math.min(s.openrouter.timeoutMs, 20_000), signal);
+  else {
+    const info = catalogEntry(ctx, e.model);
+    const pricing = info ? (info.free ? 'free' : info.pricePromptPerM === null ? 'unknown' : 'paid') : 'unknown';
+    if (pricing !== 'free' && !s.openrouter.allowPaid) throw new AppError(409, 'policy_blocked', 'This embedding model is paid or has an unknown price, and paid inference is not allowed in Settings.');
+    if (spent.sessionUsd >= s.openrouter.sessionBudgetUsd && s.openrouter.sessionBudgetUsd > 0) throw new AppError(409, 'policy_blocked', `The session budget of $${s.openrouter.sessionBudgetUsd} has been reached.`);
+  }
   const key = await ctx.ai.credentials.resolve(s.openrouter.keyStorage === 'keychain');
   if (!key) throw new AppError(409, 'no_key', 'No OpenRouter API key is configured.');
   // The same secret redaction as drafting requests: detected keys, tokens and passwords never leave in clear.
@@ -58,8 +62,10 @@ async function embedTexts(ctx: Ctx, ws: string, e: Embedder, texts: string[], pu
   const chars = outbound.reduce((n, t) => n + t.length, 0);
   const t0 = Date.now();
   try {
-    const r = await ctx.ai.openrouter.embed(key.key, e.model, outbound, { denyDataCollection: s.openrouter.denyDataCollection, zeroDataRetention: s.openrouter.zeroDataRetention }, s.openrouter.timeoutMs, signal);
-    recordUsage(ctx.db, { workspaceId: ws, provider: 'openrouter', model: e.model, purpose, status: 'ok', requestChars: chars, usage: r.usage, ms: Date.now() - t0 });
+    const r = await ctx.ai.openrouter.embed(key.key, e.model, outbound, { denyDataCollection: s.openrouter.denyDataCollection, zeroDataRetention: s.openrouter.zeroDataRetention }, s.openrouter.timeoutMs, signal, s.openrouter.freeOnly);
+    recordUsage(ctx.db, { workspaceId: ws, provider: 'openrouter', model: e.model, purpose, status: 'ok', requestChars: chars, usage: r.usage, ms: Date.now() - t0, responseModel: r.model ?? null });
+    const anomaly = inspectResponse(ctx, e.model, { model: r.model ?? e.model, usage: r.usage }, s.openrouter.freeOnly).anomaly;
+    if (anomaly === 'charged' || anomaly === 'different_model') throw new AppError(409, 'halted', 'The embedding response was not what free-only mode allows. Remote requests are stopped; see Settings.');
     return r.vectors;
   } catch (err) {
     recordUsage(ctx.db, { workspaceId: ws, provider: 'openrouter', model: e.model, purpose, status: 'error', requestChars: chars, errorCode: (err as { code?: string }).code ?? 'unknown' });

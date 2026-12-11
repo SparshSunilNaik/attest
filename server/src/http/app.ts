@@ -12,7 +12,7 @@ import { search } from '../retrieval/search.ts';
 import { assessForQuestion, draftExtractive, draftWithModel, previewModelDraft } from '../answer/draft.ts';
 import { buildIndex, deleteIndex, embeddingStatus } from '../retrieval/semantic.ts';
 import { batchView, cancelBatch, createBatch, listBatches, pauseBatch, planBatch, resumeBatch, retryBatch } from '../answer/batch.ts';
-import { aiStatus, refreshCatalog, removeApiKey, setApiKey, updateAiSettings } from '../providers/service.ts';
+import { CONNECTION_TEST, aiStatus, connectionTest, keyStatus, recheckFree, refreshCatalog, removeApiKey, resumeAfterHalt, setApiKey, updateAiSettings } from '../providers/service.ts';
 import { deliveryPreflight, createExport, exportFile, listExports, EXPORT_KINDS, EXPORT_POLICIES } from '../export/service.ts';
 import { createBackup, listBackups, verifyBackup } from '../backup/backup.ts';
 import { attachSampleQuestionnaire, loadSampleCompany } from '../services/sample.ts';
@@ -306,7 +306,7 @@ export function createApp(ctx: Ctx) {
       mode: z.enum(['private', 'connected']).optional(), provider: z.enum(['none', 'ollama', 'openrouter']).optional(), acceptConsentVersion: z.string().max(40).optional(),
       openrouter: z.object({
         model: z.string().max(200).nullable().optional(), embedModel: z.string().max(200).nullable().optional(), timeoutMs: z.number().optional(), maxOutputTokens: z.number().optional(),
-        contextBudgetChars: z.number().optional(), maxEvidencePassages: z.number().optional(), retries: z.number().optional(), allowPaid: z.boolean().optional(), sessionBudgetUsd: z.number().optional(),
+        contextBudgetChars: z.number().optional(), maxEvidencePassages: z.number().optional(), retries: z.number().optional(), freeOnly: z.boolean().optional(), allowPaid: z.boolean().optional(), sessionBudgetUsd: z.number().optional(),
         dailyRequestLimit: z.number().optional(), denyDataCollection: z.boolean().optional(), zeroDataRetention: z.boolean().optional(), keyStorage: z.enum(['session', 'keychain']).optional(),
         redactSecrets: z.boolean().optional(), sendDocumentNames: z.boolean().optional(),
       }).optional(),
@@ -317,6 +317,12 @@ export function createApp(ctx: Ctx) {
   api.post('/ai/key', async (c) => { const b = await body(c, z.object({ key: z.string().min(1).max(300), storage: z.enum(['session', 'keychain']) })); return c.json(await setApiKey(ctx, b.key, b.storage)); });
   api.delete('/ai/key', async (c) => c.json(await removeApiKey(ctx)));
   api.post('/ai/catalog/refresh', async (c) => c.json(await refreshCatalog(ctx, c.req.raw.signal)));
+  // Free-only verification, connection test (fixed fictional text), OpenRouter's own key report, and the stop switch.
+  api.post('/ai/free-check', async (c) => c.json(await recheckFree(ctx, c.req.raw.signal)));
+  api.post('/ai/test', async (c) => c.json(await connectionTest(ctx, c.req.raw.signal)));
+  api.get('/ai/test/text', (c) => c.json({ system: CONNECTION_TEST.system, user: CONNECTION_TEST.user }));
+  api.post('/ai/key/status', async (c) => c.json(await keyStatus(ctx, c.req.raw.signal)));
+  api.post('/ai/halt/clear', async (c) => c.json(await resumeAfterHalt(ctx)));
   api.get('/ai/catalog', (c) => {
     const q = (c.req.query('q') ?? '').toLowerCase().slice(0, 100);
     const cat = pj<{ fetchedAt: string | null; models: { id: string; name: string | null }[] }>(ctx.db.get<{ value: string }>("SELECT value FROM settings WHERE key = 'openrouter.catalog'")?.value, { fetchedAt: null, models: [] });

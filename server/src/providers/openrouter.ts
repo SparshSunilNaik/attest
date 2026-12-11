@@ -1,3 +1,4 @@
+import { zeroPricing } from './freepolicy.ts';
 import { ProviderError, type ChatResult, type ModelInfo, type StructuredChatRequest, type Usage } from './types.ts';
 
 /** The only base URL the adapter ever talks to. Not configurable: no arbitrary remote URLs (SSRF / key exposure). */
@@ -91,7 +92,7 @@ export class OpenRouterAdapter {
    * Non-streaming structured chat. Fails closed on: non-200, error inside a 200 body, missing choices,
    * finish_reason other than "stop", refusals, and non-JSON content. Callers validate the JSON again locally.
    */
-  async chat(key: string, req: StructuredChatRequest, policy: PrivacyPolicy, maxPriceUsdPerM: { prompt: number; completion: number } | null, retries = 1): Promise<ChatResult> {
+  async chat(key: string, req: StructuredChatRequest, policy: PrivacyPolicy, maxPriceUsdPerM: { prompt: number; completion: number; request?: number; image?: number } | null, retries = 1, hooks: AttemptHooks = {}): Promise<ChatResult> {
     const body = {
       model: req.model,
       messages: req.messages,
@@ -105,18 +106,22 @@ export class OpenRouterAdapter {
         ...(policy.zeroDataRetention ? { zdr: true } : {}),
         require_parameters: true,
         allow_fallbacks: false,
-        ...(maxPriceUsdPerM ? { max_price: { prompt: maxPriceUsdPerM.prompt, completion: maxPriceUsdPerM.completion } } : {}),
+        ...(maxPriceUsdPerM ? { max_price: maxPriceUsdPerM } : {}),
       },
-      usage: { include: true },
+      // Usage (tokens and cost) is returned automatically; `usage.include` is deprecated (docs, 2026-12-11).
+      // No `models` (fallback list), `plugins` or `tools`: those can route to other, possibly paid, models or features.
     };
     let attempt = 0;
     for (;;) {
       const t0 = performance.now();
+      // Every attempt (including retries) is checked against the request budget before it is sent.
+      await hooks.beforeAttempt?.(attempt);
       try {
         const text = await this.send('/chat/completions', key, body, req.timeoutMs, req.signal);
-        return parseChat(text, req.model, Math.round(performance.now() - t0));
+        return { ...parseChat(text, req.model, Math.round(performance.now() - t0)), attempts: attempt + 1 };
       } catch (err) {
         const e = err as ProviderError;
+        hooks.onAttemptError?.(e, Math.round(performance.now() - t0));
         if (!(e instanceof ProviderError) || !e.retryable || attempt >= retries) throw e;
         attempt++;
         await new Promise((r) => setTimeout(r, Math.min(e.retryAfterMs ?? 2_000, 30_000)));
@@ -130,20 +135,58 @@ export class OpenRouterAdapter {
     return parseModels(text);
   }
 
+  /** Per-provider endpoints for one exact model id, with each endpoint's pricing (metadata only; no key needed). */
+  async modelEndpoints(id: string, timeoutMs: number, signal?: AbortSignal): Promise<EndpointInfo[]> {
+    const text = await this.send(`/models/${id}/endpoints`, null, undefined, timeoutMs, signal, 'GET');
+    let j: { data?: { endpoints?: Record<string, unknown>[] } };
+    try { j = JSON.parse(text); } catch { throw new ProviderError('malformed_response', 'The model endpoint list was not valid JSON.'); }
+    if (!j.data || !Array.isArray(j.data.endpoints)) throw new ProviderError('malformed_response', 'The model endpoint list had an unexpected shape.');
+    return j.data.endpoints.slice(0, 200).map((e) => ({
+      provider: String(e.provider_name ?? e.name ?? 'unknown').slice(0, 80),
+      pricing: (e.pricing && typeof e.pricing === 'object' ? e.pricing : null) as Record<string, unknown> | null,
+      status: typeof e.status === 'number' ? e.status : null,
+      supportedParameters: Array.isArray(e.supported_parameters) ? (e.supported_parameters as string[]).slice(0, 60) : null,
+    }));
+  }
+
+  /** Embedding model catalogue (metadata only; no key needed). */
+  async listEmbeddingModels(timeoutMs: number, signal?: AbortSignal): Promise<ModelInfo[]> {
+    return parseModels(await this.send('/embeddings/models', null, undefined, timeoutMs, signal, 'GET'));
+  }
+
+  /** The key's own limits and usage as OpenRouter reports them (GET /key). The key itself is never returned. */
+  async keyInfo(key: string, timeoutMs: number, signal?: AbortSignal): Promise<KeyInfo> {
+    const text = await this.send('/key', key, undefined, timeoutMs, signal, 'GET');
+    let j: { data?: Record<string, unknown> };
+    try { j = JSON.parse(text); } catch { throw new ProviderError('malformed_response', 'The key status was not valid JSON.'); }
+    const d = j.data ?? {};
+    const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
+    const fm = (d.free_model_daily_requests && typeof d.free_model_daily_requests === 'object' ? d.free_model_daily_requests : {}) as Record<string, unknown>;
+    return {
+      limit: num(d.limit), limitRemaining: num(d.limit_remaining), usage: num(d.usage), usageDaily: num(d.usage_daily),
+      isFreeTier: typeof d.is_free_tier === 'boolean' ? d.is_free_tier : null,
+      freeDaily: { used: num(fm.used), limit: num(fm.limit), remaining: num(fm.remaining) },
+    };
+  }
+
   /** Embeddings (documented endpoint). Only used with separate consent; never automatic. */
-  async embed(key: string, model: string, input: string[], policy: PrivacyPolicy, timeoutMs: number, signal?: AbortSignal): Promise<{ vectors: number[][]; usage: Usage }> {
-    const text = await this.send('/embeddings', key, { model, input, provider: { ...(policy.denyDataCollection ? { data_collection: 'deny' } : {}), ...(policy.zeroDataRetention ? { zdr: true } : {}), allow_fallbacks: false } }, timeoutMs, signal);
-    let j: { data?: { embedding?: number[]; index?: number }[]; usage?: { prompt_tokens?: number; cost?: number }; error?: unknown };
+  async embed(key: string, model: string, input: string[], policy: PrivacyPolicy, timeoutMs: number, signal?: AbortSignal, freeOnly = false): Promise<{ vectors: number[][]; usage: Usage; model?: string }> {
+    const text = await this.send('/embeddings', key, { model, input, provider: { ...(policy.denyDataCollection ? { data_collection: 'deny' } : {}), ...(policy.zeroDataRetention ? { zdr: true } : {}), allow_fallbacks: false, ...(freeOnly ? { max_price: { prompt: 0, completion: 0, request: 0 } } : {}) } }, timeoutMs, signal);
+    let j: { data?: { embedding?: number[]; index?: number }[]; model?: string; usage?: { prompt_tokens?: number; cost?: number }; error?: unknown };
     try { j = JSON.parse(text); } catch { throw new ProviderError('malformed_response', 'The embedding response was not valid JSON.'); }
     if (j.error || !Array.isArray(j.data) || j.data.length !== input.length) throw new ProviderError('malformed_response', 'The embedding response did not contain one vector per input.');
     const vectors = j.data.slice().sort((a, b) => (a.index ?? 0) - (b.index ?? 0)).map((d) => d.embedding ?? []);
     if (vectors.some((v) => !v.length || v.some((x) => typeof x !== 'number'))) throw new ProviderError('malformed_response', 'An embedding vector was empty or invalid.');
-    return { vectors, usage: { promptTokens: j.usage?.prompt_tokens ?? null, completionTokens: 0, costUsd: typeof j.usage?.cost === 'number' ? j.usage.cost : null, costReported: typeof j.usage?.cost === 'number' } };
+    return { vectors, ...(typeof j.model === 'string' ? { model: j.model.slice(0, 120) } : {}), usage: { promptTokens: j.usage?.prompt_tokens ?? null, completionTokens: 0, costUsd: typeof j.usage?.cost === 'number' ? j.usage.cost : null, costReported: typeof j.usage?.cost === 'number' } };
   }
 }
 
+export interface EndpointInfo { provider: string; pricing: Record<string, unknown> | null; status: number | null; supportedParameters: string[] | null }
+export interface KeyInfo { limit: number | null; limitRemaining: number | null; usage: number | null; usageDaily: number | null; isFreeTier: boolean | null; freeDaily: { used: number | null; limit: number | null; remaining: number | null } }
+export interface AttemptHooks { beforeAttempt?: (attempt: number) => void | Promise<void>; onAttemptError?: (e: unknown, ms: number) => void }
+
 export function parseChat(text: string, requestedModel: string, ms: number): ChatResult {
-  let j: { error?: unknown; model?: string; choices?: { finish_reason?: string; message?: { content?: string | null; refusal?: string | null } }[]; usage?: { prompt_tokens?: number; completion_tokens?: number; cost?: number } };
+  let j: { error?: unknown; id?: string; provider?: string; model?: string; choices?: { finish_reason?: string; message?: { content?: string | null; refusal?: string | null } }[]; usage?: { prompt_tokens?: number; completion_tokens?: number; cost?: number } };
   try { j = JSON.parse(text); } catch { throw new ProviderError('malformed_response', 'OpenRouter returned a response that is not JSON.'); }
   if (j.error) throw new ProviderError('provider_error', 'OpenRouter reported an error inside a successful response.');
   const c = j.choices?.[0];
@@ -154,6 +197,7 @@ export function parseChat(text: string, requestedModel: string, ms: number): Cha
   const u = j.usage ?? {};
   return {
     content: c.message.content, ms, model: String(j.model ?? requestedModel),
+    generationId: typeof j.id === 'string' ? j.id.slice(0, 120) : null, providerName: typeof j.provider === 'string' ? j.provider.slice(0, 80) : null,
     usage: { promptTokens: u.prompt_tokens ?? null, completionTokens: u.completion_tokens ?? null, costUsd: typeof u.cost === 'number' ? u.cost : null, costReported: typeof u.cost === 'number' },
   };
 }
@@ -177,11 +221,12 @@ export function parseModels(text: string): ModelInfo[] {
     const prompt = perMillion(pricing.prompt);
     const completion = perMillion(pricing.completion);
     return {
-      id, name: m.name ? String(m.name).slice(0, 120) : null,
+      id, name: m.name ? String(m.name).slice(0, 120) : null, pricing: m.pricing && typeof m.pricing === 'object' ? (m.pricing as Record<string, unknown>) : null,
       contextLength: typeof m.context_length === 'number' ? m.context_length : null,
       structuredOutputs: params ? params.includes('structured_outputs') || params.includes('response_format') : null,
       pricePromptPerM: prompt, priceCompletionPerM: completion,
-      free: id.endsWith(':free') || (prompt === 0 && completion === 0),
+      // Free only when every published price is exactly zero. A ":free" suffix alone is not enough.
+      free: zeroPricing(m.pricing).zero,
       available: true,
     };
   }).filter((m) => m.id);

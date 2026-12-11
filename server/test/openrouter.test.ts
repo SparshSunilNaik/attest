@@ -19,13 +19,33 @@ type Call = { url: string; method: string; headers: Record<string, string>; body
 const calls: Call[] = [];
 type Reply = () => { status: number; body: string; headers?: Record<string, string> };
 let replies: Reply[] = [];
+/** Per-model endpoint pricing served by the mock (metadata requests are answered here, not from the reply queue). */
+const ENDPOINTS: Record<string, Record<string, string>[]> = {
+  'acme/fictional-free:free': [{ prompt: '0', completion: '0', request: '0', image: '0' }, { prompt: '0', completion: '0' }],
+  'acme/fictional-model': [{ prompt: '0.0000005', completion: '0.0000015' }],
+  'acme/sneaky:free': [{ prompt: '0', completion: '0' }, { prompt: '0.000001', completion: '0.000002' }],
+  'acme/no-json': [{ prompt: '0', completion: '0' }],
+};
+const EMBED_CATALOG = { data: [
+  { id: 'acme/fictional-embed:free', name: 'Fictional embeddings', pricing: { prompt: '0', completion: '0' } },
+  { id: 'acme/paid-embed', name: 'Paid embeddings', pricing: { prompt: '0.00000002', completion: '0' } },
+] };
+const metadata = (url: string): ReturnType<Reply> | null => {
+  const m = url.match(/\/api\/v1\/models\/(.+)\/endpoints$/);
+  if (m) {
+    const eps = ENDPOINTS[m[1]!];
+    return eps ? { status: 200, body: JSON.stringify({ data: { id: m[1], endpoints: eps.map((pricing, i) => ({ provider_name: `Provider${i + 1}`, pricing, status: 0 })) } }) } : { status: 404, body: JSON.stringify({ error: { code: 404, message: 'Model not found' } }) };
+  }
+  if (url.endsWith('/api/v1/embeddings/models')) return { status: 200, body: JSON.stringify(EMBED_CATALOG) };
+  return null;
+};
 const transport: Transport = async (url, init) => {
   calls.push({ url, method: init.method, headers: init.headers, body: init.body ? JSON.parse(init.body) : null });
   if (init.signal.aborted) throw new Error('aborted');
-  const r = (replies.shift() ?? ((): ReturnType<Reply> => ({ status: 500, body: '{}' })))();
+  const r = metadata(url) ?? (replies.shift() ?? ((): ReturnType<Reply> => ({ status: 500, body: '{}' })))();
   return { status: r.status, headers: { get: (n: string) => r.headers?.[n.toLowerCase()] ?? null }, text: async () => r.body };
 };
-const ok = (content: unknown, usage: Record<string, unknown> = { prompt_tokens: 900, completion_tokens: 120, cost: 0.00042 }): Reply => () => ({ status: 200, body: JSON.stringify({ model: 'acme/fictional-model', choices: [{ finish_reason: 'stop', message: { role: 'assistant', content: JSON.stringify(content) } }], usage }) });
+const ok = (content: unknown, usage: Record<string, unknown> = { prompt_tokens: 900, completion_tokens: 120, cost: 0 }): Reply => () => ({ status: 200, body: JSON.stringify({ id: 'gen-fictional-1', provider: 'FictionalHost', model: (calls.at(-1)?.body as { model?: string } | null)?.model ?? 'acme/fictional-model', choices: [{ finish_reason: 'stop', message: { role: 'assistant', content: JSON.stringify(content) } }], usage }) });
 const CATALOG = { data: [
   { id: 'acme/fictional-model', name: 'Fictional', context_length: 32000, pricing: { prompt: '0.0000005', completion: '0.0000015' }, supported_parameters: ['structured_outputs', 'response_format'] },
   { id: 'acme/fictional-free:free', name: 'Fictional free', context_length: 8000, pricing: { prompt: '0', completion: '0' }, supported_parameters: ['structured_outputs'] },
@@ -166,20 +186,59 @@ describe('connected mode with a mock transport', () => {
     expect(c.headers.authorization).toBe(`Bearer ${FAKE_KEY}`);
     const b = c.body as any;
     expect(b.provider).toMatchObject({ data_collection: 'deny', zdr: true, require_parameters: true, allow_fallbacks: false });
+    // Free-only: a zero price ceiling, and nothing that could route to another model or a paid feature.
+    expect(b.provider.max_price).toEqual({ prompt: 0, completion: 0, request: 0, image: 0 });
+    for (const k of ['models', 'plugins', 'tools', 'usage', 'route']) expect(b).not.toHaveProperty(k);
     expect(b.response_format.type).toBe('json_schema');
     expect(b.response_format.json_schema.strict).toBe(true);
     expect(b.stream).toBe(false);
+    // The exact model was verified free (every endpoint priced at zero) right before sending, without the key.
+    const check = calls.findLast((x) => x.url.endsWith('/models/acme/fictional-free:free/endpoints'))!;
+    expect(check.headers.authorization).toBeUndefined();
+    expect(calls.indexOf(check)).toBeLessThan(calls.indexOf(c));
     expect(r.body.current.origin).toBe('model');
-    expect(r.body.current.model).toBe('openrouter:acme/fictional-model');
+    expect(r.body.current.model).toBe('openrouter:acme/fictional-free:free');
     expect(r.body.rejectedCitations).toEqual(['E7']);
     expect(r.body.approved).toBe(false);
     const st = (await req('GET', '/api/ai/status')).body;
     expect(st.usage.sessionRequests).toBe(1);
-    expect(st.usage.recent[0].cost_usd).toBe(0.00042);
+    expect(st.usage.recent[0]).toMatchObject({ cost_usd: 0, cost_estimated: 0, provider_name: 'FictionalHost', response_model: 'acme/fictional-free:free', attempt: 1 });
+    expect(st.freeCheck).toMatchObject({ eligible: true, fresh: true });
+    expect(st.freeCheck.endpoints).toHaveLength(2);
   });
 
-  it('blocks paid or unknown-price models unless paid inference is allowed, and enforces the session budget', async () => {
-    await req('PUT', '/api/ai/settings', { openrouter: { model: 'acme/unknown-model' } });
+  it('free-only mode (default): refuses paid, unknown, partly paid and unpublished models before sending anything', async () => {
+    const st0 = (await req('GET', '/api/ai/status')).body;
+    expect(st0.openrouter.freeOnly).toBe(true);
+    expect(st0.openrouter.allowPaid).toBe(false);
+    // Paid inference cannot be allowed underneath free-only mode.
+    expect((await req('PUT', '/api/ai/settings', { openrouter: { allowPaid: true } })).status).toBe(400);
+    const chats = () => calls.filter((c) => c.url.endsWith('/chat/completions')).length;
+    const attempt = async (model: string) => {
+      await req('PUT', '/api/ai/settings', { openrouter: { model } });
+      const p = (await req('POST', `/api/workspaces/${ws}/questions/${qid}/draft/preview`)).body;
+      return { p, r: await req('POST', `/api/workspaces/${ws}/questions/${qid}/draft`, { mode: 'model', previewHash: p.hash, acknowledgeSensitive: true }) };
+    };
+    const n0 = chats();
+    // Catalogue says paid: blocked at preview.
+    const paid = await attempt('acme/fictional-model');
+    expect(paid.p.blockers.join(' ')).toMatch(/non-zero or unknown price/);
+    expect(paid.r.body.error.code).toBe('policy_blocked');
+    // A ":free" name with one paid endpoint: the live endpoint check refuses it.
+    const sneaky = await attempt('acme/sneaky:free');
+    expect(sneaky.r.body.error.code).toBe('not_free');
+    expect(sneaky.r.body.error.message).toMatch(/Provider2/);
+    // Unknown to OpenRouter: the price cannot be confirmed, so nothing is sent.
+    const unknown = await attempt('acme/unknown-model');
+    expect(unknown.r.body.error.code).toBe('free_check_failed');
+    expect(chats()).toBe(n0);
+    // The refusal is remembered (and shown in the next preview) until it is re-checked.
+    expect((await attempt('acme/sneaky:free')).p.blockers.join(' ')).toMatch(/could not be confirmed as free/);
+    await req('PUT', '/api/ai/settings', { openrouter: { model: 'acme/fictional-free:free' } });
+  });
+
+  it('with free-only mode explicitly off, paid models still need permission and respect the session budget', async () => {
+    await req('PUT', '/api/ai/settings', { openrouter: { freeOnly: false, model: 'acme/unknown-model' } });
     const p = (await req('POST', `/api/workspaces/${ws}/questions/${qid}/draft/preview`)).body;
     expect(p.pricing).toBe('unknown');
     expect(p.blockers.join(' ')).toMatch(/cannot be determined/);
@@ -190,7 +249,9 @@ describe('connected mode with a mock transport', () => {
     const before = calls.length;
     expect((await req('POST', `/api/workspaces/${ws}/questions/${qid}/draft`, { mode: 'model', previewHash: p2.hash, acknowledgeSensitive: true })).body.error.code).toBe('policy_blocked');
     expect(calls.length).toBe(before);
-    await req('PUT', '/api/ai/settings', { openrouter: { model: 'acme/fictional-free:free', allowPaid: false, sessionBudgetUsd: 0.5 } });
+    // Turning free-only back on withdraws paid permission.
+    const st = (await req('PUT', '/api/ai/settings', { openrouter: { freeOnly: true, model: 'acme/fictional-free:free', sessionBudgetUsd: 0 } })).body;
+    expect(st.openrouter).toMatchObject({ freeOnly: true, allowPaid: false });
   });
 
   it('maps documented failures, never saves partial output and scrubs the key from errors', async () => {

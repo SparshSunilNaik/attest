@@ -16,12 +16,12 @@ export interface StructuredChatRequest {
 
 export interface Usage { promptTokens: number | null; completionTokens: number | null; costUsd: number | null; costReported: boolean }
 
-export interface ChatResult { content: string; ms: number; model: string; usage: Usage }
+export interface ChatResult { content: string; ms: number; model: string; usage: Usage; generationId?: string | null; providerName?: string | null; attempts?: number }
 
 export type ProviderErrorCode =
   | 'private_mode' | 'not_configured' | 'no_key' | 'consent_required' | 'paid_not_allowed' | 'budget_exceeded' | 'context_too_large'
   | 'invalid_key' | 'insufficient_credits' | 'forbidden' | 'rate_limited' | 'timeout' | 'no_provider' | 'model_unavailable'
-  | 'unsupported_structured_outputs' | 'provider_error' | 'malformed_response' | 'truncated' | 'refused_by_model' | 'network' | 'cancelled' | 'redirect_refused';
+  | 'unsupported_structured_outputs' | 'provider_error' | 'malformed_response' | 'truncated' | 'refused_by_model' | 'network' | 'cancelled' | 'redirect_refused' | 'not_free' | 'free_check_failed' | 'halted';
 
 /** Errors are safe to show: they never contain prompts, keys or raw provider payloads. */
 export class ProviderError extends Error {
@@ -44,6 +44,8 @@ export interface ModelInfo {
   contextLength: number | null;
   structuredOutputs: boolean | null;
   /** USD per million tokens (converted from OpenRouter's per-token strings). null = unknown. */
+  /** Raw published pricing object (USD per token strings), kept so eligibility can be re-checked strictly. */
+  pricing?: Record<string, unknown> | null;
   pricePromptPerM: number | null;
   priceCompletionPerM: number | null;
   free: boolean;

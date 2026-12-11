@@ -11,7 +11,12 @@ export interface OpenRouterSettings {
   contextBudgetChars: number;
   maxEvidencePassages: number;
   retries: number;
-  /** Paid inference is refused unless explicitly allowed. Unknown pricing counts as paid. */
+  /**
+   * Strict free-only mode (default on). Every request is preceded by a live check that the exact model and all of
+   * its provider endpoints are priced at zero; paid inference cannot be allowed while it is on.
+   */
+  freeOnly: boolean;
+  /** Paid inference is refused unless explicitly allowed (and never while freeOnly is on). Unknown pricing counts as paid. */
   allowPaid: boolean;
   /** Application-side estimate cap for this server session, in USD. Not a provider-enforced limit. */
   sessionBudgetUsd: number;
@@ -31,7 +36,7 @@ export interface AiSettings {
 
 export const DEFAULT_OPENROUTER: OpenRouterSettings = {
   model: null, embedModel: null, timeoutMs: 60_000, maxOutputTokens: 1024, contextBudgetChars: 12_000, maxEvidencePassages: 6, retries: 1,
-  allowPaid: false, sessionBudgetUsd: 0.5, dailyRequestLimit: 50, denyDataCollection: true, zeroDataRetention: true, keyStorage: 'session', redactSecrets: true, sendDocumentNames: false,
+  freeOnly: true, allowPaid: false, sessionBudgetUsd: 0, dailyRequestLimit: 50, denyDataCollection: true, zeroDataRetention: true, keyStorage: 'session', redactSecrets: true, sendDocumentNames: false,
 };
 
 export const CONSENT_TEXT_VERSION = 'connected-mode-v1';
@@ -44,10 +49,13 @@ export function getAiSettings(db: Db): AiSettings {
   const raw = db.get<{ value: string }>("SELECT value FROM settings WHERE key = 'ai.settings'")?.value;
   const legacyOllama = db.get<{ value: string }>("SELECT value FROM settings WHERE key = 'ollama.chatModel'")?.value ?? null;
   const s = pj<Partial<AiSettings>>(raw, {});
+  const openrouter = { ...DEFAULT_OPENROUTER, ...(s.openrouter ?? {}) };
+  // Free-only always wins: paid inference cannot be enabled underneath it (fail closed on any stored combination).
+  if (openrouter.freeOnly !== false) { openrouter.freeOnly = true; openrouter.allowPaid = false; }
   return {
     mode: s.mode === 'connected' ? 'connected' : 'private',
     provider: s.provider ?? (legacyOllama ? 'ollama' : 'none'),
-    openrouter: { ...DEFAULT_OPENROUTER, ...(s.openrouter ?? {}) },
+    openrouter,
   };
 }
 
