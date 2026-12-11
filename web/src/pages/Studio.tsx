@@ -4,7 +4,7 @@ import { bucketOf, statementSummary, type Filter } from '../lib/queue.ts';
 import { go, useResource } from '../lib/hooks.ts';
 import { useMedia } from '../lib/media.ts';
 import { ORIGIN, QTYPE, REVIEW, SUPPORT, YESNO, age, fmtDateTime, fmtLoc } from '../lib/format.ts';
-import type { AiStatus, AnswerView, Assessment, Candidate, Claim, Evidence, EvidenceCheck, LibraryEntry, ModelStatus, OutboundPreview, Project, Question, ReviewState, Revision, Workspace, YesNo } from '../lib/types.ts';
+import type { AiStatus, AnswerView, ApprovalBarrier, Assessment, Candidate, Claim, Evidence, EvidenceCheck, LibraryEntry, ModelStatus, OutboundPreview, Project, Question, ReviewState, Revision, Workspace, YesNo } from '../lib/types.ts';
 import { AuthorityTag, Dialog, Empty, ErrorNote, KBD, Pager, ReviewBadge, Seal, Sheet, Spinner, StateGlyph, SupportBadge, useAction, useToast } from '../components/ui.tsx';
 import { Preparation } from '../components/Preparation.tsx';
 import { PaperReader } from '../components/PaperReader.tsx';
@@ -15,8 +15,8 @@ const PER = 14;
 const FILTERS: { id: Filter; label: string; hint: string }[] = [
   { id: 'all', label: 'All', hint: 'Every question in order' },
   { id: 'ready', label: 'Ready to review', hint: 'Answered, every statement backed by current evidence' },
-  { id: 'clarify', label: 'Needs clarification', hint: 'Partly backed, scope unclear, or changes requested' },
-  { id: 'missing', label: 'Missing evidence', hint: 'No current, approved source answers it yet' },
+  { id: 'clarify', label: 'Needs clarification', hint: 'Yes/No not chosen, partly backed, scope unclear, or changes requested' },
+  { id: 'missing', label: 'Missing evidence', hint: 'No current, approved source answers it yet, or the draft is still a note to your team' },
   { id: 'conflict', label: 'Conflicting sources', hint: 'Approved sources disagree' },
   { id: 'not_started', label: 'Not started', hint: 'No answer yet' },
   { id: 'approved', label: 'Approved', hint: 'A person approved the current wording' },
@@ -154,6 +154,19 @@ function OutdatedSource({ wsId, documentId, name }: { wsId: string; documentId: 
 }
 
 
+const BARRIER_SHORT: Record<ApprovalBarrier, string> = {
+  not_an_answer: 'Only asks for confirmation, so it cannot be approved.',
+  yes_no_undecided: 'Choose Yes, No or Partial before approving.',
+  contains_team_note: 'Contains a note for your team (“Confirmation needed …”), so it cannot be approved.',
+  contains_placeholder: 'Contains placeholder text (TBD, TODO or [insert …]), so it cannot be approved.',
+};
+const BARRIER_HELP: Record<ApprovalBarrier, string> = {
+  not_an_answer: 'This revision only asks for confirmation; it is a note to your team. Write the answer first.',
+  yes_no_undecided: 'The Yes/No choice is still “needs confirmation”. Choose Yes, No or Partial first: the client sees that choice.',
+  contains_team_note: 'The text still contains a note for your team. It would be sent to the client: edit it out first.',
+  contains_placeholder: 'The text contains placeholder text. Replace it first.',
+};
+
 /** True while the element is narrower than `px` (labels shorten; nothing wraps). */
 function useNarrow<T extends HTMLElement>(px: number): [(el: T | null) => void, boolean] {
   const [narrow, setNarrow] = useState(false);
@@ -172,7 +185,7 @@ function ReviewerName({ ws }: { ws: Workspace }) {
   const [name, setName] = useState('');
   const { busy, run } = useAction();
   return (
-    <form className="flex items-center gap-1.5" onSubmit={(e) => { e.preventDefault(); void run('rn', () => api.patch(`/workspaces/${ws.id}`, { reviewerName: name.trim() }), 'Saved. Approvals will be recorded in this name.'); }}>
+    <form className="flex items-center gap-1.5" onSubmit={(e) => { e.preventDefault(); void run('rn', async () => { await api.patch(`/workspaces/${ws.id}`, { reviewerName: name.trim() }); setTimeout(() => document.querySelector<HTMLElement>('[data-approve-primary]')?.focus(), 150); }, 'Saved. Approvals will be recorded in this name.'); }}>
       <label className="sr-only" htmlFor="rev-name">Your name, recorded with each approval</label>
       <input id="rev-name" className="field w-[170px] py-1 text-[13px]" placeholder="Your name, to approve" value={name} onChange={(e) => setName(e.target.value)} autoComplete="name" required />
       <button className="btn btn-sm" disabled={!name.trim() || busy === 'rn'}>Save name</button>
@@ -200,7 +213,7 @@ function QuestionRail({ ws, project, projects, questions, list, current, filter,
         {/* Progress ledger: one tick per question in questionnaire order; colour and the label show its queue. */}
         <div className="mt-2.5 flex flex-wrap gap-[3px]" role="list" aria-label="All questions by review state">
           {(questions ?? []).map((q) => (
-            <button key={q.id} role="listitem" onClick={() => open(q)} title={`${q.ref ?? ''} ${FILTERS.find((f) => f.id === bucketOf(q))!.label}`} aria-label={`${q.ref ?? 'Question'}: ${FILTERS.find((f) => f.id === bucketOf(q))!.label}`}
+            <button key={q.id} role="listitem" tabIndex={-1} onClick={() => open(q)} title={`${q.ref ?? ''} ${FILTERS.find((f) => f.id === bucketOf(q))!.label}`} aria-label={`${q.ref ?? 'Question'}: ${FILTERS.find((f) => f.id === bucketOf(q))!.label}`}
               className={`h-[14px] w-[8px] rounded-[2px] transition-transform hover:scale-y-125 ${current?.id === q.id ? 'outline outline-2 outline-offset-1 outline-ink' : ''}`} style={{ background: BUCKET_TICK[bucketOf(q)] }} />
           ))}
         </div>
@@ -223,6 +236,7 @@ function QuestionRail({ ws, project, projects, questions, list, current, filter,
           )}
         </div>
         {(find || section || filter !== 'all') && <p className="mt-1 text-[11.5px] text-ink-3" aria-live="polite">{list.length} shown · <button className="underline" onClick={() => { setFind(''); setSection(''); setFilter('all'); }}>show all</button></p>}
+        <BatchStrip ws={ws} project={project} />
       </div>
       <ol className="pane flex-1" aria-label="Question list">
         {list.slice(page * PER, page * PER + PER).map((q) => (
@@ -361,6 +375,12 @@ function CaseDesk({ ws, project, q, index, total, onStep, onNextUnresolved, desk
   const view = useResource<AnswerView>(`/workspaces/${ws.id}/questions/${q.id}/answer`);
   const assess = useResource<Assessment>(`/workspaces/${ws.id}/questions/${q.id}/evidence`);
   const [footRef, narrow] = useNarrow<HTMLElement>(560);
+  // Keyboard users keep their place: when the question changes and focus was lost (the button that moved here is
+  // gone), focus the new question's heading instead of the top of the page.
+  useEffect(() => {
+    const a = document.activeElement;
+    if (!a || a === document.body) document.getElementById('q-heading')?.focus({ preventScroll: true });
+  }, [q.id]);
   const { busy, run } = useAction();
   const v = view.data;
   const cur = v?.current ?? null;
@@ -420,7 +440,7 @@ function CaseDesk({ ws, project, q, index, total, onStep, onNextUnresolved, desk
     if (!cur) return;
     await api.post(`/workspaces/${ws.id}/questions/${q.id}/decision`, { revisionId: cur.id, textHash: cur.textHash, decision: 'approved', note: '' });
     if (next) onNextUnresolved();
-  }, `Approved revision ${cur?.revno ?? ''} as ${ws.reviewerName}. Approval is withdrawn if this wording or a cited source changes.`), [run, ws.id, ws.reviewerName, q.id, cur, onNextUnresolved]);
+  }, `Approved ${q.ref ?? 'this answer'} (revision ${cur?.revno ?? ''}) as ${ws.reviewerName}. Approval is withdrawn if this wording or a cited source changes.`), [run, ws.id, ws.reviewerName, q.id, q.ref, cur, onNextUnresolved]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -452,10 +472,12 @@ function CaseDesk({ ws, project, q, index, total, onStep, onNextUnresolved, desk
   const approval = cur?.decisions.filter((d) => d.decision === 'approved').at(-1);
   const blockers = cur?.verification.warnings.filter((w) => w.severity === 'blocker') ?? [];
   // A revision that only asks for confirmation is a note to the team, not an answer: it cannot be approved.
-  const placeholder = !!cur && cur.verification.claims.length > 0 && cur.verification.claims.every((c) => c.label === 'abstention');
+  // The server says why this exact revision can never be approved as it stands (and refuses it if tried).
+  const barrier = cur?.barrier ?? null;
   const reviewState = v?.question.reviewState ?? q.reviewState;
   // Every statement backed by current evidence and nothing to confirm: safe to approve without the dialog.
-  const clean = !!cur && !placeholder && blockers.length === 0 && claims.length > 0 && claims.every((c) => c.label === 'supported' || c.reasonCode === 'yes_no');
+  // One-click approval only when the whole answer is backed by current evidence and nothing is pending.
+  const clean = !!cur && !barrier && cur.supportState === 'supported' && blockers.length === 0 && claims.length > 0 && claims.every((c) => c.label === 'supported' || c.reasonCode === 'yes_no');
   const targetOrd = claim ? claimTarget(claim) : null;
   const threadOn = desk && !!claim && bench === 'claim' && !source && !editing && (claim.label === 'supported' || claim.label === 'weak') && targetOrd != null;
 
@@ -486,7 +508,7 @@ function CaseDesk({ ws, project, q, index, total, onStep, onNextUnresolved, desk
               <button className="btn btn-quiet btn-sm px-1.5" onClick={() => onStep(1)} aria-label="Next question">›</button>
             </span>
           </div>
-          <h2 className="doc mt-1.5 max-w-[66ch] text-[21px] font-medium leading-[1.38] text-ink">{q.text}</h2>
+          <h2 id="q-heading" tabIndex={-1} className="doc mt-1.5 max-w-[66ch] text-[21px] font-medium leading-[1.38] text-ink outline-none">{q.text}</h2>
           <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
             <ScopeChips ws={ws} project={project} q={q} onEdit={() => setDialog('scope')} />
             {q.explanationRequired && <span className="chip border-review/50 text-review">Explanation required</span>}
@@ -543,13 +565,16 @@ function CaseDesk({ ws, project, q, index, total, onStep, onNextUnresolved, desk
           <div className="min-w-0 flex-1">
             <div className="flex items-center gap-2 whitespace-nowrap"><ReviewBadge state={reviewState} />{cur && <SupportBadge state={cur.supportState} short />}</div>
             <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
-              {cur && !editing && !v?.approved && (placeholder
-                ? <span className="text-[12px] text-ink-2" role="note">Only asks for confirmation, so it cannot be approved. <button className="font-semibold text-signal underline-offset-2 hover:underline" onClick={() => startEdit()}>Write the answer</button></span>
+              {cur && !editing && !v?.approved && (barrier === 'yes_no_undecided'
+                ? <span className="flex flex-wrap items-center gap-1.5 text-[12px] text-ink-2" role="group" aria-label="Choose the Yes or No answer">The client sees Yes, No or Partial:
+                    {(['yes', 'no', 'partial'] as const).map((y) => <button key={y} className="btn btn-sm" disabled={busy === 'yn'} onClick={() => void run('yn', () => api.post(`/workspaces/${ws.id}/questions/${q.id}/revisions`, { text: cur.text, yesNo: y, evidencePassageIds: [], removeEvidenceOrds: [], keepEvidence: true, parentRevisionId: cur.id }), `Saved as ${YESNO[y]} (revision ${cur.revno + 1}).`)}>{YESNO[y]}</button>)}</span>
+                : barrier
+                ? <span className="text-[12px] text-ink-2" role="note">{BARRIER_SHORT[barrier]} <button className="font-semibold text-signal underline-offset-2 hover:underline" onClick={() => startEdit()}>{barrier === 'not_an_answer' ? 'Write the answer' : 'Edit answer'}</button></span>
                 : !ws.reviewerName ? <ReviewerName ws={ws} />
                 : clean
-                  ? <><button className="btn btn-primary btn-sm" disabled={busy === 'approve'} onClick={() => void approveNow(true)} aria-label={`Approve revision ${cur.revno} and next`} title="Approve this exact wording and go to the next unresolved question">{narrow ? 'Approve and next ›' : `Approve revision ${cur.revno} and next ›`}</button>
+                  ? <><button data-approve-primary className="btn btn-primary btn-sm" disabled={busy === 'approve'} onClick={() => void approveNow(true)} aria-label={`Approve revision ${cur.revno} and next`} title="Approve this exact wording and go to the next unresolved question">{narrow ? 'Approve and next ›' : `Approve revision ${cur.revno} and next ›`}</button>
                     <button className="btn btn-quiet btn-sm" disabled={busy === 'approve'} onClick={() => void approveNow(false)} aria-label={`Approve revision ${cur.revno} only`}>{narrow ? 'Approve' : 'Approve only'}</button></>
-                  : <button className="btn btn-primary btn-sm" onClick={() => setDialog('approve')} aria-label={`Review and approve revision ${cur.revno}`}>{narrow ? 'Review and approve…' : `Review and approve revision ${cur.revno}…`}</button>)}
+                  : <button data-approve-primary className="btn btn-primary btn-sm" onClick={() => setDialog('approve')} aria-label={`Review and approve revision ${cur.revno}`}>{narrow ? 'Review and approve…' : `Review and approve revision ${cur.revno}…`}</button>)}
               {cur && !editing && !v?.approved && (
                 <details className="relative">
                   <summary className="btn btn-quiet btn-sm list-none">More</summary>
@@ -838,7 +863,7 @@ const NEXT_STEP: Record<string, string> = {
   abstention: 'This sentence asks for confirmation. It is a note for your team, not an answer for the client.',
 };
 
-const FLAG_TEXT: Record<string, string> = { expired: 'past its review date', historical_answer: 'a past answer, not proof', unreviewed: 'unreviewed source', superseded: 'superseded', product_specific: 'applies to one product only', low_coverage: 'only partly on topic', qualified: 'contains a qualifier (e.g. “planned”, “only for”)' };
+const FLAG_TEXT: Record<string, string> = { expired: 'past its review date', historical_answer: 'a past answer, not proof', unreviewed: 'unreviewed source', superseded: 'superseded', product_specific: 'applies to one product only', low_coverage: 'only partly on topic', qualified: 'contains a qualifier (e.g. “planned”, “only for”)', other_scope: 'about a different product, plan or region', scope_unstated: 'scope not stated', conditional: 'conditional (add-on, plan or on request)', no_matching_statement: 'on topic, but does not state the answer', negative: 'states the opposite' };
 const APPLY_TEXT: Record<string, string> = { applies: 'applies to this scope', universal: 'applies to everyone', other_scope: 'different scope', unstated: 'scope not stated', narrower: 'narrower scope', not_assessed: '' };
 
 function EvidencePane({ ws, question, wsId, assess, cur, editing, onOpen, onPin, pinned }: { ws: Workspace; question: Question | null; wsId: string; assess: { data: Assessment | null; loading: boolean; error: unknown }; cur: Revision | null; editing: boolean; onOpen: (pid: number | null, title: string) => void; onPin: (pid: number) => void; pinned: number[] }) {
@@ -1020,15 +1045,17 @@ function ApproveDialog({ open, onClose, ws, q, rev, blockers, reviewer }: { open
   if (!rev) return null;
   const codes = [...new Set(blockers.map((b) => b.code))];
   const claims = rev.verification.claims;
-  const unsupportedClaims = claims.filter((c) => c.label === 'unsupported' || c.label === 'invalid_citation');
+  // Each statement that is not backed (unsupported, invalid citation, or weak: needs judgement) is confirmed on its own.
+  const unsupportedClaims = claims.filter((c) => c.label === 'unsupported' || c.label === 'invalid_citation' || c.label === 'weak');
+  const partial = rev.supportState !== 'supported';
   const unsupported = unsupportedClaims.length;
   // Each unsupported statement is confirmed on its own, in addition to the server-enforced blockers.
   const claimKeys = unsupportedClaims.map((c) => `claim:${c.index}`);
-  const ready = codes.every((c) => ack.includes(c)) && claimKeys.every((k) => ack.includes(k)) && !!reviewer;
+  const ready = codes.every((c) => ack.includes(c)) && claimKeys.every((k) => ack.includes(k)) && (!partial || ack.includes('not_fully_supported')) && !!reviewer && !rev.barrier;
   return (
     <Dialog open={open} onClose={onClose} title={`Approve revision ${rev.revno}`}
       footer={<><button className="btn btn-primary" disabled={!ready || busy === 'approve'} aria-busy={busy === 'approve'} onClick={() => void run('approve', async () => {
-        const confirmed = unsupportedClaims.filter((c) => ack.includes(`claim:${c.index}`)).map((c) => `Confirmed without a source: "${c.sentence.slice(0, 160)}"`);
+        const confirmed = unsupportedClaims.filter((c) => ack.includes(`claim:${c.index}`)).map((c) => `Confirmed ${c.label === 'weak' ? 'on a weak source' : 'without a source'}: "${c.sentence.slice(0, 160)}"`);
         try { await api.post(`/workspaces/${ws.id}/questions/${q.id}/decision`, { revisionId: rev.id, textHash: rev.textHash, decision: 'approved', note: [note, ...confirmed].filter(Boolean).join('\n').slice(0, 2000), acknowledge: ack.filter((a) => !a.startsWith('claim:')) }); onClose(); }
         catch (e) { setErr(e); if (!(e instanceof ApiError)) throw e; }
       }, `Revision ${rev.revno} approved.`)}>Approve revision {rev.revno}</button><button className="btn btn-quiet" onClick={onClose}>Cancel</button></>}>
@@ -1056,11 +1083,11 @@ function ApproveDialog({ open, onClose, ws, q, rev, blockers, reviewer }: { open
       {!reviewer && <p className="mt-2 text-[13px] text-bad">Set a reviewer name for this workspace in Settings first. It is recorded on the approval.</p>}
       {unsupportedClaims.length > 0 && (
         <fieldset className="mt-3 rounded-[12px] border border-bad/45 p-3 text-[13px]">
-          <legend className="px-1 font-semibold text-bad">Statements without supporting evidence</legend>
+          <legend className="px-1 font-semibold text-bad">Statements not backed by current evidence</legend>
           {unsupportedClaims.map((c) => (
             <label key={c.index} className="mt-1.5 flex gap-2">
               <input type="checkbox" checked={ack.includes(`claim:${c.index}`)} onChange={(e) => setAck(e.target.checked ? [...ack, `claim:${c.index}`] : ack.filter((x) => x !== `claim:${c.index}`))} />
-              <span><span className="doc text-ink">“{c.sentence}”</span> <b>I confirm this is true from my own knowledge, without a cited source.</b></span>
+              <span><span className="doc text-ink">“{c.sentence}”</span> <b>{c.label === 'weak' ? 'I have judged the weak source and confirm this is true.' : 'I confirm this is true from my own knowledge, without a cited source.'}</b></span>
             </label>
           ))}
         </fieldset>
@@ -1076,6 +1103,13 @@ function ApproveDialog({ open, onClose, ws, q, rev, blockers, reviewer }: { open
           ))}
         </fieldset>
       )}
+      {partial && (
+        <label className="mt-3 flex gap-2 rounded-[12px] border border-review/45 p-3 text-[13px]">
+          <input type="checkbox" checked={ack.includes('not_fully_supported')} onChange={(e) => setAck(e.target.checked ? [...ack, 'not_fully_supported'] : ack.filter((x) => x !== 'not_fully_supported'))} />
+          <span>Attest could not back every part of this answer with current, approved evidence. <b>I approve it anyway, on my own judgement.</b></span>
+        </label>
+      )}
+      {rev.barrier && <p className="mt-3 text-[13px] text-bad" role="alert">{BARRIER_HELP[rev.barrier]}</p>}
       <label className="label mt-3 block">Note (optional)<textarea className="field mt-1" rows={2} value={note} onChange={(e) => setNote(e.target.value)} /></label>
       <ErrorNote error={err} />
     </Dialog>
