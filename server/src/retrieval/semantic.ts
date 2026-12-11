@@ -48,7 +48,7 @@ async function embedTexts(ctx: Ctx, ws: string, e: Embedder, texts: string[], pu
   const s = getAiSettings(ctx.db);
   assertRequestBudget(ctx);
   const spent = usageSummary(ctx.db, ctx.ai.startedAt);
-  if (s.openrouter.freeOnly) await assertFreeEligible(ctx, e.model, 'embedding', Math.min(s.openrouter.timeoutMs, 20_000), signal);
+  if (s.openrouter.freeOnly) await assertFreeEligible(ctx, e.model, 'embedding', Math.min(s.openrouter.timeoutMs, 20_000), signal, s.openrouter.zeroDataRetention);
   else {
     const info = catalogEntry(ctx, e.model);
     const pricing = info ? (info.free ? 'free' : info.pricePromptPerM === null ? 'unknown' : 'paid') : 'unknown';

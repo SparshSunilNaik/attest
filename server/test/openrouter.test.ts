@@ -25,6 +25,7 @@ const ENDPOINTS: Record<string, Record<string, string>[]> = {
   'acme/fictional-model': [{ prompt: '0.0000005', completion: '0.0000015' }],
   'acme/sneaky:free': [{ prompt: '0', completion: '0' }, { prompt: '0.000001', completion: '0.000002' }],
   'acme/no-json': [{ prompt: '0', completion: '0' }],
+  'acme/fictional-embed:free': [{ prompt: '0', completion: '0' }],
 };
 const EMBED_CATALOG = { data: [
   { id: 'acme/fictional-embed:free', name: 'Fictional embeddings', pricing: { prompt: '0', completion: '0' } },

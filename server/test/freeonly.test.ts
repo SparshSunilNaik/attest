@@ -76,7 +76,7 @@ beforeAll(async () => {
 });
 beforeEach(async () => {
   replies = [];
-  endpoints = { 'acme/free:free': [{ prompt: '0', completion: '0', request: '0' }], 'acme/logs:free': [{ prompt: '0', completion: '0' }] };
+  endpoints = { 'acme/free:free': [{ prompt: '0', completion: '0', request: '0' }], 'acme/logs:free': [{ prompt: '0', completion: '0' }], 'acme/embed-free:free': [{ prompt: '0', completion: '0' }], 'acme/embed-paid': [{ prompt: '0.00000002', completion: '0' }] };
   zdr = ['acme/free:free', 'acme/logs']; // the paid variant of acme/logs is ZDR; its free variant is not
   ctx.db.run("DELETE FROM settings WHERE key IN ('openrouter.freecheck', 'openrouter.halt')");
   await connect();

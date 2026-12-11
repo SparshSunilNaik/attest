@@ -96,14 +96,20 @@ export async function checkFreeModel(ctx: Ctx, model: string, kind: FreeCheck['k
       else {
         const z = zeroPricing(m.pricing);
         if (!z.zero) reasons.push(...z.reasons);
-        endpoints = [{ provider: 'catalogue', free: z.zero }];
+        // The per-provider endpoints must be free too.
+        const eps = await ctx.ai.openrouter.modelEndpoints(model, timeoutMs, signal).catch(() => null);
+        if (!eps || !eps.length) reasons.push('OpenRouter lists no provider endpoint for this embedding model right now');
+        else {
+          endpoints = eps.map((e) => ({ provider: e.provider, free: zeroPricing(e.pricing).zero }));
+          for (const e of eps) { const ze = zeroPricing(e.pricing); if (!ze.zero) reasons.push(`endpoint "${e.provider}": ${ze.reasons.join('; ')}`); }
+        }
       }
     }
   } catch (e) {
     const code = e instanceof ProviderError ? e.code : 'unknown';
     throw new AppError(502, 'free_check_failed', `Attest could not confirm that "${model}" is free right now (${code}), so nothing was sent.`);
   }
-  if (kind === 'chat' && zdrRequired && reasons.length === 0) {
+  if (zdrRequired && reasons.length === 0) {
     try {
       const zdr = (await ctx.ai.openrouter.zdrEndpoints(timeoutMs, signal)).filter((z) => z.model === model);
       privacy = { zdrRequired, zdrEndpoints: zdr.map((z) => ({ provider: z.provider, safetyRetention: z.safetyRetention })), compatible: zdr.length > 0 };
