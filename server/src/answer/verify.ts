@@ -1,7 +1,7 @@
 import { categoriesIn, categoryLabel, certStatus, coverage, figureIn, figures, keyTerms, QUALIFIERS, splitSentences } from './claims.ts';
 import type { SupportState } from './assess.ts';
 import { tokenize, stem } from '../retrieval/query.ts';
-import { buildLexicon, describeScope, emptyScope, extractPropositions, parseDurations, scopeFit, scopeIsEmpty, valueConsistent, type Lexicon, type Proposition, type Scope } from './propositions.ts';
+import { buildLexicon, describeScope, emptyScope, extractPropositions, parseDurations, regionWithin, scopeFit, scopeIsEmpty, valueConsistent, type Lexicon, type Proposition, type Scope } from './propositions.ts';
 
 export interface EvidenceItem {
   ord: number;
@@ -38,7 +38,8 @@ export interface EvidenceCheck {
   predicate: string;
   statement: string;
   scope: string;
-  fit: 'applies' | 'universal' | 'other_scope' | 'unstated';
+  /** 'narrower': the evidence states this only for a named tier/region/product; the claim does not say it is limited. */
+  fit: 'applies' | 'universal' | 'other_scope' | 'unstated' | 'narrower';
   value: boolean | null;
   polarity: boolean;
   modality: boolean;
@@ -105,13 +106,23 @@ function certOk(claim: Proposition, ev: Proposition): boolean | null {
   return true;
 }
 
-function checkProp(claim: Proposition, ev: Proposition, ord: number): EvidenceCheck {
+/** Data-location values: every place the claim names must be (or contain) a place the evidence names. */
+function regionValueConsistent(claim: Proposition, ev: Proposition): boolean {
+  const split = (v: unknown) => String(v ?? '').split(/,\s*/).filter(Boolean);
+  const c = split(claim.value), e = split(ev.value);
+  return c.length > 0 && c.every((x) => e.some((y) => regionWithin(y, x)));
+}
+
+function checkProp(claim: Proposition, ev: Proposition, ord: number, multiProduct: boolean): EvidenceCheck {
   // A claim about everyone ("all products", "all customers") needs evidence that is itself universal.
   const evNamed = ev.scope.products.length + ev.scope.tiers.length + ev.scope.regions.length;
-  const fit = claim.scope.universal && !claim.scope.products.length && !claim.scope.tiers.length && !claim.scope.regions.length
+  // An unscoped claim backed only by a statement made for a specific tier, region (or, with several products,
+  // product) generalises it: that needs review rather than counting as support.
+  const evNarrow = ev.scopeExplicit && !ev.scope.universal && (ev.scope.tiers.length > 0 || ev.scope.regions.length > 0 || (multiProduct && ev.scope.products.length > 0));
+  const fit: EvidenceCheck['fit'] = claim.scope.universal && !claim.scope.products.length && !claim.scope.tiers.length && !claim.scope.regions.length
     ? (ev.scope.universal ? 'universal' : evNamed ? 'other_scope' : 'unstated')
-    : scopeIsEmpty(claim.scope) ? 'applies' : scopeFit(claim.scope, ev.scope);
-  const value = claim.norm === null ? null : ev.norm === null ? null : valueConsistent(claim, ev);
+    : scopeIsEmpty(claim.scope) ? (evNarrow ? 'narrower' : 'applies') : scopeFit(claim.scope, ev.scope);
+  const value = claim.norm === null ? null : ev.norm === null ? null : claim.unit === 'region' && ev.unit === 'region' ? regionValueConsistent(claim, ev) : valueConsistent(claim, ev);
   const polarity = claim.polarity === ev.polarity || (claim.predicate.startsWith('cert:') && certOk(claim, ev) === true);
   const modality = !(claim.modality === 'unconditional' && ['addon', 'conditional', 'planned'].includes(ev.modality));
   const cert = certOk(claim, ev);
@@ -125,9 +136,12 @@ function judgeProp(claim: Proposition, checks: EvidenceCheck[]): { label: ClaimL
   if (checks.some((c) => c.passes && !c.inexact)) return { label: 'supported', code: 'ok', reason: `Matches a cited statement field by field (${claim.predicate.replace(/_/g, ' ')})` };
   if (checks.some((c) => c.passes)) return { label: 'weak', code: 'value_mismatch', reason: `Logically implied by the evidence but states a different value than the committed one (${checks.filter((c) => c.passes).map((c) => c.statement.slice(0, 70)).join(' / ')}). Quote the committed value.` };
   // Explain the most informative failure. Order: negation, scope, value, condition, certification, unverifiable.
-  const inScope = checks.filter((c) => c.fit === 'applies' || c.fit === 'universal');
+  const inScope = checks.filter((c) => c.fit === 'applies' || c.fit === 'universal' || c.fit === 'narrower');
   if (inScope.some((c) => !c.polarity)) return { label: 'unsupported', code: 'negated', reason: 'The cited evidence states the opposite' };
   if (checks.every((c) => c.fit === 'other_scope')) return { label: 'unsupported', code: 'scope_mismatch', reason: `The evidence applies to ${[...new Set(checks.map((c) => c.scope))].join('; ')}, not to ${describeScope(claim.scope)}` };
+  if (checks.some((c) => c.fit === 'narrower' && c.polarity && c.modality && c.value !== false && c.cert !== false)) {
+    return { label: 'weak', code: 'scope_unverified', reason: `The evidence states this only for ${[...new Set(checks.filter((c) => c.fit === 'narrower').map((c) => c.scope))].join('; ')}; the answer does not say which customers it applies to` };
+  }
   if (inScope.some((c) => c.value === false)) return { label: 'unsupported', code: 'value_mismatch', reason: `The value or unit differs from the evidence (${claim.value ?? '?'} ${claim.unit ?? ''} vs ${inScope.filter((c) => c.value === false).map((c) => c.statement.slice(0, 60)).join(' / ')})` };
   if (inScope.some((c) => !c.modality)) return { label: 'unsupported', code: 'conditional_omitted', reason: 'The evidence makes this conditional (an add-on, a requirement or a plan); the answer states it unconditionally' };
   if (inScope.some((c) => c.cert === false)) return { label: 'unsupported', code: 'certification_unsupported', reason: 'The evidence does not show this certification or report as achieved' };
@@ -224,7 +238,7 @@ export function verifyAnswer(input: VerifyInput): Verification {
       let worst: { label: ClaimLabel; code: ReasonCode; reason: string } | null = null;
       for (const cp of claimProps) {
         const cs: EvidenceCheck[] = [];
-        for (const e of usable) for (const ep of evProps.get(e.ord) ?? []) if (samePredicate(cp, ep) && (!cp.subject || !ep.subject || cp.subject === ep.subject || ep.subject === 'customer data')) cs.push(checkProp(cp, ep, e.ord));
+        for (const e of usable) for (const ep of evProps.get(e.ord) ?? []) if (samePredicate(cp, ep) && (!cp.subject || !ep.subject || cp.subject === ep.subject || ep.subject === 'customer data')) cs.push(checkProp(cp, ep, e.ord, lex.products.length > 1));
         checks.push(...cs);
         for (const c of cs) if (c.passes && !c.inexact) supportedBy.add(c.ord);
         const j = judgeProp(cp, cs);

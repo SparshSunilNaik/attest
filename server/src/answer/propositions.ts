@@ -48,7 +48,46 @@ export interface Lexicon {
 /* ---------------------------------------------------------------- lexicon */
 
 export const TIER_WORDS = ['Free', 'Starter', 'Basic', 'Essentials', 'Standard', 'Team', 'Teams', 'Business', 'Professional', 'Pro', 'Plus', 'Premium', 'Advanced', 'Growth', 'Scale', 'Enterprise', 'Platinum', 'Gold', 'Silver', 'Bronze', 'Elite', 'Ultimate', 'Core', 'Lite'];
-export const REGION_WORDS = ['EU', 'EEA', 'European Union', 'US', 'USA', 'United States', 'UK', 'United Kingdom', 'APAC', 'Asia-Pacific', 'Canada', 'Australia', 'India', 'Germany', 'Frankfurt', 'Ireland', 'Dublin', 'Netherlands', 'Amsterdam', 'France', 'Paris', 'London', 'Virginia', 'Oregon', 'Singapore', 'Sydney', 'Tokyo', 'Switzerland', 'Nordics', 'Sweden'];
+export const REGION_WORDS = ['EU', 'EEA', 'European Union', 'US', 'USA', 'United States', 'UK', 'United Kingdom', 'APAC', 'Asia-Pacific', 'Canada', 'Australia', 'India', 'Germany', 'Frankfurt', 'Ireland', 'Dublin', 'Netherlands', 'Amsterdam', 'France', 'Paris', 'London', 'Virginia', 'Oregon', 'Ohio', 'California', 'Singapore', 'Sydney', 'Melbourne', 'Tokyo', 'Japan', 'Switzerland', 'Zurich', 'Nordics', 'Sweden', 'Stockholm', 'Norway', 'Denmark', 'Finland', 'Spain', 'Madrid', 'Italy', 'Milan', 'Poland', 'Warsaw', 'Belgium', 'Austria', 'Vienna', 'Brazil', 'São Paulo', 'Mexico', 'New Zealand', 'South Africa', 'UAE', 'Dubai', 'Saudi Arabia', 'Hong Kong', 'South Korea', 'Seoul', 'Mumbai', 'Toronto', 'Montreal', 'Europe', 'North America', 'Middle East', 'LATAM'];
+
+/**
+ * Different names for the same place map to one canonical name, so "Australian customers" and "the Australia
+ * region" are the same scope, and "United States" equals "US".
+ */
+export const REGION_ALIASES: Record<string, string> = {
+  'European Union': 'EU', USA: 'US', 'United States': 'US', 'United Kingdom': 'UK', 'Asia-Pacific': 'APAC', 'Asia Pacific': 'APAC',
+  Australian: 'Australia', German: 'Germany', American: 'US', British: 'UK', Singaporean: 'Singapore', Japanese: 'Japan', Canadian: 'Canada',
+  Indian: 'India', Irish: 'Ireland', French: 'France', Dutch: 'Netherlands', Swiss: 'Switzerland', Swedish: 'Sweden', Nordic: 'Nordics',
+  Norwegian: 'Norway', Danish: 'Denmark', Finnish: 'Finland', Spanish: 'Spain', Italian: 'Italy', Polish: 'Poland', Belgian: 'Belgium',
+  Austrian: 'Austria', Brazilian: 'Brazil', Mexican: 'Mexico', 'New Zealander': 'New Zealand', 'South African': 'South Africa', Emirati: 'UAE',
+  'Saudi': 'Saudi Arabia', Korean: 'South Korea', 'European': 'Europe', 'North American': 'North America',
+};
+export const canonicalRegion = (r: string) => REGION_ALIASES[r] ?? r;
+
+/** Which larger area each place lies in (used only to compare data-location VALUES, never scope). */
+const REGION_PARENT: Record<string, string[]> = {
+  Frankfurt: ['Germany'], Germany: ['EU'], Dublin: ['Ireland'], Ireland: ['EU'], Amsterdam: ['Netherlands'], Netherlands: ['EU'], Paris: ['France'], France: ['EU'],
+  Stockholm: ['Sweden'], Sweden: ['EU', 'Nordics'], Finland: ['EU', 'Nordics'], Denmark: ['EU', 'Nordics'], Norway: ['Nordics', 'EEA', 'Europe'], Madrid: ['Spain'], Spain: ['EU'],
+  Milan: ['Italy'], Italy: ['EU'], Warsaw: ['Poland'], Poland: ['EU'], Belgium: ['EU'], Vienna: ['Austria'], Austria: ['EU'], EU: ['EEA', 'Europe'], EEA: ['Europe'],
+  Zurich: ['Switzerland'], Switzerland: ['Europe'], London: ['UK'], UK: ['Europe'],
+  Virginia: ['US'], Oregon: ['US'], Ohio: ['US'], California: ['US'], US: ['North America'], Toronto: ['Canada'], Montreal: ['Canada'], Canada: ['North America'],
+  Sydney: ['Australia'], Melbourne: ['Australia'], Australia: ['APAC'], Singapore: ['APAC'], Tokyo: ['Japan'], Japan: ['APAC'], Mumbai: ['India'], India: ['APAC'],
+  Seoul: ['South Korea'], 'South Korea': ['APAC'], 'Hong Kong': ['APAC'], 'New Zealand': ['APAC'], Dubai: ['UAE'], UAE: ['Middle East'], 'Saudi Arabia': ['Middle East'],
+  'São Paulo': ['Brazil'], Brazil: ['LATAM'], Mexico: ['LATAM', 'North America'],
+};
+/** True when place `inner` is `outer` or lies within it ("Frankfurt" lies within "EU"). */
+export function regionWithin(inner: string, outer: string): boolean {
+  const a = canonicalRegion(inner), b = canonicalRegion(outer);
+  if (a.toLowerCase() === b.toLowerCase()) return true;
+  const seen = new Set<string>();
+  const stack = [...(REGION_PARENT[a] ?? [])];
+  while (stack.length) {
+    const x = stack.pop()!;
+    if (x.toLowerCase() === b.toLowerCase()) return true;
+    if (!seen.has(x)) { seen.add(x); stack.push(...(REGION_PARENT[x] ?? [])); }
+  }
+  return false;
+}
 
 const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const uniq = <T,>(a: T[]) => [...new Set(a)];
@@ -76,7 +115,7 @@ export function discoverTiers(text: string): string[] {
 export function buildLexicon(opts: { products?: string[]; tiers?: string[]; regions?: string[]; texts?: string[] }): Lexicon {
   const discovered = (opts.texts ?? []).flatMap(discoverTiers);
   const tiers = uniq([...(opts.tiers ?? []), ...TIER_WORDS.filter((t) => discovered.some((d) => d === t || d.endsWith(` ${t}`))), ...discovered.filter((d) => !REGION_WORDS.includes(d))]);
-  return { products: uniq(opts.products ?? []), tiers, regions: uniq([...(opts.regions ?? []), ...REGION_WORDS]) };
+  return { products: uniq(opts.products ?? []), tiers, regions: uniq([...(opts.regions ?? []), ...REGION_WORDS, ...Object.keys(REGION_ALIASES)]) };
 }
 
 const UNIVERSAL = /\b(all|every|each|any) (?:of our )?(customers?|plans?|tiers?|service tiers?|subscriptions?|editions?|products?|accounts?|workspaces?|clients?|regions?)\b|\bregardless of (plan|tier|edition|region|product)\b|\bon all (service )?(tiers|plans|editions)\b|\bacross all (tiers|plans|products|regions)\b|\bcompany-wide\b/i;
@@ -99,7 +138,7 @@ export function scopeOf(text: string, lex: Lexicon): Scope {
   // A tier word only counts when it is used as a plan name (capitalised, or before a tier noun).
   const tiers = lex.tiers.filter((t) => new RegExp(`(^|[^A-Za-z0-9])${esc(t)}(?![A-Za-z0-9])`).test(text) && !products.some((p) => p.includes(t)));
   // "UK time" or "UK public holidays" describe a clock, not an audience.
-  const regions = lex.regions.filter((r) => new RegExp(`(^|[^A-Za-z0-9])${esc(r)}(?![A-Za-z0-9])(?! (time|public holidays?|business hours|hours))`).test(text));
+  const regions = uniq(lex.regions.filter((r) => new RegExp(`(^|[^A-Za-z0-9])${esc(r)}(?![A-Za-z0-9])(?! (time|public holidays?|business hours|hours|dollars?|pounds?|euros?))`).test(text)).map(canonicalRegion));
   return { products, tiers, regions, universal: UNIVERSAL.test(text) };
 }
 
@@ -137,10 +176,13 @@ export const PREDICATES: PredicateDef[] = [
   { id: 'scim', re: /\bSCIM\b/i, value: 'none' },
   { id: 'cmk', re: /\bcustomer-managed (encryption )?keys?\b|\bBYOK\b|\bbring your own key\b/i, value: 'none' },
   { id: 'on_premises', re: /\bon-?prem(ises)?\b|\bself-hosted\b/i, value: 'none' },
-  { id: 'residency', re: /\b(data residency|hosted (in|within)|stored (only )?(in|within)|processed (only )?(in|within)|data cent(er|re)s? (in|located)|located in|region)\b/i, value: 'region' },
+  { id: 'residency', re: /\b(data residency|hosted (only )?(in|within|out of)|stored (only |exclusively )?(in|within)|processed (only )?(in|within)|data cent(er|re)s? (in|located)|located in|(data|hosting|storage|processing) region)\b|^region\s*:/i, value: 'region' },
   { id: 'password_length', re: /\bpasswords?\b[^.]{0,50}\b\d+\s*characters?\b/i, value: 'count' },
   { id: 'audit_logs', re: /\baudit (logs?|events?|trail)\b|\bSIEM\b/i, value: 'none' },
 ];
+
+// "Enterprise workspaces store customer content in Frankfurt": a storage verb followed by a known place.
+PREDICATES.find((p) => p.id === 'residency')!.re = new RegExp(`${PREDICATES.find((p) => p.id === 'residency')!.re.source}|\\b(stor(e|es|ing)|keeps?|hosts?|host(ed|ing)|process(es|ing)?|resides?)\\b[^.]{0,50}\\b(in|within) (the )?(${REGION_WORDS.map(esc).join('|')})(?![A-Za-z])`, 'i');
 
 const WORDNUM: Record<string, number> = { a: 1, an: 1, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12, fourteen: 14, fifteen: 15, thirty: 30, sixty: 60, ninety: 90, hundred: 100 };
 const UNIT_HOURS: [RegExp, number, string][] = [
@@ -238,7 +280,40 @@ function subjectOf(clause: string): string | null {
 }
 
 function regionsIn(clause: string, lex: Lexicon): string[] {
-  return lex.regions.filter((r) => new RegExp(`(^|[^A-Za-z])${esc(r)}(?![A-Za-z])`).test(clause));
+  const found = uniq(lex.regions.filter((r) => new RegExp(`(^|[^A-Za-z])${esc(r)}(?![A-Za-z])`).test(clause)).map(canonicalRegion));
+  // "Frankfurt (Germany)" names one place: keep the most specific name of a nested pair.
+  return found.filter((r) => !found.some((o) => o !== r && regionWithin(o, r)));
+}
+
+/**
+ * Regions that say WHOSE data a location statement is about ("EU customers", "the EU region", "customers in the
+ * EU", "for US tenants"), as opposed to WHERE the data is ("stored in Frankfurt").
+ */
+function audienceRegions(clause: string, lex: Lexicon): string[] {
+  const out: string[] = [];
+  for (const r of lex.regions) {
+    const e = esc(r);
+    const res = [
+      new RegExp(`(^|[^A-Za-z])${e}(-| )region\\b`, 'i'),
+      new RegExp(`\\b(customers?|tenants?|clients?|users?|accounts?|organi[sz]ations?) (located |based )?(in|from) (the )?${e}(?![A-Za-z])`, 'i'),
+      new RegExp(`(^|[^A-Za-z])${e}(-based| based)? (customers?|tenants?|clients?|users?|accounts?|workspaces?|organi[sz]ations?|subscribers?|deployments?|instances?)\\b`),
+      new RegExp(`(^|[^A-Za-z])${e} (customer|tenant|client|user|workspace) (data|content|records)\\b`),
+      new RegExp(`\\bfor (the )?${e}(?![A-Za-z])`, 'i'),
+    ];
+    const hit = res.some((re, i) => {
+      const m = re.exec(clause);
+      if (!m) return false;
+      // "stored in the EU or US region" names locations; "workspaces in the EU region store ... in Frankfurt" names an
+      // audience. An "in the X region" phrase AFTER the storage verb is a location.
+      if (i === 0 && /\b(in|within|into|to)\b[^.;]{0,30}$/i.test(clause.slice(0, m.index + (m[1]?.length ?? 0)))) {
+        const verbAt = clause.search(/\b(stor(e|ed|es|ing)|kept|keeps?|host(s|ed|ing)?|process(ed|es|ing)?|resides?|located|residency)\b/i);
+        if (verbAt < 0 || m.index > verbAt) return false;
+      }
+      return true;
+    });
+    if (hit) out.push(canonicalRegion(r));
+  }
+  return uniq(out);
 }
 
 /** Clauses: sentences, then ";" and table-cell boundaries. Table rows share a row-level scope taken from tier/plan/region cells. */
@@ -263,6 +338,15 @@ export interface ExtractOptions { lex: Lexicon; inheritedScope?: Scope | null }
 /** Extract propositions from a text (evidence passage or answer). Unknown values stay null. */
 /** A scope that names more than one product, tier or region is ambiguous for a single statement. */
 const multiScope = (s: Scope) => s.products.length > 1 || s.tiers.length > 1 || s.regions.length > 1;
+
+/** A clause that continues the previous statement for another scope. */
+const ELLIPSIS = /\b(does not|do not|is not|are not|isn't|aren't|doesn't|don't|cannot|can't|will not|won't|has not|have not|nor)\b\.?\s*$|^\W*(but )?not\b|\bnot (supported|available|offered|included|provided)\b|\bunavailable\b|\b(likewise|also|as well|too)\b\.?\s*$|\bthe same applies\b|\bso (does|do|is|are)\b/i;
+
+/** Is region r named as a location ("in Frankfurt", "hosted in the EU") rather than only as an audience? */
+function locationNamed(clause: string, r: string, lex: Lexicon): boolean {
+  const names = [r, ...Object.entries(REGION_ALIASES).filter(([, v]) => v === r).map(([k]) => k)].filter((n) => lex.regions.includes(n) || n === r);
+  return names.some((n) => new RegExp(`\\b(in|within|out of|at) (the )?${esc(n)}(?![A-Za-z])`).test(clause));
+}
 
 /**
  * Capability matrix rows ("Capability: SSO | Meridian: SAML 2.0 | Kite: Not supported") become one proposition
@@ -293,33 +377,46 @@ export function extractPropositions(text: string, opts: ExtractOptions): Proposi
   }
   let lastSentence = '';
   let sentenceCert: PredicateDef | null = null;
+  // The previous statement, for elliptical follow-ups ("The Singapore region supports X. The Australian region does not.").
+  let prev: { def: PredicateDef; sentence: string } | null = null;
+  let prevSentence = '';
   for (const { clause, sentence, rowScopeText } of clausesOf(text)) {
     if (handledRows.has(sentence)) continue;
     // Clauses separated by ";" belong to the same statement; a full stop starts a new one.
-    if (sentence !== lastSentence) { if (!lastSentence.trimEnd().endsWith(';')) sentenceCert = null; lastSentence = sentence; }
+    if (sentence !== lastSentence) { if (!lastSentence.trimEnd().endsWith(';')) sentenceCert = null; prevSentence = lastSentence; lastSentence = sentence; }
     let defs = PREDICATES.filter((p) => p.re.test(clause));
     // "A SOC 2 Type I report was completed; the Type II audit is in progress": later clauses inherit the certification.
     if (!defs.length && sentenceCert && /\bType\s*(I{1,2}|[12])\b|\baudit\b|\bcertif\w*|\breport\b/i.test(clause)) defs = [sentenceCert];
+    // Ellipsis: a clause that names its own scope but no predicate continues the previous statement
+    // ("The Australian region does not.", "Not available for Starter.", "The same applies to the UK.").
+    let elliptical = false;
+    if (!defs.length && prev && (prev.sentence === sentence || prev.sentence === prevSentence) && ELLIPSIS.test(clause) && !scopeIsEmpty(scopeOf(clause, opts.lex))) {
+      defs = [prev.def];
+      elliptical = true;
+    }
     if (!defs.length) continue;
+    prev = { def: defs[0]!, sentence };
     if (defs[0]!.id.startsWith('cert:')) sentenceCert = defs[0]!.id === 'cert:soc2_type2' ? PREDICATES.find((p) => p.id === 'cert:soc2')! : defs[0]!;
-    // Clause scope, else row scope, else sentence scope, else inherited (heading/document).
-    let scope = scopeOf(clause, opts.lex);
+    const isResidency = defs[0]!.id === 'residency';
+    // Clause scope, else row scope, else sentence scope, else inherited (question scope for answers; heading or
+    // document scope for evidence). For data-location statements, place names are the stated VALUE ("stored in
+    // Frankfurt"); only audience regions ("EU customers", "the EU region") are scope.
+    const scopeFrom = (t: string): Scope => { const x = scopeOf(t, opts.lex); return isResidency ? { ...x, regions: audienceRegions(t, opts.lex) } : x; };
+    let scope = scopeFrom(clause);
     let explicit = !scopeIsEmpty(scope);
-    if (!explicit && rowScopeText) { scope = scopeOf(rowScopeText, opts.lex); explicit = !scopeIsEmpty(scope); }
+    if (!explicit && rowScopeText) { scope = scopeFrom(rowScopeText); explicit = !scopeIsEmpty(scope); }
     if (!explicit) {
-      const ss = scopeOf(sentence, opts.lex);
+      const ss = scopeFrom(sentence);
       // A sentence naming several products or tiers does not tell us which one this clause is about.
       if (!multiScope(ss)) { scope = ss; explicit = !scopeIsEmpty(scope); }
     }
-    if (!explicit && opts.inheritedScope) scope = { ...opts.inheritedScope };
-    // For data-location statements, "in the EU region" / "EU-region" names WHICH customers (scope); other place
-    // names ("stored in Frankfurt") are the stated value.
-    let scopeRegions: string[] = [];
-    if (defs[0]!.id === 'residency') {
-      scopeRegions = opts.lex.regions.filter((r) => new RegExp(`(^|[^A-Za-z])${esc(r)}(-| )region\\b`, 'i').test(clause) || new RegExp(`\\bcustomers? (in|from) (the )?${esc(r)}\\b`, 'i').test(clause));
-      scope = { ...scope, regions: scopeRegions };
-      explicit = !scopeIsEmpty(scope);
+    if (!explicit && opts.inheritedScope) scope = { ...opts.inheritedScope, products: [...opts.inheritedScope.products], tiers: [...opts.inheritedScope.tiers], regions: [...opts.inheritedScope.regions] };
+    else if (explicit && opts.inheritedScope) {
+      // A statement that names only some dimensions keeps the inherited ones it does not name
+      // ("Team workspaces store content in the US" in an answer about the EU region stays about the EU region).
+      for (const d of ['products', 'tiers', 'regions'] as const) if (!scope[d].length && !scope.universal) scope[d] = [...opts.inheritedScope[d]];
     }
+    const scopeRegions = isResidency ? scope.regions : [];
     const polarity = polarityOf(clause);
     const { modality, condition } = modalityOf(clause);
     const subject = /\bsub-?processors?\b/i.test(sentence) ? 'subprocessor' : subjectOf(clause);
@@ -367,7 +464,9 @@ export function extractPropositions(text: string, opts: ExtractOptions): Proposi
         break;
       }
       case 'region': {
-        const regs = regionsIn(clause, opts.lex).filter((r) => !scopeRegions.includes(r));
+        const audience = audienceRegions(clause, opts.lex);
+        // A region that names the audience is not a location, unless it is also named as one ("US data stays in the US").
+        const regs = regionsIn(clause, opts.lex).filter((r) => !((audience.includes(r) || scopeRegions.includes(r)) && !locationNamed(clause, r, opts.lex)));
         out.push({ ...base, value: regs.length ? regs.join(', ') : null, unit: regs.length ? 'region' : null, norm: regs.length ? regs.map((r) => r.toLowerCase()).sort().join('|') : null });
         break;
       }

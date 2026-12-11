@@ -372,6 +372,7 @@ async function runClaimChecks(ctx: Ctx, wsId: string, exp: Expected, factText: M
     const text = `${c.claim.replace(/\s*$/, '')}${ids.length ? ' ' + ids.map((_, i) => `[${i + 1}]`).join('') : ''}`;
     const v = saveRevision(ctx, wsId, q, { text, yesNo: null, origin: 'manual', evidence: ids.map((id) => ({ passageId: id })) });
     const factual = v.current!.verification.claims.filter((x) => x.label !== 'abstention' && x.reasonCode !== 'yes_no');
+    if (process.env.DEBUG_CLAIM === c.id) console.error(JSON.stringify(v.current!.verification.claims.map((x) => [x.label, x.reasons, x.props, x.checks]), null, 1), v.current!.evidence.map((e: { quote?: string }) => e.quote));
     const supported = factual.length > 0 && factual.every((x) => x.label === 'supported');
     byReason[c.reason] ??= { n: 0, detected: 0 };
     byReason[c.reason]!.n++;

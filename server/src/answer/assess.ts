@@ -2,7 +2,7 @@ import type { Ctx } from '../context.ts';
 import { search, type SearchHit, type SearchResult } from '../retrieval/search.ts';
 import type { QuestionRow } from '../services/projects.ts';
 import { categoriesIn, categoryLabel, certStatus, coverage, keyTerms, splitSentences } from './claims.ts';
-import { describeScope, extractPropositions, scopeFit, scopeIsEmpty, type Proposition, type Scope } from './propositions.ts';
+import { describeScope, regionWithin, extractPropositions, scopeFit, scopeIsEmpty, type Proposition, type Scope } from './propositions.ts';
 import { inheritedScope, questionFrame } from './scope.ts';
 
 export type SupportState = 'supported' | 'partial' | 'conflicting' | 'insufficient';
@@ -73,8 +73,9 @@ function contradicts(a: Proposition, b: Proposition): Conflict['kind'] | null {
   if (a.polarity !== b.polarity && a.norm === null && b.norm === null) return 'polarity';
   if (a.unit === 'region' && b.unit === 'region' && a.polarity === b.polarity) {
     // Locations are sets: "EU (Frankfurt) or US" and "EU or US" overlap and do not contradict; disjoint sets do.
-    const sa = new Set(String(a.norm).split('|')), sb = String(b.norm).split('|');
-    return sb.some((x) => sa.has(x)) ? null : 'value';
+    // A place and the area it lies in ("Frankfurt" and "EU") also overlap.
+    const sa = String(a.value ?? '').split(/,\s*/).filter(Boolean), sb = String(b.value ?? '').split(/,\s*/).filter(Boolean);
+    return sb.some((x) => sa.some((y) => regionWithin(x, y) || regionWithin(y, x))) ? null : 'value';
   }
   if (a.norm !== null && b.norm !== null && a.polarity === b.polarity) {
     if (typeof a.norm === 'number' && typeof b.norm === 'number') {

@@ -41,7 +41,7 @@ export interface Question {
 }
 
 export interface PropView { predicate: string; subject: string | null; value: string | null; comparator: string; polarity: string; modality: string; condition: string | null; scope: string; scopeExplicit: boolean }
-export interface EvidenceCheck { ord: number; predicate: string; statement: string; scope: string; fit: 'applies' | 'universal' | 'other_scope' | 'unstated'; value: boolean | null; polarity: boolean; modality: boolean; cert: boolean | null; inexact: boolean; passes: boolean }
+export interface EvidenceCheck { ord: number; predicate: string; statement: string; scope: string; fit: 'applies' | 'universal' | 'other_scope' | 'unstated' | 'narrower'; value: boolean | null; polarity: boolean; modality: boolean; cert: boolean | null; inexact: boolean; passes: boolean }
 export interface Claim { index: number; sentence: string; citations: number[]; label: 'supported' | 'weak' | 'unsupported' | 'invalid_citation' | 'abstention'; reasonCode: string; reasons: string[]; categories: string[]; method: 'structured' | 'lexical' | 'none'; props: PropView[]; checks: EvidenceCheck[]; supportedBy: number[]; limitations: string[] }
 export interface Warning { code: string; severity: 'blocker' | 'caution' | 'info'; message: string; claim?: number }
 export interface Evidence { ord: number; passageId: number | null; documentId: string | null; revisionId: string | null; documentName: string; loc: Loc; quote: string; role: 'cited' | 'conflict' | 'context'; removed: boolean; authority: string; expired: boolean; scope: string | null }

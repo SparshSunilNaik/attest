@@ -533,7 +533,7 @@ function EvidenceBench(props: {
   );
 }
 
-const FIT_TEXT: Record<EvidenceCheck['fit'], string> = { applies: 'Applies to the asked scope', universal: 'Applies to everyone', other_scope: 'About a different product, tier or region', unstated: 'Scope not stated in the source' };
+const FIT_TEXT: Record<EvidenceCheck['fit'], string> = { applies: 'Applies to the asked scope', universal: 'Applies to everyone', other_scope: 'About a different product, tier or region', unstated: 'Scope not stated in the source', narrower: 'The source states it only for a narrower scope' };
 
 /** One verdict tile in the ladder. */
 function Rung({ ok, label, detail }: { ok: boolean | null; label: string; detail: string }) {
@@ -623,7 +623,7 @@ function ClaimInspector({ ws, rev, claim, claims, onSelect, onOpenSource }: { ws
 }
 
 const FLAG_TEXT: Record<string, string> = { expired: 'past its review date', historical_answer: 'a past answer, not proof', unreviewed: 'unreviewed source', superseded: 'superseded', product_specific: 'applies to one product only', low_coverage: 'only partly on topic', qualified: 'contains a qualifier (e.g. “planned”, “only for”)' };
-const APPLY_TEXT: Record<string, string> = { applies: 'applies to this scope', universal: 'applies to everyone', other_scope: 'different scope', unstated: 'scope not stated', not_assessed: '' };
+const APPLY_TEXT: Record<string, string> = { applies: 'applies to this scope', universal: 'applies to everyone', other_scope: 'different scope', unstated: 'scope not stated', narrower: 'narrower scope', not_assessed: '' };
 
 function EvidencePane({ assess, cur, editing, onOpen, onPin, pinned }: { assess: { data: Assessment | null; loading: boolean; error: unknown }; cur: Revision | null; editing: boolean; onOpen: (pid: number | null, title: string) => void; onPin: (pid: number) => void; pinned: number[] }) {
   const [page, setPage] = useState(0);
