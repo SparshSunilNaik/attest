@@ -90,6 +90,24 @@ export function regionWithin(inner: string, outer: string): boolean {
 }
 
 const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+/** Compiled-pattern cache: scope and region matching builds the same patterns for every clause. Non-global only. */
+const RX = new Map<string, RegExp>();
+/**
+ * All names from a list that occur in text as whole words, with one combined pattern per list (cached). Longer names
+ * are tried first so "United States" wins over a shorter overlapping name; every occurrence is collected.
+ */
+function matchNames(text: string, names: string[], tail = '', lettersOnly = false): string[] {
+  if (!names.length) return [];
+  const edge = lettersOnly ? 'A-Za-z' : 'A-Za-z0-9';
+  const key = `${edge}|${tail}|${names.join('\u0001')}`;
+  let re = NAMES.get(key);
+  if (!re) { re = new RegExp(`(?<![${edge}])(${[...names].sort((a, b) => b.length - a.length).map(esc).join('|')})(?![${edge}])${tail}`, 'g'); NAMES.set(key, re); }
+  const out = new Set<string>();
+  for (const m of text.matchAll(re)) out.add(m[1]!);
+  return names.filter((n) => out.has(n));
+}
+const NAMES = new Map<string, RegExp>();
+const rx = (src: string, flags = ''): RegExp => { const k = `${flags}/${src}`; let r = RX.get(k); if (!r) { r = new RegExp(src, flags); RX.set(k, r); } return r; };
 const uniq = <T,>(a: T[]) => [...new Set(a)];
 
 /**
@@ -133,12 +151,12 @@ function productAliases(products: string[]): Map<string, string> {
 }
 
 export function scopeOf(text: string, lex: Lexicon): Scope {
-  const has = (name: string) => new RegExp(`(^|[^A-Za-z0-9])${esc(name)}(?![A-Za-z0-9])`, name.length <= 3 ? '' : 'i').test(text);
-  const products = [...new Set([...productAliases(lex.products)].filter(([alias]) => new RegExp(`(^|[^A-Za-z0-9])${esc(alias)}(?![A-Za-z0-9])`).test(text) || (alias.includes(' ') && has(alias))).map(([, p]) => p))];
+  const has = (name: string) => rx(`(^|[^A-Za-z0-9])${esc(name)}(?![A-Za-z0-9])`, name.length <= 3 ? '' : 'i').test(text);
+  const products = [...new Set([...productAliases(lex.products)].filter(([alias]) => rx(`(^|[^A-Za-z0-9])${esc(alias)}(?![A-Za-z0-9])`).test(text) || (alias.includes(' ') && has(alias))).map(([, p]) => p))];
   // A tier word only counts when it is used as a plan name (capitalised, or before a tier noun).
-  const tiers = lex.tiers.filter((t) => new RegExp(`(^|[^A-Za-z0-9])${esc(t)}(?![A-Za-z0-9])`).test(text) && !products.some((p) => p.includes(t)));
+  const tiers = lex.tiers.filter((t) => rx(`(^|[^A-Za-z0-9])${esc(t)}(?![A-Za-z0-9])`).test(text) && !products.some((p) => p.includes(t)));
   // "UK time" or "UK public holidays" describe a clock, not an audience.
-  const regions = uniq(lex.regions.filter((r) => new RegExp(`(^|[^A-Za-z0-9])${esc(r)}(?![A-Za-z0-9])(?! (time|public holidays?|business hours|hours|dollars?|pounds?|euros?))`).test(text)).map(canonicalRegion));
+  const regions = uniq(matchNames(text, lex.regions, '(?! (time|public holidays?|business hours|hours|dollars?|pounds?|euros?))').map(canonicalRegion));
   return { products, tiers, regions, universal: UNIVERSAL.test(text) };
 }
 
@@ -289,7 +307,7 @@ function subjectOf(clause: string): string | null {
 }
 
 function regionsIn(clause: string, lex: Lexicon): string[] {
-  const found = uniq(lex.regions.filter((r) => new RegExp(`(^|[^A-Za-z])${esc(r)}(?![A-Za-z])`).test(clause)).map(canonicalRegion));
+  const found = uniq(matchNames(clause, lex.regions, '', true).map(canonicalRegion));
   // "Frankfurt (Germany)" names one place: keep the most specific name of a nested pair.
   return found.filter((r) => !found.some((o) => o !== r && regionWithin(o, r)));
 }
@@ -303,11 +321,11 @@ function audienceRegions(clause: string, lex: Lexicon): string[] {
   for (const r of lex.regions) {
     const e = esc(r);
     const res = [
-      new RegExp(`(^|[^A-Za-z])${e}(-| )region\\b`, 'i'),
-      new RegExp(`\\b(customers?|tenants?|clients?|users?|accounts?|organi[sz]ations?) (located |based )?(in|from) (the )?${e}(?![A-Za-z])`, 'i'),
-      new RegExp(`(^|[^A-Za-z])${e}(-based| based)? (customers?|tenants?|clients?|users?|accounts?|workspaces?|organi[sz]ations?|subscribers?|deployments?|instances?)\\b`),
-      new RegExp(`(^|[^A-Za-z])${e} (customer|tenant|client|user|workspace) (data|content|records)\\b`),
-      new RegExp(`\\bfor (the )?${e}(?![A-Za-z])`, 'i'),
+      rx(`(^|[^A-Za-z])${e}(-| )region\\b`, 'i'),
+      rx(`\\b(customers?|tenants?|clients?|users?|accounts?|organi[sz]ations?) (located |based )?(in|from) (the )?${e}(?![A-Za-z])`, 'i'),
+      rx(`(^|[^A-Za-z])${e}(-based| based)? (customers?|tenants?|clients?|users?|accounts?|workspaces?|organi[sz]ations?|subscribers?|deployments?|instances?)\\b`),
+      rx(`(^|[^A-Za-z])${e} (customer|tenant|client|user|workspace) (data|content|records)\\b`),
+      rx(`\\bfor (the )?${e}(?![A-Za-z])`, 'i'),
     ];
     const hit = res.some((re, i) => {
       const m = re.exec(clause);
@@ -354,7 +372,7 @@ const ELLIPSIS = /\b(does not|do not|is not|are not|isn't|aren't|doesn't|don't|c
 /** Is region r named as a location ("in Frankfurt", "hosted in the EU") rather than only as an audience? */
 function locationNamed(clause: string, r: string, lex: Lexicon): boolean {
   const names = [r, ...Object.entries(REGION_ALIASES).filter(([, v]) => v === r).map(([k]) => k)].filter((n) => lex.regions.includes(n) || n === r);
-  return names.some((n) => new RegExp(`\\b(in|within|out of|at) (the )?${esc(n)}(?![A-Za-z])`).test(clause));
+  return names.some((n) => rx(`\\b(in|within|out of|at) (the )?${esc(n)}(?![A-Za-z])`).test(clause));
 }
 
 /**
