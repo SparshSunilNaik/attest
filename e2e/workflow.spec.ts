@@ -80,22 +80,35 @@ test('owner acceptance: knowledge → intake → evidence → draft → claim th
   await page.getByRole('dialog').getByRole('button', { name: 'Approve revision 4', exact: true }).click();
   await expect(page.getByRole('img', { name: /Approved: revision 4/ })).toBeVisible();
 
-  // 12. Delivery: preview the package, see exclusions, export.
+  // 12. Export: the client submission is the default; its preview shows no internal reasons or approvers.
   await nav(page, 'Export');
   await expect(page.getByLabel('Readiness')).toContainText('1 of 30 answers approved');
+  await expect(page.getByRole('radio', { name: 'Client submission' })).toBeChecked();
   await expect(page.getByRole('tab', { name: /Check \(29\)/ })).toBeVisible();
-  await expect(page.getByLabel('Package preview')).toContainText('Left blank');
+  const preview = page.getByLabel('Package preview');
+  await expect(preview).toContainText('No response provided.');
+  await expect(preview).not.toContainText(/Left blank|Approved by|Not approved/);
   await page.getByRole('tab', { name: 'All formats' }).click();
   const download = page.waitForEvent('download');
   await page.getByRole('button', { name: /Completed copy of the client’s workbook/ }).click();
   expect((await download).suggestedFilename()).toMatch(/completed\.xlsx$/);
   await expect(page.getByText(/Fidelity check passed/)).toBeVisible();
-  await page.getByRole('radio', { name: /Everything, marked DRAFT/ }).check();
-  await expect(page.getByLabel('Package preview')).toContainText('DRAFT: not approved');
+  // Evidence package: nothing is included until a citation is selected explicitly.
+  await page.getByRole('radio', { name: 'Evidence package' }).check();
+  await expect(page.getByRole('button', { name: 'Download the evidence package (DOCX)' })).toBeDisabled();
+  await page.getByRole('tab', { name: /Select evidence/ }).click();
+  await page.getByRole('list', { name: 'Citations to include' }).getByRole('checkbox').first().check();
+  await expect(preview).toContainText('1 supporting citation');
+  const ev = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Download the evidence package (DOCX)' }).click();
+  expect((await ev).suggestedFilename()).toMatch(/evidence-package\.docx$/);
+  // Internal review package: clearly labelled, drafts marked.
+  await page.getByRole('radio', { name: 'Internal review' }).check();
+  await expect(preview).toContainText('INTERNAL REVIEW PACKAGE: not for the client.');
   await page.getByRole('tab', { name: 'All formats' }).click();
   const csv = page.waitForEvent('download');
   await page.getByRole('button', { name: /Answers \(CSV\)/ }).click();
-  expect((await csv).suggestedFilename()).toMatch(/^DRAFT-/);
+  expect((await csv).suggestedFilename()).toMatch(/^INTERNAL-/);
 
   expect(errors).toEqual([]);
 });

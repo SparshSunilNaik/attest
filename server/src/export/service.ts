@@ -1,4 +1,4 @@
-import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve, sep } from 'node:path';
 import ExcelJS from 'exceljs';
 import { AlignmentType, Document, Footer, Header, HeadingLevel, Packer, PageBreak, Paragraph, TextRun } from 'docx';
@@ -12,12 +12,34 @@ import { requireWorkspace } from '../services/documents.ts';
 import { AppError, badRequest, notFound } from '../util/errors.ts';
 import { newId, nowIso, sha256 } from '../util/ids.ts';
 import { writeBackXlsx, type CellWrite } from './writeback.ts';
+import { ACK_METADATA, metadataIssues } from './metadata.ts';
 import { SCHEMA_VERSION } from '../db/migrations.ts';
 
 export const EXPORT_KINDS = ['csv', 'xlsx', 'docx', 'json', 'xlsx_writeback'] as const;
 export const EXPORT_POLICIES = ['approved_only', 'draft'] as const;
 export type ExportKind = (typeof EXPORT_KINDS)[number];
 export type ExportPolicy = (typeof EXPORT_POLICIES)[number];
+
+/**
+ * Export purposes (Session 04.1). The purpose decides what may appear in the file; it is enforced here, not in the UI.
+ * - client:   the default. Client questions (ID, section, wording) and approved answers. No review state, diagnostics,
+ *             evidence, approver names, notes or drafts.
+ * - evidence: as client, plus only the supporting citations the user explicitly selected.
+ * - internal: everything for the team (drafts identified as such, review state, evidence, diagnostics, approval
+ *             history), labelled INTERNAL throughout.
+ */
+export const EXPORT_PURPOSES = ['client', 'evidence', 'internal'] as const;
+export type ExportPurpose = (typeof EXPORT_PURPOSES)[number];
+export const PURPOSE_KINDS: Record<ExportPurpose, readonly ExportKind[]> = { client: EXPORT_KINDS, evidence: ['docx', 'xlsx', 'json'], internal: EXPORT_KINDS };
+export const PURPOSE_TEXT: Record<ExportPurpose, string> = {
+  client: 'Client submission: the client\'s questions and the approved answers only. Unapproved questions are left blank. No review status, evidence, approver names, notes or drafts.',
+  evidence: 'Evidence package: the client submission plus only the supporting citations you selected, each with its document and location.',
+  internal: 'Internal review package: every current answer (drafts marked), review status, evidence, verification diagnostics and approval history. Not for the client.',
+};
+const policyOf = (purpose: ExportPurpose): ExportPolicy => (purpose === 'internal' ? 'draft' : 'approved_only');
+/** Older callers sent a policy; approved-only now means the clean client submission, draft the internal package. */
+export const purposeFromPolicy = (policy: ExportPolicy): ExportPurpose => (policy === 'draft' ? 'internal' : 'client');
+export interface EvidenceSelection { questionId: string; ord: number }
 
 const YESNO_LABEL: Record<string, string> = { yes: 'Yes', no: 'No', partial: 'Partially', needs_confirmation: 'Needs confirmation' };
 const STATE_LABEL: Record<string, string> = { unanswered: 'Unanswered', draft: 'Draft', needs_evidence: 'Needs evidence', needs_review: 'Needs review', approved: 'Approved', revision_requested: 'Revision requested' };
@@ -48,7 +70,7 @@ interface Row {
   sources: { ord: number; documentName: string; loc: SourceLoc; quote: string; removed: boolean; role: string }[];
 }
 
-function buildRows(ctx: Ctx, workspaceId: string, projectId: string, policy: ExportPolicy): Row[] {
+function buildRows(ctx: Ctx, workspaceId: string, projectId: string, policy: ExportPolicy, selection?: EvidenceSelection[]): Row[] {
   return listQuestions(ctx, workspaceId, projectId).map((q) => {
     const v = answerView(ctx, workspaceId, q.id);
     const cur = v.current;
@@ -66,12 +88,14 @@ function buildRows(ctx: Ctx, workspaceId: string, projectId: string, policy: Exp
       approvedBy: approval?.reviewer ?? null, approvedAt: approval?.at ?? null, revno: cur?.revno ?? null, revisionId: cur?.id ?? null,
       blockers: cur ? cur.verification.warnings.filter((w) => w.severity === 'blocker').map((w) => w.message) : [],
       needsConfirmation: cur?.needsConfirmation ?? [],
-      sources: included && cur ? cur.evidence.filter((e) => e.role === 'cited').map((e) => ({ ord: e.ord, documentName: e.documentName, loc: e.loc, quote: e.quote, removed: e.removed, role: e.role })) : [],
+      sources: included && cur ? cur.evidence.filter((e) => e.role === 'cited' && (!selection || selection.some((x) => x.questionId === q.id && x.ord === e.ord))).map((e) => ({ ord: e.ord, documentName: e.documentName, loc: e.loc, quote: e.quote, removed: e.removed, role: e.role })) : [],
     };
   });
 }
 
-export function deliveryPreflight(ctx: Ctx, workspaceId: string, projectId: string, policy: ExportPolicy) {
+export function deliveryPreflight(ctx: Ctx, workspaceId: string, projectId: string, policyOrPurpose: ExportPolicy | ExportPurpose) {
+  const purpose: ExportPurpose = (EXPORT_PURPOSES as readonly string[]).includes(policyOrPurpose) ? policyOrPurpose as ExportPurpose : purposeFromPolicy(policyOrPurpose as ExportPolicy);
+  const policy = policyOf(purpose);
   const p = getProject(ctx, workspaceId, projectId);
   const rows = buildRows(ctx, workspaceId, projectId, policy);
   const qdoc = p.questionnaire_document_id ? ctx.db.get<{ format: string }>('SELECT r.format FROM documents d JOIN document_revisions r ON r.id = d.current_revision_id WHERE d.id = ?', p.questionnaire_document_id) : undefined;
@@ -79,14 +103,19 @@ export function deliveryPreflight(ctx: Ctx, workspaceId: string, projectId: stri
   const counts: Record<string, number> = {};
   for (const r of rows) counts[r.state] = (counts[r.state] ?? 0) + 1;
   return {
-    policy, policyText: POLICY_TEXT[policy], total: rows.length, included: rows.filter((r) => r.included).length,
+    purpose, purposeText: PURPOSE_TEXT[purpose], policy, policyText: POLICY_TEXT[policy], total: rows.length, included: rows.filter((r) => r.included).length,
     counts,
     excluded: rows.filter((r) => !r.included).map((r) => ({ questionId: r.questionId, ref: r.ref, question: r.question, reason: r.excludedReason })),
     unresolved: rows.filter((r) => r.supportState === 'insufficient' || r.supportState === 'conflicting' || r.state === 'needs_evidence').map((r) => ({ questionId: r.questionId, ref: r.ref, question: r.question, supportState: r.supportState, state: r.state })),
     blockers: rows.filter((r) => r.included && r.blockers.length).map((r) => ({ questionId: r.questionId, ref: r.ref, question: r.question, blockers: r.blockers })),
     // Exactly the answer text each export would carry, for the package preview (same function the exporters use).
-    preview: rows.map((r) => ({ questionId: r.questionId, ref: r.ref, section: r.section, question: r.question, included: r.included, excludedReason: r.excludedReason, answer: r.included ? answerCellText(r) : '', state: r.state, sources: r.sources.filter((x) => x.role === 'cited').length, approvedBy: r.approvedBy, approvedAt: r.approvedAt, revno: r.revno })),
+    // Exactly what each row will carry for this purpose: a client or evidence file never shows review reasons.
+    preview: rows.map((r) => ({ questionId: r.questionId, ref: r.ref, section: r.section, question: r.question, included: r.included, excludedReason: purpose === 'internal' ? r.excludedReason : null, answer: r.included ? answerCellText(r) : '', state: purpose === 'internal' ? r.state : (r.included ? 'approved' : 'unanswered'), sources: r.sources.filter((x) => x.role === 'cited').length, approvedBy: purpose === 'internal' ? r.approvedBy : null, approvedAt: purpose === 'internal' ? r.approvedAt : null, revno: purpose === 'internal' ? r.revno : null })),
+    // Citations that may be selected for an evidence package (approved answers only), with the exact quoted text.
+    citations: purpose === 'evidence' ? rows.filter((r) => r.included).flatMap((r) => r.sources.map((s) => ({ questionId: r.questionId, ref: r.ref, ord: s.ord, documentName: s.documentName, location: fmtLoc(s.loc), quote: s.quote.slice(0, 1200), removed: s.removed }))) : [],
     meta: { client: p.client, project: p.name },
+    // Text a person entered that would reach a client file and looks like a note or placeholder (internal: not checked).
+    metadataIssues: purpose === 'internal' ? [] : metadataIssues(ctx, requireWorkspace(ctx, workspaceId), { id: p.id, name: p.name, client: p.client }, listQuestions(ctx, workspaceId, projectId)),
     writeBack: qdoc?.format === 'xlsx'
       ? { available: mapped > 0, mappedQuestions: mapped, note: 'Answers are written into a COPY of the imported workbook, only into the detected answer cells. The original is never modified. A fidelity check compares every other cell, formula, merge, validation and style afterwards.' }
       : { available: false, mappedQuestions: 0, note: qdoc ? `Write-back is only available for XLSX questionnaires (this one is ${qdoc.format.toUpperCase()}). Use the response workbook or document instead.` : 'No questionnaire file is attached.' },
@@ -107,20 +136,43 @@ const answerCellText = (r: Row) => {
   return `${yn}. ${r.answer}`;
 };
 
-function makeCsv(rows: Row[], policy: ExportPolicy): Buffer {
-  const head = ['Question ID', 'Section', 'Question', 'Answer type', 'Yes/No', 'Answer', 'Review status', 'Evidence', 'Approved by', 'Approved at', 'Sources', 'Export policy'];
+function makeCsv(rows: Row[], policy: ExportPolicy, purpose: ExportPurpose): Buffer {
+  if (purpose !== 'internal') {
+    const lines = [['Question ID', 'Section', 'Question', 'Yes/No', 'Answer'].map(csvCell).join(',')];
+    for (const r of rows) lines.push([r.ref ?? '', r.section ?? '', r.question, r.yesNo ? YESNO_LABEL[r.yesNo] : '', r.answer].map(csvCell).join(','));
+    return Buffer.from('\uFEFF' + lines.join('\r\n') + '\r\n', 'utf8');
+  }
+  const head = ['Question ID', 'Section', 'Question', 'Answer type', 'Yes/No', 'Answer', 'Review status', 'Evidence', 'Approved by', 'Approved at', 'Sources', 'Internal review package'];
   const lines = [head.map(csvCell).join(',')];
   for (const r of rows) {
     lines.push([r.ref ?? '', r.section ?? '', r.question, r.type, r.yesNo ? YESNO_LABEL[r.yesNo] : '', r.answer, r.included ? STATE_LABEL[r.state] : `EXCLUDED: ${r.excludedReason}`, r.supportState ?? '',
-      r.approvedBy ?? '', r.approvedAt ?? '', r.sources.map((s) => `[${s.ord}] ${s.documentName} (${fmtLoc(s.loc)})`).join('; '), policy === 'draft' ? 'DRAFT - NOT APPROVED' : 'Approved only'].map(csvCell).join(','));
+      r.approvedBy ?? '', r.approvedAt ?? '', r.sources.map((s) => `[${s.ord}] ${s.documentName} (${fmtLoc(s.loc)})`).join('; '), r.included && r.state !== 'approved' ? 'INTERNAL - DRAFT, NOT APPROVED' : 'INTERNAL'].map(csvCell).join(','));
   }
   return Buffer.from('﻿' + lines.join('\r\n') + '\r\n', 'utf8');
 }
 
-async function makeXlsx(rows: Row[], policy: ExportPolicy, meta: { company: string; project: string; client: string }): Promise<Buffer> {
+async function makeXlsx(rows: Row[], policy: ExportPolicy, meta: { company: string; project: string; client: string }, purpose: ExportPurpose): Promise<Buffer> {
   const wb = new ExcelJS.Workbook();
   wb.creator = 'Attest';
   wb.created = new Date();
+  if (purpose !== 'internal') {
+    const ws = wb.addWorksheet('Responses', { views: [{ state: 'frozen', ySplit: 2 }] });
+    ws.columns = [{ key: 'ref', width: 10 }, { key: 'section', width: 22 }, { key: 'question', width: 60 }, { key: 'yesno', width: 14 }, { key: 'answer', width: 80 }];
+    ws.mergeCells(1, 1, 1, 5);
+    ws.getCell(1, 1).value = `${meta.company} — ${meta.project}${meta.client ? ` — prepared for ${meta.client}` : ''} — ${new Date().toISOString().slice(0, 10)}`;
+    ws.getCell(1, 1).font = { italic: true, color: { argb: 'FF555555' } };
+    const header = ws.getRow(2);
+    header.values = ['ID', 'Section', 'Question', 'Yes/No', 'Answer'];
+    header.font = { bold: true };
+    for (const row of rows) ws.addRow([row.ref ?? '', row.section ?? '', row.question, row.yesNo ? YESNO_LABEL[row.yesNo] : '', row.answer]).alignment = { vertical: 'top', wrapText: true };
+    if (purpose === 'evidence') {
+      const ev = wb.addWorksheet('Supporting evidence');
+      ev.columns = [{ header: 'Question ID', width: 12 }, { header: 'Reference', width: 10 }, { header: 'Document', width: 34 }, { header: 'Location', width: 36 }, { header: 'Quoted passage', width: 100 }];
+      ev.getRow(1).font = { bold: true };
+      for (const row of rows) for (const s of row.sources) ev.addRow([row.ref ?? '', `[${s.ord}]`, s.documentName, fmtLoc(s.loc), s.quote.slice(0, 2000)]).alignment = { vertical: 'top', wrapText: true };
+    }
+    return Buffer.from(await wb.xlsx.writeBuffer());
+  }
   const ws = wb.addWorksheet('Responses', { views: [{ state: 'frozen', ySplit: policy === 'draft' ? 3 : 2 }] });
   ws.columns = [
     { key: 'ref', width: 10 }, { key: 'section', width: 22 }, { key: 'question', width: 60 }, { key: 'yesno', width: 14 }, { key: 'answer', width: 80 },
@@ -130,12 +182,12 @@ async function makeXlsx(rows: Row[], policy: ExportPolicy, meta: { company: stri
   if (policy === 'draft') {
     ws.mergeCells(r, 1, r, 10);
     const c = ws.getCell(r, 1);
-    c.value = 'DRAFT — NOT APPROVED FOR SUBMISSION. Answers below may be unreviewed or unsupported.';
+    c.value = 'INTERNAL REVIEW PACKAGE — NOT FOR THE CLIENT. Drafts are included and marked; answers may be unreviewed or unsupported.';
     c.font = { bold: true, color: { argb: 'FFB42318' }, size: 12 };
     r++;
   }
   ws.mergeCells(r, 1, r, 10);
-  ws.getCell(r, 1).value = `${meta.company} — ${meta.project}${meta.client ? ` for ${meta.client}` : ''} — exported ${new Date().toISOString().slice(0, 10)} — policy: ${policy === 'draft' ? 'draft (all current answers)' : 'approved answers only'}`;
+  ws.getCell(r, 1).value = `${meta.company} — ${meta.project}${meta.client ? ` for ${meta.client}` : ''} — exported ${new Date().toISOString().slice(0, 10)} — internal review package`;
   ws.getCell(r, 1).font = { italic: true, color: { argb: 'FF555555' } };
   r++;
   const header = ws.getRow(r);
@@ -143,7 +195,7 @@ async function makeXlsx(rows: Row[], policy: ExportPolicy, meta: { company: stri
   header.font = { bold: true };
   header.eachCell((c) => { c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFEDEAE2' } }; });
   for (const row of rows) {
-    const x = ws.addRow([row.ref ?? '', row.section ?? '', row.question, row.yesNo ? YESNO_LABEL[row.yesNo] : '', row.answer, row.included ? STATE_LABEL[row.state] : `Excluded: ${row.excludedReason}`,
+    const x = ws.addRow([row.ref ?? '', row.section ?? '', row.question, row.yesNo ? YESNO_LABEL[row.yesNo] : '', row.included && row.state !== 'approved' ? `[DRAFT – not approved] ${row.answer}` : row.answer, row.included ? STATE_LABEL[row.state] : `Excluded: ${row.excludedReason}`,
       row.supportState ?? '', row.approvedBy ?? '', row.approvedAt ?? '', row.sources.map((s) => `[${s.ord}] ${s.documentName}`).join('; ')]);
     x.alignment = { vertical: 'top', wrapText: true };
   }
@@ -163,10 +215,11 @@ async function makeXlsx(rows: Row[], policy: ExportPolicy, meta: { company: stri
   return Buffer.from(await wb.xlsx.writeBuffer());
 }
 
-async function makeDocx(rows: Row[], policy: ExportPolicy, meta: { company: string; project: string; client: string }): Promise<Buffer> {
+async function makeDocx(rows: Row[], policy: ExportPolicy, meta: { company: string; project: string; client: string }, purpose: ExportPurpose): Promise<Buffer> {
+  if (purpose !== 'internal') return makeClientDocx(rows, meta, purpose === 'evidence');
   const draft = policy === 'draft';
   const children: Paragraph[] = [];
-  if (draft) children.push(new Paragraph({ alignment: AlignmentType.CENTER, children: [new TextRun({ text: 'DRAFT — NOT APPROVED FOR SUBMISSION', bold: true, color: 'B42318', size: 28 })] }));
+  if (draft) children.push(new Paragraph({ alignment: AlignmentType.CENTER, children: [new TextRun({ text: 'INTERNAL REVIEW PACKAGE — NOT FOR THE CLIENT', bold: true, color: 'B42318', size: 28 })] }));
   children.push(new Paragraph({ heading: HeadingLevel.TITLE, children: [new TextRun(`${meta.project}`)] }));
   children.push(new Paragraph({ children: [new TextRun({ text: `${meta.company}${meta.client ? ` — prepared for ${meta.client}` : ''}`, color: '555555' })] }));
   children.push(new Paragraph({ children: [new TextRun({ text: `Exported ${new Date().toISOString().slice(0, 10)}. ${POLICY_TEXT[policy]}`, italics: true, size: 18, color: '555555' })] }));
@@ -178,7 +231,7 @@ async function makeDocx(rows: Row[], policy: ExportPolicy, meta: { company: stri
     }
     children.push(new Paragraph({ heading: HeadingLevel.HEADING_3, children: [new TextRun(`${r.ref ? r.ref + '  ' : ''}${r.question}`)] }));
     if (r.included) {
-      const text = answerCellText(r);
+      const text = r.state !== 'approved' ? `[DRAFT – not approved] ${answerCellText(r)}` : answerCellText(r);
       for (const para of text.split(/\n+/)) children.push(new Paragraph({ children: [new TextRun(para)] }));
       const marker = r.approvedBy ? `Approved by ${r.approvedBy} on ${r.approvedAt?.slice(0, 10)} (locally recorded approval, not external certification).` : `Status: ${STATE_LABEL[r.state]}${r.supportState ? `; evidence ${r.supportState}` : ''}.`;
       children.push(new Paragraph({ children: [new TextRun({ text: marker + (r.sources.length ? ` Sources: ${r.sources.map((s) => `[${s.ord}]`).join(' ')} (see appendix).` : ''), size: 16, color: '777777' })] }));
@@ -197,9 +250,9 @@ async function makeDocx(rows: Row[], policy: ExportPolicy, meta: { company: stri
     }
   }
   const doc = new Document({
-    creator: 'Attest', title: `${meta.project}${draft ? ' (DRAFT)' : ''}`, description: 'Questionnaire response exported from Attest',
+    creator: 'Attest', title: `${meta.project}${draft ? ' (INTERNAL)' : ''}`, description: 'Internal review package exported from Attest',
     sections: [{
-      headers: { default: new Header({ children: [new Paragraph({ alignment: AlignmentType.RIGHT, children: [new TextRun({ text: draft ? 'DRAFT — NOT APPROVED' : `${meta.company} — ${meta.project}`, color: draft ? 'B42318' : '888888', size: 16, bold: draft })] })] }) },
+      headers: { default: new Header({ children: [new Paragraph({ alignment: AlignmentType.RIGHT, children: [new TextRun({ text: draft ? 'INTERNAL — NOT FOR THE CLIENT' : `${meta.company} — ${meta.project}`, color: draft ? 'B42318' : '888888', size: 16, bold: draft })] })] }) },
       footers: { default: new Footer({ children: [new Paragraph({ alignment: AlignmentType.CENTER, children: [new TextRun({ text: 'Prepared with Attest. Approvals are recorded locally by the responding company and are not third-party certification.', size: 14, color: '888888' })] })] }) },
       children,
     }],
@@ -207,16 +260,50 @@ async function makeDocx(rows: Row[], policy: ExportPolicy, meta: { company: stri
   return Buffer.from(await Packer.toBuffer(doc));
 }
 
-function makeJson(ctx: Ctx, workspaceId: string, projectId: string, rows: Row[], policy: ExportPolicy): Buffer {
+/** The client-facing response document: questions and approved answers; with an evidence package, selected citations. */
+async function makeClientDocx(rows: Row[], meta: { company: string; project: string; client: string }, withEvidence: boolean): Promise<Buffer> {
+  const children: Paragraph[] = [];
+  children.push(new Paragraph({ heading: HeadingLevel.TITLE, children: [new TextRun(meta.project)] }));
+  children.push(new Paragraph({ children: [new TextRun({ text: `${meta.company}${meta.client ? ` — prepared for ${meta.client}` : ''}`, color: '555555' })] }));
+  children.push(new Paragraph({ children: [new TextRun({ text: new Date().toISOString().slice(0, 10), size: 18, color: '555555' })] }));
+  let section: string | null = '\u0000';
+  for (const r of rows) {
+    if (r.section !== section) { section = r.section; if (section) children.push(new Paragraph({ heading: HeadingLevel.HEADING_1, children: [new TextRun(section)] })); }
+    children.push(new Paragraph({ heading: HeadingLevel.HEADING_3, children: [new TextRun(`${r.ref ? r.ref + '  ' : ''}${r.question}`)] }));
+    if (r.included) {
+      for (const para of answerCellText(r).split(/\n+/)) children.push(new Paragraph({ children: [new TextRun(para)] }));
+      if (withEvidence && r.sources.length) children.push(new Paragraph({ children: [new TextRun({ text: `Supporting references: ${r.sources.map((s) => `[${s.ord}] ${s.documentName}`).join('; ')}.`, size: 16, color: '777777' })] }));
+    } else children.push(new Paragraph({ children: [new TextRun({ text: 'No response provided.', italics: true, color: '777777' })] }));
+  }
+  if (withEvidence) {
+    children.push(new Paragraph({ children: [new PageBreak()] }));
+    children.push(new Paragraph({ heading: HeadingLevel.HEADING_1, children: [new TextRun('Supporting evidence')] }));
+    for (const r of rows.filter((x) => x.sources.length)) {
+      children.push(new Paragraph({ heading: HeadingLevel.HEADING_3, children: [new TextRun(`${r.ref ?? ''} ${r.question}`.trim())] }));
+      for (const s of r.sources) {
+        children.push(new Paragraph({ children: [new TextRun({ text: `[${s.ord}] ${s.documentName} — ${fmtLoc(s.loc)}`, bold: true, size: 18 })] }));
+        children.push(new Paragraph({ indent: { left: 360 }, children: [new TextRun({ text: s.quote.slice(0, 1200), size: 18, color: '444444' })] }));
+      }
+    }
+  }
+  const doc = new Document({
+    creator: meta.company, title: meta.project, description: withEvidence ? 'Questionnaire response with supporting evidence' : 'Questionnaire response',
+    sections: [{
+      headers: { default: new Header({ children: [new Paragraph({ alignment: AlignmentType.RIGHT, children: [new TextRun({ text: `${meta.company} — ${meta.project}`, color: '888888', size: 16 })] })] }) },
+      children,
+    }],
+  });
+  return Buffer.from(await Packer.toBuffer(doc));
+}
+
+function makeJson(ctx: Ctx, workspaceId: string, projectId: string, rows: Row[], policy: ExportPolicy, purpose: ExportPurpose): Buffer {
   const p = getProject(ctx, workspaceId, projectId);
-  // Approved only means approved only: the approved wording, who approved it and its cited evidence; no drafts,
-  // history, notes or decision notes (Session 04 review). The full record is the DRAFT-policy export.
-  if (policy === 'approved_only') return Buffer.from(JSON.stringify({
-    format: 'attest-project-export', formatVersion: 1, schemaVersion: SCHEMA_VERSION, exportedAt: nowIso(), policy, policyText: POLICY_TEXT[policy],
+  // Client and evidence: the client's questions and approved wording only (plus selected citations for evidence).
+  if (purpose !== 'internal') return Buffer.from(JSON.stringify({
+    format: 'attest-response', formatVersion: 2, exportedAt: nowIso(), purpose,
     project: { name: p.name, client: p.client },
-    summary: { total: rows.length, included: rows.filter((r) => r.included).length },
-    answers: rows.filter((r) => r.included).map((r) => ({ ref: r.ref, section: r.section, question: r.question, yesNo: r.yesNo, answer: r.answer, approvedBy: r.approvedBy, approvedAt: r.approvedAt, revision: r.revno })),
-    leftBlank: rows.filter((r) => !r.included).map((r) => ({ ref: r.ref, question: r.question })),
+    responses: rows.map((r) => ({ ref: r.ref, section: r.section, question: r.question, yesNo: r.yesNo, answer: r.included ? r.answer : null,
+      ...(purpose === 'evidence' && r.sources.length ? { supportingEvidence: r.sources.map((s) => ({ ref: s.ord, document: s.documentName, location: fmtLoc(s.loc), quote: s.quote.slice(0, 2000) })) } : {}) })),
   }, null, 2));
   const questions = listQuestions(ctx, workspaceId, projectId, { includeRemoved: true }).map((q) => {
     const v = answerView(ctx, workspaceId, q.id);
@@ -224,31 +311,50 @@ function makeJson(ctx: Ctx, workspaceId: string, projectId: string, rows: Row[],
     return { question: q, approved: v.approved, revisions: revisions.map((r) => ({ id: r.id, ...ctx.db.get('SELECT revno, text, text_hash, yes_no, origin, model, support_state, created_by, created_at FROM answer_revisions WHERE id = ?', r.id), evidence: ctx.db.all('SELECT ord, passage_id, document_id, revision_id, document_name, loc, quote, role, source_removed FROM evidence_links WHERE answer_revision_id = ? ORDER BY ord', r.id), decisions: ctx.db.all('SELECT decision, reviewer, note, acknowledged, text_hash, at, revoked_at, revoked_reason FROM approvals WHERE answer_revision_id = ? ORDER BY at', r.id) })) };
   });
   return Buffer.from(JSON.stringify({
-    format: 'attest-project-export', formatVersion: 1, schemaVersion: SCHEMA_VERSION, exportedAt: nowIso(), policy, policyText: POLICY_TEXT[policy],
+    format: 'attest-project-export', formatVersion: 1, schemaVersion: SCHEMA_VERSION, exportedAt: nowIso(), purpose, internal: 'INTERNAL REVIEW PACKAGE — NOT FOR THE CLIENT', policy, policyText: POLICY_TEXT[policy],
     project: { id: p.id, name: p.name, client: p.client, productScope: p.product_scope, dueDate: p.due_date, extraction: pj(p.extraction, {}) },
     summary: { total: rows.length, included: rows.filter((r) => r.included).length },
     questions,
   }, null, 2));
 }
 
-export async function createExport(ctx: Ctx, workspaceId: string, projectId: string, kind: ExportKind, policy: ExportPolicy) {
+export async function createExport(ctx: Ctx, workspaceId: string, projectId: string, kind: ExportKind, purposeOrPolicy: ExportPurpose | ExportPolicy, opts: { evidence?: EvidenceSelection[]; acknowledge?: string[] } = {}) {
+  const purpose: ExportPurpose = (EXPORT_PURPOSES as readonly string[]).includes(purposeOrPolicy) ? purposeOrPolicy as ExportPurpose : purposeFromPolicy(purposeOrPolicy as ExportPolicy);
+  const policy = policyOf(purpose);
+  if (!PURPOSE_KINDS[purpose].includes(kind)) throw badRequest(`${kind.toUpperCase()} is not available for this export purpose.`);
   const ws = requireWorkspace(ctx, workspaceId);
   // Every format is headed with the company name; a provisional name (files-first start) must be replaced first.
   if (/^Untitled workspace\b/.test(ws.name)) throw new AppError(409, 'company_name_required', 'Give the company its name before exporting: the response is headed with it. Settings → Workspace, or the field on the Export screen.');
   const p = getProject(ctx, workspaceId, projectId);
-  const rows = buildRows(ctx, workspaceId, projectId, policy);
+  if (purpose !== 'internal') {
+    // Names, headings and question fields a person entered must not carry notes or placeholders to the client.
+    const issues = metadataIssues(ctx, ws, { id: p.id, name: p.name, client: p.client }, listQuestions(ctx, workspaceId, projectId));
+    const certain = issues.filter((i) => i.level === 'certain');
+    if (certain.length) throw new AppError(409, 'metadata_unsafe', `Fix these before a client export: ${certain.map((i) => `${i.field}${i.ref ? ` (${i.ref})` : ''}: “${i.value}”`).join('; ')}.`, { issues: certain });
+    if (issues.length && !(opts.acknowledge ?? []).includes(ACK_METADATA)) throw new AppError(409, 'metadata_unacknowledged', `Check these before a client export; they may be notes or placeholders: ${issues.map((i) => `${i.field}${i.ref ? ` (${i.ref})` : ''}: “${i.value}”`).join('; ')}.`, { issues });
+  }
+  let selection: EvidenceSelection[] | undefined;
+  if (purpose === 'evidence') {
+    // Only citations the user explicitly selected, and only ones an included (approved) answer actually cites.
+    const all = buildRows(ctx, workspaceId, projectId, policy);
+    const allowed = new Set(all.filter((r) => r.included).flatMap((r) => r.sources.map((s) => `${r.questionId}#${s.ord}`)));
+    selection = (opts.evidence ?? []).filter((x) => allowed.has(`${x.questionId}#${x.ord}`));
+    if (!selection.length) throw badRequest('Select at least one supporting citation for the evidence package.');
+    if (selection.length !== (opts.evidence ?? []).length) throw badRequest('Some selected citations do not belong to an approved answer. Reload the Export screen and select again.');
+  }
+  const rows = buildRows(ctx, workspaceId, projectId, policy, purpose === 'evidence' ? selection : purpose === 'client' ? [] : undefined);
   const meta = { company: ws.name, project: p.name, client: p.client };
   const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
-  const base = `${policy === 'draft' ? 'DRAFT-' : ''}${p.name.replace(/[^A-Za-z0-9 _-]/g, '').trim().replace(/\s+/g, '-').slice(0, 60) || 'responses'}-${stamp}`;
+  const base = `${purpose === 'internal' ? 'INTERNAL-' : ''}${p.name.replace(/[^A-Za-z0-9 _-]/g, '').trim().replace(/\s+/g, '-').slice(0, 60) || 'responses'}-${stamp}`;
   let bytes: Buffer;
   let fileName: string;
   let mime: string;
   const extra: Record<string, unknown> = {};
   switch (kind) {
-    case 'csv': bytes = makeCsv(rows, policy); fileName = `${base}.csv`; mime = 'text/csv; charset=utf-8'; break;
-    case 'xlsx': bytes = await makeXlsx(rows, policy, meta); fileName = `${base}-responses.xlsx`; mime = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'; break;
-    case 'docx': bytes = await makeDocx(rows, policy, meta); fileName = `${base}-response.docx`; mime = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'; break;
-    case 'json': bytes = makeJson(ctx, workspaceId, projectId, rows, policy); fileName = `${base}.json`; mime = 'application/json'; break;
+    case 'csv': bytes = makeCsv(rows, policy, purpose); fileName = `${base}.csv`; mime = 'text/csv; charset=utf-8'; break;
+    case 'xlsx': bytes = await makeXlsx(rows, policy, meta, purpose); fileName = `${base}${purpose === 'evidence' ? '-evidence-package' : '-responses'}.xlsx`; mime = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'; break;
+    case 'docx': bytes = await makeDocx(rows, policy, meta, purpose); fileName = `${base}${purpose === 'evidence' ? '-evidence-package' : '-response'}.docx`; mime = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'; break;
+    case 'json': bytes = makeJson(ctx, workspaceId, projectId, rows, policy, purpose); fileName = `${base}.json`; mime = 'application/json'; break;
     case 'xlsx_writeback': {
       if (!p.questionnaire_document_id) throw badRequest('No questionnaire is attached to this project.');
       const rev = ctx.db.get<{ blob_path: string; format: string; original_name: string; sha256: string }>('SELECT r.blob_path, r.format, r.original_name, r.sha256 FROM documents d JOIN document_revisions r ON r.id = d.current_revision_id WHERE d.id = ?', p.questionnaire_document_id);
@@ -265,15 +371,23 @@ export async function createExport(ctx: Ctx, workspaceId: string, projectId: str
           if (r.answer) writes.push({ sheet: loc.sheet, cell: loc.commentCell, text: r.yesNo && r.yesNo !== 'yes' && r.yesNo !== 'no' ? `${YESNO_LABEL[r.yesNo]}. ${r.answer}` : r.answer });
         } else writes.push({ sheet: loc.sheet, cell: loc.cell, text: answerCellText(r) });
       }
-      if (policy === 'draft') extra.draftNote = 'Draft write-back: the workbook copy contains unapproved answers. The file name is prefixed DRAFT-.';
+      if (policy === 'draft') extra.draftNote = 'Internal write-back: the workbook copy contains unapproved answers, each marked. The file name is prefixed INTERNAL-.';
       // Every cell in a DRAFT copy is marked, Yes/No drop-down cells included: the comment cell may be a formula or
       // merged and then cannot carry the marker (Session 04 review). A draft copy is not meant to pass validation.
       if (policy === 'draft') for (const w of writes) w.text = `[DRAFT – not approved] ${w.text}`;
       const res = await writeBackXlsx(original, writes);
+      // Fail closed: the copy is built and validated in memory; a workbook that fails its fidelity check is never
+      // stored, listed or downloadable. Answers and approvals are untouched; the original is never written.
+      const originalUnchanged = sha256(ctx.blobs.read(rev.blob_path)) === rev.sha256;
+      if (!res.fidelity.ok || !originalUnchanged) {
+        const failed = res.fidelity.checks.filter((c) => !c.ok).map((c) => `${c.name} (${c.detail})`);
+        audit(ctx.db, { workspaceId, action: 'export.failed', entityType: 'project', entityId: projectId, detail: { kind, purpose, failed, originalUnchanged } });
+        throw new AppError(422, 'fidelity_failed', `The completed workbook failed its integrity check, so it was not created: ${failed.join('; ') || 'the original workbook changed'}. Your answers and approvals are unchanged. Try again, or export the response document (DOCX) or workbook (XLSX) instead.`, { failed, skipped: res.skipped });
+      }
       bytes = Buffer.from(res.bytes);
       fileName = `${base}-${rev.original_name.replace(/\.xlsx$/i, '').replace(/[^A-Za-z0-9 _-]/g, '').slice(0, 60)}-completed.xlsx`;
       mime = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
-      Object.assign(extra, { written: res.written.length, skipped: res.skipped, fidelity: res.fidelity, originalSha256: rev.sha256, originalUnchanged: sha256(ctx.blobs.read(rev.blob_path)) === rev.sha256 });
+      Object.assign(extra, { written: res.written.length, skipped: res.skipped, fidelity: res.fidelity, originalSha256: rev.sha256, originalUnchanged });
       break;
     }
   }
@@ -281,13 +395,15 @@ export async function createExport(ctx: Ctx, workspaceId: string, projectId: str
   if (!existsSync(dir)) mkdirSync(dir, { recursive: true, mode: 0o700 });
   const id = newId('exp');
   const path = join(dir, `${id}`);
-  writeFileSync(path, bytes, { mode: 0o600 });
-  chmodSync(path, 0o600);
-  const summary = { included: rows.filter((r) => r.included).length, total: rows.length, excluded: rows.filter((r) => !r.included).map((r) => ({ ref: r.ref, reason: r.excludedReason })), mime, ...extra };
+  // Staged write: only a complete file under its final name is ever recorded.
+  const staging = `${path}.partial`;
+  try { writeFileSync(staging, bytes, { mode: 0o600 }); chmodSync(staging, 0o600); renameSync(staging, path); }
+  catch (e) { rmSync(staging, { force: true }); throw e; }
+  const summary = { purpose, included: rows.filter((r) => r.included).length, total: rows.length, excluded: rows.filter((r) => !r.included).map((r) => ({ ref: r.ref, reason: r.excludedReason })), ...(selection ? { citations: selection.length } : {}), mime, ...extra };
   ctx.db.run('INSERT INTO exports (id, workspace_id, project_id, kind, policy, file_name, path, sha256, size, summary, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
-    id, workspaceId, projectId, kind, policy, fileName, join('exports', workspaceId, id), sha256(bytes), bytes.length, j(summary), nowIso());
-  audit(ctx.db, { workspaceId, action: 'export.created', entityType: 'project', entityId: projectId, detail: { kind, policy, included: summary.included, total: summary.total } });
-  return { id, kind, policy, fileName, size: bytes.length, sha256: sha256(bytes), summary };
+    id, workspaceId, projectId, kind, purpose, fileName, join('exports', workspaceId, id), sha256(bytes), bytes.length, j(summary), nowIso());
+  audit(ctx.db, { workspaceId, action: 'export.created', entityType: 'project', entityId: projectId, detail: { kind, purpose, included: summary.included, total: summary.total } });
+  return { id, kind, purpose, policy: purpose, fileName, size: bytes.length, sha256: sha256(bytes), summary };
 }
 
 export function listExports(ctx: Ctx, workspaceId: string, projectId: string) {

@@ -15,7 +15,7 @@ import { batchView, cancelBatch, createBatch, listBatches, pauseBatch, planBatch
 import { findDisagreements } from '../retrieval/disagreements.ts';
 import { vaultCoverage } from '../services/coverage.ts';
 import { CONNECTION_TEST, aiStatus, connectionTest, keyStatus, recheckFree, refreshCatalog, removeApiKey, resumeAfterHalt, setApiKey, updateAiSettings } from '../providers/service.ts';
-import { deliveryPreflight, createExport, exportFile, listExports, EXPORT_KINDS, EXPORT_POLICIES } from '../export/service.ts';
+import { deliveryPreflight, createExport, exportFile, listExports, EXPORT_KINDS, EXPORT_POLICIES, EXPORT_PURPOSES, purposeFromPolicy, type ExportPurpose } from '../export/service.ts';
 import { createBackup, listBackups, verifyBackup } from '../backup/backup.ts';
 import { attachSampleQuestionnaire, loadSampleCompany } from '../services/sample.ts';
 import { SCHEMA_VERSION } from '../db/migrations.ts';
@@ -274,11 +274,19 @@ export function createApp(ctx: Ctx) {
   api.post('/workspaces/:ws/library/:id/retire', (c) => c.json(R.retireLibraryEntry(ctx, c.req.param('ws'), c.req.param('id'))));
 
   /* ------------------------------ Delivery ------------------------------ */
-  api.get('/workspaces/:ws/projects/:p/delivery', (c) => c.json(deliveryPreflight(ctx, c.req.param('ws'), c.req.param('p'), c.req.query('policy') === 'draft' ? 'draft' : 'approved_only')));
+  api.get('/workspaces/:ws/projects/:p/delivery', (c) => {
+    const q = c.req.query('purpose') ?? (c.req.query('policy') === 'draft' ? 'internal' : 'client');
+    return c.json(deliveryPreflight(ctx, c.req.param('ws'), c.req.param('p'), (EXPORT_PURPOSES as readonly string[]).includes(q) ? q as ExportPurpose : 'client'));
+  });
   api.get('/workspaces/:ws/projects/:p/exports', (c) => c.json(listExports(ctx, c.req.param('ws'), c.req.param('p'))));
   api.post('/workspaces/:ws/projects/:p/exports', async (c) => {
-    const b = await body(c, z.object({ kind: z.enum(EXPORT_KINDS), policy: z.enum(EXPORT_POLICIES) }));
-    return c.json(await createExport(ctx, c.req.param('ws'), c.req.param('p'), b.kind, b.policy), 201);
+    const b = await body(c, z.object({
+      kind: z.enum(EXPORT_KINDS), purpose: z.enum(EXPORT_PURPOSES).optional(), policy: z.enum(EXPORT_POLICIES).optional(),
+      evidence: z.array(z.object({ questionId: z.string().max(64), ord: z.number().int().min(1).max(99) })).max(2000).optional(),
+      acknowledge: z.array(z.string().max(64)).max(20).optional(),
+    }));
+    const purpose: ExportPurpose = b.purpose ?? purposeFromPolicy(b.policy ?? 'approved_only');
+    return c.json(await createExport(ctx, c.req.param('ws'), c.req.param('p'), b.kind, purpose, { ...(b.evidence ? { evidence: b.evidence } : {}), ...(b.acknowledge ? { acknowledge: b.acknowledge } : {}) }), 201);
   });
   api.get('/workspaces/:ws/exports/:id/download', (c) => {
     const f = exportFile(ctx, c.req.param('ws'), c.req.param('id'));

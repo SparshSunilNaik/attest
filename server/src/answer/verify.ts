@@ -208,6 +208,12 @@ export function possibleNotes(text: string): string[] {
   for (const re of POSSIBLE_NOTE) { const m = re.exec(t); if (m) out.push(t.slice(Math.max(0, m.index - 20), m.index + m[0].length + 20).trim()); }
   return [...new Set(out)].slice(0, 5);
 }
+/** The same conservative policy for any other text that can reach a client file: certain, likely or clean. */
+export function noteLevel(text: string): 'certain' | 'likely' | null {
+  const t = normaliseForChecks(text);
+  if (NOTE_CERTAIN.test(t) || PLACEHOLDER_CERTAIN.test(t)) return 'certain';
+  return possibleNotes(text).length ? 'likely' : null;
+}
 /** Approving text with possible notes or placeholders needs this explicit acknowledgement. */
 export const ACK_POSSIBLE_NOTE = 'possible_note';
 export const BARRIER_TEXT: Record<ApprovalBarrier, string> = {

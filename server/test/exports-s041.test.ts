@@ -1,0 +1,202 @@
+// Session 04.1 regression tests: export purposes (no internal information in client files), explicit evidence
+// selection, fail-closed workbook fidelity and metadata safeguards. Fictional data only.
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { readdirSync } from 'node:fs';
+import { join } from 'node:path';
+import { strToU8, strFromU8, unzipSync } from 'fflate';
+import ExcelJS from 'exceljs';
+import { approveExplicitly, makeEnv, type TestEnv } from './helpers.ts';
+import * as writeback from '../src/export/writeback.ts';
+import { exportFile } from '../src/export/service.ts';
+
+let env: TestEnv;
+let ws: string;
+let proj: string;
+const POLICY = '# Security Policy\n\n## Encryption\n\nCustomer data is encrypted at rest with AES-256.\n\n## Retention\n\nCustomer data is deleted 30 days after contract termination.\n\n## Backups\n\nBackups are taken daily and kept for 35 days.';
+const REVIEWER = 'Riley Reviewer';
+const DECISION_NOTE = 'Discussed with counsel; keep vague';
+const QUESTION_NOTE = 'Waiting on: Security lead (asked 2026-12-01)';
+const DRAFT_TEXT = 'Backups are kept for 35 days and also mirrored to a second region.';
+
+/** All visible text of a DOCX/XLSX (XML text nodes) or the raw text of CSV/JSON. */
+function textOf(bytes: Uint8Array, kind: string): string {
+  if (kind === 'csv' || kind === 'json') return strFromU8(bytes);
+  const files = unzipSync(bytes);
+  return Object.entries(files).filter(([n]) => /\.xml$/.test(n) && !/styles|theme|settings|fontTable|webSettings|\[Content_Types\]|_rels|app\.xml|core\.xml/.test(n))
+    .map(([, b]) => strFromU8(b).replace(/<[^>]+>/g, ' ')).join(' ');
+}
+const download = async (id: string) => new Uint8Array(exportFile(env.ctx, ws, id).bytes);
+
+let approvedId: string, draftId: string, retentionId: string;
+beforeAll(async () => {
+  env = makeEnv();
+  ws = (await env.req('POST', '/api/workspaces', { name: 'Larkspur Analytics (fictional)', reviewerName: REVIEWER })).body.id;
+  await env.upload(`/api/workspaces/${ws}/documents`, 'security-policy.md', strToU8(POLICY), { authority: 'approved_policy' });
+  await env.idle();
+  // A client workbook (extracted questions; one question's own wording contains "TBD", which is the client's text).
+  const wb = new ExcelJS.Workbook();
+  const s = wb.addWorksheet('Questions');
+  s.getRow(1).values = ['ID', 'Question', 'Answer'];
+  s.getRow(2).values = ['1', 'How is customer data encrypted at rest?', null];
+  s.getRow(3).values = ['2', 'How long after termination is customer data deleted?', null];
+  s.getRow(4).values = ['3', 'How long are backups kept (write TBD if not yet defined)?', null];
+  proj = (await env.req('POST', `/api/workspaces/${ws}/projects`, { name: 'Security review', client: 'Brackenmoor Logistics (fictional)' })).body.id;
+  await env.upload(`/api/workspaces/${ws}/projects/${proj}/questionnaire`, 'client.xlsx', new Uint8Array(await wb.xlsx.writeBuffer()));
+  await env.idle();
+  const qs = (await env.req('GET', `/api/workspaces/${ws}/projects/${proj}/questions`)).body;
+  expect(qs.length).toBe(3);
+  [approvedId, retentionId, draftId] = [qs[0].id, qs[1].id, qs[2].id];
+  for (const id of [approvedId, retentionId]) {
+    const d = (await env.req('POST', `/api/workspaces/${ws}/questions/${id}/draft`, { mode: 'extractive' })).body.current;
+    const r = await approveExplicitly(env, ws, id, d);
+    expect(r.status).toBe(200);
+  }
+  // A decision note on an approval, a question note and an unapproved draft: none may reach a client file.
+  const cur = (await env.req('GET', `/api/workspaces/${ws}/questions/${retentionId}/answer`)).body.current;
+  await env.req('PATCH', `/api/workspaces/${ws}/questions/${retentionId}`, { notes: QUESTION_NOTE });
+  await env.req('POST', `/api/workspaces/${ws}/questions/${retentionId}/decision`, { revisionId: cur.id, textHash: cur.textHash, decision: 'approved', note: DECISION_NOTE, acknowledge: ['not_fully_supported', 'possible_note', ...cur.verification.warnings.map((w: any) => w.code)] });
+  await env.req('POST', `/api/workspaces/${ws}/questions/${draftId}/revisions`, { text: DRAFT_TEXT });
+});
+afterAll(() => env.close());
+
+describe('client submission never carries internal information', () => {
+  for (const kind of ['csv', 'xlsx', 'docx', 'json', 'xlsx_writeback']) {
+    it(`client ${kind}`, async () => {
+      const e = await env.req('POST', `/api/workspaces/${ws}/projects/${proj}/exports`, { kind, purpose: 'client' });
+      expect(e.status, JSON.stringify(e.body)).toBe(201);
+      expect(e.body.fileName).not.toMatch(/INTERNAL|DRAFT/);
+      const text = textOf(await download(e.body.id), kind);
+      expect(text).toMatch(/AES-256/); // the approved answer is there
+      for (const secret of [DRAFT_TEXT, 'mirrored to a second region', REVIEWER, DECISION_NOTE, 'Waiting on', 'Security lead', 'security-policy', 'Approved by', 'Needs evidence', 'insufficient', 'Evidence appendix', 'Exclusions', 'Not approved', 'DRAFT', 'INTERNAL', 'Confirmation needed', '[1]'])
+        expect(text, `${kind} must not contain "${secret}"`).not.toContain(secret);
+    });
+  }
+  it('the legacy approved-only policy is the client submission', async () => {
+    const e = (await env.req('POST', `/api/workspaces/${ws}/projects/${proj}/exports`, { kind: 'docx', policy: 'approved_only' })).body;
+    expect(e.purpose).toBe('client');
+    expect(textOf(await download(e.id), 'docx')).not.toContain(REVIEWER);
+  });
+  it('the client preview shows no internal reasons or approvers', async () => {
+    const pre = (await env.req('GET', `/api/workspaces/${ws}/projects/${proj}/delivery?purpose=client`)).body;
+    expect(pre.preview.every((r: any) => r.excludedReason === null && r.approvedBy === null)).toBe(true);
+  });
+});
+
+describe('evidence package: only explicitly selected citations', () => {
+  it('refuses an empty selection and citations that do not belong to an approved answer', async () => {
+    const none = await env.req('POST', `/api/workspaces/${ws}/projects/${proj}/exports`, { kind: 'docx', purpose: 'evidence', evidence: [] });
+    expect(none.status).toBe(400);
+    const foreign = await env.req('POST', `/api/workspaces/${ws}/projects/${proj}/exports`, { kind: 'docx', purpose: 'evidence', evidence: [{ questionId: draftId, ord: 1 }] });
+    expect(foreign.status).toBe(400);
+  });
+  it('contains the selected citation and not the unselected one', async () => {
+    const pre = (await env.req('GET', `/api/workspaces/${ws}/projects/${proj}/delivery?purpose=evidence`)).body;
+    const enc = pre.citations.find((c: any) => c.questionId === approvedId);
+    const ret = pre.citations.find((c: any) => c.questionId === retentionId);
+    expect(enc && ret).toBeTruthy();
+    for (const kind of ['docx', 'xlsx', 'json']) {
+      const e = await env.req('POST', `/api/workspaces/${ws}/projects/${proj}/exports`, { kind, purpose: 'evidence', evidence: [{ questionId: enc.questionId, ord: enc.ord }] });
+      expect(e.status, JSON.stringify(e.body)).toBe(201);
+      const text = textOf(await download(e.body.id), kind);
+      expect(text).toContain('Customer data is encrypted at rest with AES-256'); // the selected quote
+      expect(text).not.toContain('Backups are taken daily'); // never cited by an approved answer
+      expect(e.body.summary.citations).toBe(1);
+      for (const secret of [DRAFT_TEXT, REVIEWER, DECISION_NOTE, 'Waiting on', 'Approved by', 'INTERNAL']) expect(text).not.toContain(secret);
+    }
+  });
+  it('the write-back is not an evidence format', async () => {
+    expect((await env.req('POST', `/api/workspaces/${ws}/projects/${proj}/exports`, { kind: 'xlsx_writeback', purpose: 'evidence', evidence: [] })).status).toBe(400);
+  });
+});
+
+describe('internal review package is labelled and complete', () => {
+  it('marks drafts and says INTERNAL', async () => {
+    for (const kind of ['docx', 'xlsx', 'csv']) {
+      const e = (await env.req('POST', `/api/workspaces/${ws}/projects/${proj}/exports`, { kind, purpose: 'internal' })).body;
+      expect(e.fileName).toMatch(/^INTERNAL-/);
+      const text = textOf(await download(e.id), kind);
+      expect(text).toMatch(/INTERNAL/);
+      expect(text).toContain('mirrored to a second region');
+      expect(text).toMatch(/DRAFT/);
+    }
+  });
+});
+
+describe('workbook write-back fails closed', () => {
+  it('a failed fidelity check produces no file, no export record and no download; approvals are unchanged', async () => {
+    const before = (await env.req('GET', `/api/workspaces/${ws}/projects/${proj}/exports`)).body.length;
+    const exportDir = join(env.dir, 'exports', ws);
+    const filesBefore = readdirSync(exportDir).length;
+    const spy = vi.spyOn(writeback, 'writeBackXlsx').mockImplementationOnce(async (original) => ({ bytes: original, written: [], skipped: [], fidelity: { ok: false, checks: [{ name: 'formulas', ok: false, detail: '1 formula cell differs (forced by the test)' }] } }));
+    const r = await env.req('POST', `/api/workspaces/${ws}/projects/${proj}/exports`, { kind: 'xlsx_writeback', purpose: 'client' });
+    spy.mockRestore();
+    expect(r.status).toBe(422);
+    expect(r.body.error.code).toBe('fidelity_failed');
+    expect(r.body.error.message).toMatch(/not created.*answers and approvals are unchanged/i);
+    expect((await env.req('GET', `/api/workspaces/${ws}/projects/${proj}/exports`)).body.length).toBe(before);
+    expect(readdirSync(exportDir).length).toBe(filesBefore);
+    expect(readdirSync(exportDir).some((f) => f.endsWith('.partial'))).toBe(false);
+    expect((await env.req('GET', `/api/workspaces/${ws}/questions/${approvedId}/answer`)).body.approved).toBe(true);
+    // A retry after the problem is gone succeeds.
+    const ok = await env.req('POST', `/api/workspaces/${ws}/projects/${proj}/exports`, { kind: 'xlsx_writeback', purpose: 'client' });
+    expect(ok.status).toBe(201);
+    expect(ok.body.summary.fidelity.ok).toBe(true);
+  });
+  it('the fidelity check detects a changed non-answer cell, formula, merge, validation and hidden sheet', async () => {
+    const make = async (mut?: (s: ExcelJS.Worksheet, wb: ExcelJS.Workbook) => void) => {
+      const wb = new ExcelJS.Workbook();
+      const s = wb.addWorksheet('Q');
+      s.getRow(1).values = ['ID', 'Question', 'Answer'];
+      s.getRow(2).values = ['1', 'Question one?', null];
+      s.mergeCells('E1:F1');
+      s.getCell('G1').value = { formula: 'LEN(B2)', result: 13 };
+      s.getCell('C2').dataValidation = { type: 'list', allowBlank: true, formulae: ['"Yes,No"'] };
+      const h = wb.addWorksheet('H'); h.state = 'hidden';
+      mut?.(s, wb);
+      return new Uint8Array(await wb.xlsx.writeBuffer());
+    };
+    const original = await make();
+    expect((await writeback.checkFidelity(original, original, [])).ok).toBe(true);
+    const cases: [string, (s: ExcelJS.Worksheet, wb: ExcelJS.Workbook) => void][] = [
+      ['untouched cells', (s) => { s.getCell('B2').value = 'Changed?'; }],
+      ['formulas', (s) => { s.getCell('G1').value = { formula: 'LEN(A2)', result: 1 }; }],
+      ['merged cells', (s) => { s.unMergeCells('E1:F1'); }],
+      ['data validation', (s) => { s.getCell('C2').dataValidation = { type: 'list', allowBlank: true, formulae: ['"A,B"'] }; }],
+      ['sheets', (_s, wb) => { wb.getWorksheet('H')!.state = 'visible'; }],
+    ];
+    for (const [check, mut] of cases) {
+      const rep = await writeback.checkFidelity(original, await make(mut), []);
+      expect(rep.ok, check).toBe(false);
+      expect(rep.checks.find((c) => c.name === check)?.ok, check).toBe(false);
+    }
+  });
+});
+
+describe('metadata safeguards', () => {
+  it('the client\'s own wording is never flagged (question 3 contains "TBD" from the client file)', async () => {
+    const pre = (await env.req('GET', `/api/workspaces/${ws}/projects/${proj}/delivery?purpose=client`)).body;
+    expect(pre.metadataIssues).toEqual([]);
+  });
+  it('a note typed into a section blocks client exports; a likely placeholder needs acknowledgement; internal is unaffected', async () => {
+    await env.req('PATCH', `/api/workspaces/${ws}/questions/${approvedId}`, { section: 'Internal note: ask Dana about this section' });
+    // Editing the section does not touch the approval, but it cannot reach the client either.
+    expect((await env.req('GET', `/api/workspaces/${ws}/questions/${approvedId}/answer`)).body.approved).toBe(true);
+    const blocked = await env.req('POST', `/api/workspaces/${ws}/projects/${proj}/exports`, { kind: 'docx', purpose: 'client', acknowledge: ['metadata_possible_note'] });
+    expect(blocked.status).toBe(409);
+    expect(blocked.body.error.code).toBe('metadata_unsafe');
+    expect(blocked.body.error.message).toContain('Section heading');
+    expect((await env.req('POST', `/api/workspaces/${ws}/projects/${proj}/exports`, { kind: 'csv', purpose: 'internal' })).status).toBe(201);
+    await env.req('PATCH', `/api/workspaces/${ws}/questions/${approvedId}`, { section: null, ref: '[Ref]' });
+    const likely = await env.req('POST', `/api/workspaces/${ws}/projects/${proj}/exports`, { kind: 'docx', purpose: 'client' });
+    expect(likely.status).toBe(409);
+    expect(likely.body.error.code).toBe('metadata_unacknowledged');
+    expect((await env.req('POST', `/api/workspaces/${ws}/projects/${proj}/exports`, { kind: 'docx', purpose: 'client', acknowledge: ['metadata_possible_note'] })).status).toBe(201);
+    await env.req('PATCH', `/api/workspaces/${ws}/questions/${approvedId}`, { ref: '1' });
+  });
+  it('names in headings are checked; ordinary business names pass', async () => {
+    await env.req('PATCH', `/api/workspaces/${ws}/projects/${proj}`, { client: 'TBD' });
+    expect((await env.req('POST', `/api/workspaces/${ws}/projects/${proj}/exports`, { kind: 'docx', purpose: 'client' })).body.error.code).toBe('metadata_unsafe');
+    await env.req('PATCH', `/api/workspaces/${ws}/projects/${proj}`, { client: 'Brackenmoor Logistics (fictional)' });
+    expect((await env.req('GET', `/api/workspaces/${ws}/projects/${proj}/delivery?purpose=client`)).body.metadataIssues).toEqual([]);
+  });
+});

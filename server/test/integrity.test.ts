@@ -44,12 +44,13 @@ describe('approval integrity', () => {
     expect(without.body.error.details.blockers).toContain('possible_note');
     const withAck = await env.req('POST', `/api/workspaces/${ws}/questions/${q2.id}/decision`, { revisionId: r.id, textHash: r.textHash, decision: 'approved', acknowledge: ['not_fully_supported', 'possible_note'] });
     expect(withAck.body.approved).toBe(true);
-    // Approved-only JSON: approved wording only, no revisions, drafts or notes.
+    // Client JSON (approved-only maps to the client submission): approved wording only, no revisions, drafts, notes or approvers.
     const e = (await env.req('POST', `/api/workspaces/${ws}/projects/${proj}/exports`, { kind: 'json', policy: 'approved_only' })).body;
     const dl = (await env.req('GET', `/api/workspaces/${ws}/exports/${e.id}/download`)).body;
     const json = typeof dl === 'string' ? JSON.parse(dl) : dl;
     expect(json.questions).toBeUndefined();
-    expect(json.answers.every((a: any) => typeof a.answer === 'string' && a.approvedBy)).toBe(true);
+    expect(json.purpose).toBe('client');
+    expect(json.responses.filter((r: any) => r.answer !== null).every((r: any) => typeof r.answer === 'string' && !('approvedBy' in r))).toBe(true);
     expect(JSON.stringify(json)).not.toMatch(/needs_confirmation|Confirmation needed/);
   });
 
@@ -154,13 +155,13 @@ describe('approval integrity', () => {
     const pre = (await env.req('GET', `/api/workspaces/${ws}/projects/${proj}/delivery?policy=approved_only`)).body;
     expect(pre.excluded.some((x: any) => x.questionId === q.id)).toBe(true);
     const csv = (await env.req('POST', `/api/workspaces/${ws}/projects/${proj}/exports`, { kind: 'csv', policy: 'draft' })).body;
-    expect(csv.fileName).toMatch(/^DRAFT-/);
+    expect(csv.fileName).toMatch(/^INTERNAL-/); // the draft policy is now the internal review package
     const file = await env.req('GET', `/api/workspaces/${ws}/exports/${csv.id}/download`);
     expect(file.headers.get('content-disposition')).toMatch(/^attachment;/);
     const text = String(file.body);
     expect(text).toContain(`"'=HYPERLINK(`);
     expect(text).toContain("'@SUM(A1) +cmd");
-    expect(text).toContain('DRAFT - NOT APPROVED');
+    expect(text).toContain('INTERNAL - DRAFT, NOT APPROVED');
     const x = (await env.req('POST', `/api/workspaces/${ws}/projects/${proj}/exports`, { kind: 'xlsx', policy: 'approved_only' })).body;
     expect(x.summary.excluded.length).toBeGreaterThan(0);
   });

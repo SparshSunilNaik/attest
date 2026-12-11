@@ -77,7 +77,10 @@ describe('end-to-end workflow on the fictional sample company', () => {
     // The package preview carries exactly the text that is exported, and nothing for excluded questions.
     expect(pre.preview.length).toBe(pre.total);
     expect(pre.preview.filter((r: any) => r.included).length).toBe(1);
-    expect(pre.preview.filter((r: any) => !r.included).every((r: any) => r.answer === '' && r.excludedReason)).toBe(true);
+    // Client preview: excluded questions carry no answer and no internal reason; the internal preview keeps the reasons.
+    expect(pre.preview.filter((r: any) => !r.included).every((r: any) => r.answer === '' && r.excludedReason === null)).toBe(true);
+    const internal = (await env.req('GET', `/api/workspaces/${ws}/projects/${project}/delivery?purpose=internal`)).body;
+    expect(internal.preview.filter((r: any) => !r.included).every((r: any) => r.excludedReason)).toBe(true);
     for (const kind of ['csv', 'xlsx', 'docx', 'json', 'xlsx_writeback']) {
       const e = await env.req('POST', `/api/workspaces/${ws}/projects/${project}/exports`, { kind, policy: 'approved_only' });
       expect(e.status, kind + JSON.stringify(e.body)).toBe(201);
