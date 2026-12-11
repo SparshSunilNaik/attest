@@ -111,3 +111,33 @@ describe('multi-statement clauses', () => {
     expect(extractPropositions('Production databases are backed up every 4 hours.', { lex })[0]).toMatchObject({ predicate: 'backup_frequency', value: 'every 4 hours' });
   });
 });
+
+describe('Session 03 held-out lessons (general rules, independently worded cases)', () => {
+  it('a claim that matches one current source but is contradicted by another current source is not supported', () => {
+    const ev = ['Critical gateway patches are published within 14 days of validation.', 'Critical gateway patches are published within 30 days of validation.'];
+    expect(judge('How quickly are critical gateway patches published?', ev, 'Critical gateway patches are published within 14 days of validation [1][2].').code).toBe('conflicting_sources');
+  });
+  it('"every tier" is not proved by one tier, and a named exception contradicts it', () => {
+    expect(judge('What is the RTO?', ['Enterprise tier recovery time objective: 4 hours.', 'Starter and Team tier recovery time objective: 24 hours.'], 'The recovery time objective is 4 hours on every tier [1][2].').label).toBe('unsupported');
+    expect(judge('Is MFA mandatory?', ['Multi-factor authentication is mandatory for administrators on every tier.', 'On the Starter tier, multi-factor authentication is optional for users.'], 'Multi-factor authentication is mandatory for every user on every tier [1][2].').label).toBe('unsupported');
+  });
+  it('"all users" is not proved by an administrators-only statement', () => {
+    expect(judge('Is MFA mandatory?', ['Multi-factor authentication is mandatory for all administrators.'], 'Multi-factor authentication is mandatory for all users [1].').label).toBe('unsupported');
+  });
+  it('"optional" in the evidence is not an unconditional commitment', () => {
+    expect(judge('Is SSO enforced on Team?', ['On the Team tier, single sign-on is optional and configured by the customer.'], 'Single sign-on is enforced on the Team tier [1].').label).toBe('unsupported');
+  });
+  it('an "only" restriction must survive in the answer', () => {
+    expect(judge('May we penetration test your API?', ['Customers may penetration test the staging environment only, with ten days notice.'], 'Customers may penetration test the production API with ten days notice [1].').label).toBe('unsupported');
+  });
+  it('"kept in" is a location, and "UK patient data" names an audience', () => {
+    const ev = ['Disaster recovery copies of EU patient data are kept in Amsterdam.', 'Disaster recovery copies of UK patient data are kept in Leeds.'];
+    expect(judge('Where are DR copies of UK patient data kept?', ev, 'Disaster recovery copies of UK patient data are kept in Amsterdam [1].').label).toBe('unsupported');
+    expect(judge('Where are DR copies of UK patient data kept?', ev, 'Disaster recovery copies of UK patient data are kept in Leeds [2].').label).toBe('supported');
+  });
+  it('key rotation is a structured statement, so different periods are compared', async () => {
+    const { extractPropositions } = await import('../src/answer/propositions.ts');
+    expect(extractPropositions('Data encryption keys are rotated every 6 months.', { lex })[0]).toMatchObject({ predicate: 'key_rotation', value: 'semiannual' });
+    expect(judge('How often are keys rotated?', ['Data encryption keys are rotated every 12 months.'], 'Data encryption keys are rotated every 6 months [1].').label).toBe('unsupported');
+  });
+});

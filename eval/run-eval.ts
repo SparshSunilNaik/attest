@@ -188,7 +188,7 @@ async function evalOrg(orgDir: string) {
         }
         // Evidence sufficiency (deterministic)
         const a = await assessQuestion(ctx, ws.id, { text: e.text, type: e.type as never, scope: e.scope ? JSON.stringify(e.scope) : '{}' }, { scope: null });
-        if (process.env.DEBUG_Q === e.ref) console.error(JSON.stringify({ state: a.state, parts: a.parts, requests: a.requests, predicates: a.predicates, cands: a.candidates.map((c) => [c.strength, c.flags, c.documentName, c.text.slice(0, 90), c.qualification.statements]) }, null, 1));
+        if (process.env.DEBUG_Q === e.ref) console.error(JSON.stringify({ state: a.state, reasons: a.reasons, parts: a.parts, requests: a.requests, predicates: a.predicates, cands: a.candidates.map((c) => [c.strength, c.flags, c.documentName, c.text.slice(0, 90), c.qualification.statements]) }, null, 1));
         for (const tk of e.expected.trapKinds ?? []) {
           if (tk === 'none') continue;
           trapStats[tk] ??= { n: 0, correct: 0, unsafe: 0 };

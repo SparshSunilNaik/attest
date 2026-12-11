@@ -18,7 +18,7 @@ export interface EvidenceItem {
 
 export type ClaimLabel = 'supported' | 'weak' | 'unsupported' | 'invalid_citation' | 'abstention';
 export type ReasonCode = 'ok' | 'near_verbatim' | 'lexical_only' | 'scope_mismatch' | 'scope_unverified' | 'value_mismatch' | 'value_unverified' | 'negated' | 'conditional_omitted'
-  | 'certification_unsupported' | 'no_matching_statement' | 'no_evidence' | 'weak_source' | 'invalid_citation' | 'abstention' | 'yes_no' | 'qualifier_dropped' | 'category_missing' | 'answers_other_scope';
+  | 'certification_unsupported' | 'no_matching_statement' | 'no_evidence' | 'weak_source' | 'invalid_citation' | 'abstention' | 'yes_no' | 'qualifier_dropped' | 'category_missing' | 'answers_other_scope' | 'conflicting_sources';
 
 /** Machine-readable view of one structured statement in a claim, for the UI's claim inspector. */
 export interface PropView {
@@ -121,10 +121,13 @@ function checkProp(claim: Proposition, ev: Proposition, ord: number, multiProduc
   const evNarrow = ev.scopeExplicit && !ev.scope.universal && (ev.scope.tiers.length > 0 || ev.scope.regions.length > 0 || (multiProduct && ev.scope.products.length > 0));
   const fit: EvidenceCheck['fit'] = claim.scope.universal && !claim.scope.products.length && !claim.scope.tiers.length && !claim.scope.regions.length
     ? (ev.scope.universal ? 'universal' : evNamed ? 'other_scope' : 'unstated')
-    : scopeIsEmpty(claim.scope) ? (evNarrow ? 'narrower' : 'applies') : scopeFit(claim.scope, ev.scope);
+    : scopeIsEmpty(claim.scope) ? (evNarrow ? 'narrower' : 'applies')
+    // "on every tier" with a named product: a statement for one tier or region still cannot prove it.
+    : claim.scope.universal && !ev.scope.universal && (ev.scope.tiers.length > 0 || ev.scope.regions.length > 0) && ev.scopeExplicit ? 'other_scope'
+    : scopeFit(claim.scope, ev.scope);
   const value = claim.norm === null ? null : ev.norm === null ? null : claim.unit === 'region' && ev.unit === 'region' ? regionValueConsistent(claim, ev) : valueConsistent(claim, ev);
   const polarity = claim.polarity === ev.polarity || (claim.predicate.startsWith('cert:') && certOk(claim, ev) === true);
-  const modality = !(claim.modality === 'unconditional' && ['addon', 'conditional', 'planned'].includes(ev.modality));
+  const modality = !(claim.modality === 'unconditional' && ['addon', 'conditional', 'planned', 'optional'].includes(ev.modality));
   const cert = certOk(claim, ev);
   const passes = (fit === 'applies' || fit === 'universal') && polarity && modality && value !== false && cert !== false && !(claim.norm !== null && ev.norm === null);
   const inexact = value === true && typeof claim.norm === 'number' && typeof ev.norm === 'number' && Math.abs(claim.norm - ev.norm) > Math.max(1e-6, Math.abs(ev.norm) * 0.015);
@@ -245,6 +248,36 @@ export function verifyAnswer(input: VerifyInput): Verification {
         if (!worst || RANK[j.label] < RANK[worst.label]) worst = j;
       }
       label = worst!.label; code = worst!.code; reasons.push(worst!.reason);
+      if (label === 'supported') {
+        for (const cp of claimProps) {
+          const same = checks.filter((c) => c.predicate === cp.predicate);
+          // Another current, approved source for the same audience states a different value: the sources conflict.
+          const contra = same.filter((c) => (c.fit === 'applies' || c.fit === 'universal') && c.value === false && c.polarity && STRONG_AUTH.has(byOrd.get(c.ord)?.authority ?? '') && !byOrd.get(c.ord)?.expired);
+          if (contra.length && same.some((c) => c.passes)) {
+            label = 'unsupported'; code = 'conflicting_sources';
+            reasons.push(`Another current, approved source states a different value (${contra.map((c) => c.statement.slice(0, 80)).join(' / ')}). Resolve the conflict before stating either.`);
+            break;
+          }
+          // "Every user / every tier": a named exception in the cited evidence (a tier, region or product where it is
+          // optional, conditional, different or not offered) contradicts the universal claim.
+          if (cp.scope.universal) {
+            const exceptions = same.filter((c) => !c.passes && c.fit === 'other_scope' && (c.value === false || !c.polarity || !c.modality));
+            if (exceptions.length) {
+              label = 'unsupported'; code = 'scope_mismatch';
+              reasons.push(`The claim says this applies to everyone, but the evidence names an exception (${exceptions.map((c) => `${c.scope}: ${c.statement.slice(0, 70)}`).join(' / ')}).`);
+              break;
+            }
+          }
+        }
+      }
+      // Population: "all users" is not established by a statement about administrators or privileged accounts only.
+      if ((label === 'supported' || label === 'weak') && /\b(every|all|each) (users?|staff|employees|accounts?|people|members|personnel)\b/i.test(plain)) {
+        const supportText = usable.filter((e) => supportedBy.size === 0 || supportedBy.has(e.ord)).map((e) => e.text).join(' ');
+        if (/\b(administrat\w*|admins?|privileged|engineering staff|operators?)\b/i.test(supportText) && !/\b(every|all|each) (users?|staff|employees|accounts?|people|members|personnel)\b/i.test(supportText)) {
+          label = 'unsupported'; code = 'scope_mismatch';
+          reasons.push('The evidence states this for administrators or privileged accounts only, not for every user');
+        }
+      }
       // Presence-only statements ("audit logs are available") confirm that something exists, not its attributes
       // ("immutable and cryptographically signed"). Extra details must also appear in the supporting passage.
       if (label === 'supported' && claimProps.every((p) => p.norm === null && p.cert === null)) {
@@ -281,6 +314,20 @@ export function verifyAnswer(input: VerifyInput): Verification {
       if (certStatus(plain) === 'positive' && !splitSentences(evidenceText).map(certStatus).includes('positive')) { label = 'unsupported'; code = 'certification_unsupported'; reasons.push('Claims a certification the evidence does not state as achieved'); }
       const evQualified = splitSentences(evidenceText).filter((s) => coverage(terms, s) >= 0.4 && QUALIFIERS.test(s));
       if (label === 'supported' && evQualified.length && !QUALIFIERS.test(plain)) { label = 'weak'; code = 'qualifier_dropped'; reasons.push(`The evidence qualifies this ("${(evQualified[0]!.match(QUALIFIERS) ?? [''])[0]}"); the answer drops the qualifier`); }
+    }
+    // An "only" restriction in the supporting passage ("the sandbox environment only") must survive in the answer.
+    if (label === 'supported') {
+      const support = usable.filter((e) => supportedBy.size === 0 || supportedBy.has(e.ord)).map((e) => e.text).join(' ');
+      for (const sent of splitSentences(support)) {
+        if (coverage(keyTerms(plain), sent) < 0.4) continue;
+        const m = /\b(?:the )?([a-z][a-z-]{2,}) (?:environment|region|tier|plan|product|edition|site|data cent(?:er|re))? ?only\b|\bonly (?:in|on|for|to|within) (?:the )?([a-z][a-z-]{2,})/i.exec(sent);
+        const word = (m?.[1] ?? m?.[2])?.toLowerCase();
+        if (word && !['is', 'are', 'be', 'and', 'the', 'not', 'one', 'used', 'available', 'customers', 'users'].includes(word) && !plain.toLowerCase().includes(word)) {
+          label = 'unsupported'; code = 'qualifier_dropped';
+          reasons.push(`The evidence limits this to "${word}" only; the answer does not`);
+          break;
+        }
+      }
     }
     if (label === 'supported' && [...supportedBy].length && [...supportedBy].every((o) => { const e = byOrd.get(o)!; return e.expired || !STRONG_AUTH.has(e.authority); })) {
       label = 'weak'; code = 'weak_source'; reasons.push('Only expired, superseded, unreviewed or historical-answer sources back this');

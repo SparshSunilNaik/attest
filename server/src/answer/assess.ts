@@ -2,7 +2,8 @@ import type { Ctx } from '../context.ts';
 import { search, type SearchHit, type SearchResult } from '../retrieval/search.ts';
 import type { QuestionRow } from '../services/projects.ts';
 import { categoriesIn, categoryLabel, certStatus, coverage, keyTerms, splitSentences } from './claims.ts';
-import { describeScope, regionWithin, extractPropositions, scopeFit, scopeIsEmpty, type Proposition, type Scope } from './propositions.ts';
+import { stem, SYNONYMS, tokenize } from '../retrieval/query.ts';
+import { describeScope, hasQuestionTopic, regionWithin, extractPropositions, scopeFit, scopeIsEmpty, type Proposition, type Scope } from './propositions.ts';
 import { inheritedScope, questionFrame } from './scope.ts';
 
 export type SupportState = 'supported' | 'partial' | 'conflicting' | 'insufficient';
@@ -65,14 +66,14 @@ const TOPIC_LABEL: Record<string, string> = {
   retention: 'data retention period', deletion: 'deletion period after contract end', breach_notification: 'breach notification time', rpo: 'recovery point objective', rto: 'recovery time objective',
   backup_frequency: 'backup frequency', backup_retention: 'backup retention', uptime: 'uptime / availability figure', pentest: 'penetration testing', support_response: 'support response time',
   log_retention: 'log retention', encryption_at_rest: 'encryption at rest', encryption_in_transit: 'encryption in transit', residency: 'data location', mfa: 'multi-factor authentication', sso: 'single sign-on',
-  'cert:soc2': 'SOC 2 status', 'cert:iso27001': 'ISO 27001 status', on_premises: 'on-premises deployment', password_length: 'password length', vuln_remediation: 'vulnerability remediation time',
+  'cert:soc2': 'SOC 2 status', key_rotation: 'encryption key rotation', 'cert:iso27001': 'ISO 27001 status', on_premises: 'on-premises deployment', password_length: 'password length', vuln_remediation: 'vulnerability remediation time',
 };
 export const label = (p: string) => TOPIC_LABEL[p] ?? p.replace(/[_:]/g, ' ');
 
 /** Who usually owns the missing fact, for an actionable request. */
 export function ownerFor(predicate: string): string {
   if (/^cert:/.test(predicate)) return 'compliance team';
-  if (['encryption_at_rest', 'encryption_in_transit', 'cmk', 'residency', 'backup_frequency', 'backup_retention', 'rpo', 'rto', 'on_premises'].includes(predicate)) return 'infrastructure team';
+  if (['encryption_at_rest', 'encryption_in_transit', 'cmk', 'key_rotation', 'residency', 'backup_frequency', 'backup_retention', 'rpo', 'rto', 'on_premises'].includes(predicate)) return 'infrastructure team';
   if (['pentest', 'vuln_remediation', 'breach_notification', 'audit_logs', 'log_retention'].includes(predicate)) return 'security team';
   if (['mfa', 'sso', 'scim', 'access_review', 'password_length'].includes(predicate)) return 'IT or identity team';
   if (['retention', 'deletion'].includes(predicate)) return 'data protection team';
@@ -135,6 +136,15 @@ export async function assessQuestion(ctx: Ctx, workspaceId: string, q: Pick<Ques
   const needsValue = q.type === 'numeric' || q.type === 'date' || /\b(how (many|long|often|much)|what (date|percentage|is the (maximum|minimum|limit))|when (was|did|is|were)|on what date|within how many|for how many)\b/i.test(q.text);
   const matchesQuestion = (p: Proposition) => frame.predicates.includes(p.predicate) || (frame.predicates.includes('retention') && p.predicate === 'deletion') || (frame.predicates.includes('deletion') && p.predicate === 'retention');
 
+  // The thing a "which/what X" question asks for ("which offices", "what is the maximum duration"): a passage that
+  // never mentions it cannot answer the question, however many other words it shares.
+  const focus = (() => {
+    const m = /\b(?:which|what)\s+(?:is|are|was|were)?\s*(?:the\s+|your\s+|our\s+)?(?:[A-Z][\w-]+\s+)*?(?:maximum|minimum|exact|latest|current|total|typical)?\s*([a-z][a-z-]{3,})/.exec(q.text);
+    const w = m?.[1];
+    if (!w || ['type', 'kind', 'sort', 'level', 'extent', 'process', 'steps', 'happens', 'controls', 'measures', 'information', 'data', 'details', 'does', 'will', 'should', 'version'].includes(w)) return null;
+    // The focus word or a known synonym ("capacity" is answered by "processor" or "controller").
+    return [stem(w), ...(SYNONYMS[w] ?? []).flatMap((x) => tokenize(x).map(stem))];
+  })();
   const candidates: Candidate[] = result.hits.map((h) => {
     const flags: EvidenceFlag[] = [];
     if (h.expired) flags.push('expired');
@@ -182,6 +192,7 @@ export async function assessQuestion(ctx: Ctx, workspaceId: string, q: Pick<Ques
     if (relevantSentences.some((s) => /\b(planned|roadmap|in progress|not (yet )?(available|supported|certified)|only (for|in|on))\b/i.test(s))) flags.push('qualified');
     const authorityStrong = STRONG_AUTH.has(h.authority);
     const current = !h.expired && h.authority !== 'superseded';
+    if (!frame.predicates.length && focus && !tokenize(h.text + ' ' + (h.heading ?? '')).map(stem).some((t) => focus.includes(t))) { specific = false; if (!flags.includes('no_matching_statement')) flags.push('no_matching_statement'); }
     const applies = applicability === 'applies' || applicability === 'universal' || (applicability === 'not_assessed' && (!wantsScope || !h.scope || frame.scope.products.includes(h.scope)));
     const strong = categoryOk && authorityStrong && current && specific && applies;
     const isRelevant = categoryOk && applicability !== 'other_scope' && (keyCoverage >= 0.34 || h.termCoverage >= 0.5 || relevant.length > 0);
@@ -346,6 +357,34 @@ export async function assessQuestion(ctx: Ctx, workspaceId: string, q: Pick<Ques
     const elsewhere = candidates.filter((c) => c.flags.includes('other_scope') && (propsByPassage.get(c.passageId) ?? []).some((pr) => preds.includes(pr.predicate)));
     return { label: label(preds[0]!), predicates: preds, status: supporting.length ? 'supported' : elsewhere.length ? 'other_scope' : 'unresolved', passageIds: supporting.map((c) => c.passageId) };
   });
+  // Requested items with no structured topic ("the testing firm's name", "a certificate of deletion"): each listed
+  // item must appear in a current, approved passage that addresses the question.
+  if (/,|\band\b|\bincluding\b/i.test(q.text)) {
+    // "including X" is a list of required items only when it lists several ("including frequency, the firm's name
+    // and the date"); a single "including public holidays" qualifies the question instead.
+    const incl = /\bincluding\s+([^?]+)/i.exec(q.text)?.[1] ?? '';
+    const base = incl && !/,|\band\b/.test(incl) ? q.text.replace(/,?\s*including\s+[^?]+/i, '') : q.text;
+    const segments = base.replace(/\?/g, '').split(/,\s*(?:and\s+)?|\s+and\s+(?:will you\s+|do you\s+|the\s+)?|\bincluding\s+|;\s*|\bif (?:yes|so),?\s*/i).map((x) => x.trim()).filter(Boolean);
+    const GENERIC = new Set(['name', 'names', 'state', 'provide', 'details', 'detail', 'describe', 'explain', 'specify', 'give', 'please', 'list', 'confirm', 'indicate']);
+    for (const seg of segments.slice(1)) {
+      // Requests to attach or send documents are not facts the vault can evidence.
+      if (/^(please\s+)?(attach|upload|enclose|provide (a|the) cop(y|ies)|send|share)\b/i.test(seg)) continue;
+      const terms = keyTerms(seg).filter((t) => !GENERIC.has(t));
+      if (terms.length < 2 || hasQuestionTopic(seg)) continue;
+      const hit = strong.some((c) => coverage(terms, c.text + ' ' + (c.heading ?? '')) >= 0.5);
+      parts.push({ label: seg.replace(/^(the|a|an|any|whether|how|what|which)\s+/i, '').replace(/[.]+$/, '').slice(0, 70), predicates: [], status: hit ? 'supported' : 'unresolved', passageIds: [] });
+    }
+  }
+  // "All users" / "every tier" questions: a narrower statement or a named exception means the answer depends on who.
+  if (frame.scope.universal && state === 'supported') {
+    const stmts = candidates.filter((c) => STRONG_AUTH.has(c.authority) && !c.expired && c.authority !== 'superseded').flatMap((c) => (propsByPassage.get(c.passageId) ?? []).filter(matchesQuestion));
+    const exception = stmts.find((p) => p.scopeExplicit && !p.scope.universal && (p.polarity === 'negative' || p.modality !== 'unconditional'));
+    const narrowAudience = strong.every((c) => /\b(administrat\w*|admins?|privileged)\b/i.test(c.text) && !/\b(all|every) (users?|staff|employees|accounts?)\b/i.test(c.text.replace(/\bon (all|every) tiers?\b/gi, '')));
+    if (exception || narrowAudience) {
+      state = 'partial';
+      reasons.push(exception ? `The question asks about everyone, but the evidence names an exception (${describeScope(exception.scope)}: ${fmtVal(exception)}).` : 'The question asks about all users, but the evidence covers administrators or privileged accounts only.');
+    }
+  }
   const requests: string[] = [];
   const covered = parts.filter((p) => p.status === 'supported');
   const missing = parts.filter((p) => p.status !== 'supported');
@@ -356,13 +395,13 @@ export async function assessQuestion(ctx: Ctx, workspaceId: string, q: Pick<Ques
   if (state !== 'supported') {
     const scopeText = wantsScope ? ` for ${describeScope(frame.scope)}` : '';
     if (covered.length && missing.length) {
-      requests.push(`Current documentation establishes ${covered.map((p) => p.label).join(' and ')} but does not establish ${missing.map((p) => p.label).join(' or ')}${scopeText}. ${missing.map((p) => `Confirm ${p.label} with the ${ownerFor(p.predicates[0]!)}`).join('; ')}.`);
+      requests.push(`Current documentation establishes ${covered.map((p) => p.label).join(' and ')} but does not establish ${missing.map((p) => p.label).join(' or ')}${scopeText}. ${missing.map((p) => `Confirm ${p.label} with the ${ownerFor(p.predicates[0] ?? '')}`).join('; ')}.`);
     } else if (state === 'conflicting') {
       requests.push(`Sources disagree about ${[...new Set(hard.map((c) => label(c.topic)))].join(' and ')}. Ask the ${ownerFor(hard[0]?.topic ?? '')} which value is current, then update or retire the other document.`);
     } else if (missing.length) {
       for (const p of missing) requests.push(p.status === 'other_scope'
-        ? `The evidence about ${p.label} covers a different product, tier or region. Confirm ${p.label}${scopeText} with the ${ownerFor(p.predicates[0]!)}.`
-        : `No current, approved document states ${p.label}${scopeText}. Confirm it with the ${ownerFor(p.predicates[0]!)} and add the approved source to the knowledge vault.`);
+        ? `The evidence about ${p.label} covers a different product, tier or region. Confirm ${p.label}${scopeText} with the ${ownerFor(p.predicates[0] ?? '')}.`
+        : `No current, approved document states ${p.label}${scopeText}. Confirm it with the ${ownerFor(p.predicates[0] ?? '')} and add the approved source to the knowledge vault.`);
     } else if (state === 'insufficient') {
       requests.push(`No current, approved document answers this question${scopeText}. Ask the responsible team for an approved source and add it to the knowledge vault.`);
     }

@@ -136,7 +136,7 @@ export function buildLexicon(opts: { products?: string[]; tiers?: string[]; regi
   return { products: uniq(opts.products ?? []), tiers, regions: uniq([...(opts.regions ?? []), ...REGION_WORDS, ...Object.keys(REGION_ALIASES)]) };
 }
 
-const UNIVERSAL = /\b(all|every|each|any) (?:of our )?(customers?|plans?|tiers?|service tiers?|subscriptions?|editions?|products?|accounts?|workspaces?|clients?|regions?)\b|\bregardless of (plan|tier|edition|region|product)\b|\bon all (service )?(tiers|plans|editions)\b|\bacross all (tiers|plans|products|regions)\b|\bcompany-wide\b/i;
+const UNIVERSAL = /\b(all|every|each|any) (?:of our )?(customers?|plans?|tiers?|service tiers?|subscriptions?|editions?|products?|accounts?|workspaces?|clients?|regions?|users?|staff|employees)\b|\bregardless of (plan|tier|edition|region|product)\b|\bon all (service )?(tiers|plans|editions)\b|\bacross all (tiers|plans|products|regions)\b|\bcompany-wide\b/i;
 
 /** Products are often named by their distinctive last word ("Meridian" for "Velloran Meridian"). */
 function productAliases(products: string[]): Map<string, string> {
@@ -192,6 +192,7 @@ export const PREDICATES: PredicateDef[] = [
   { id: 'mfa', re: /\bmulti-?factor\b|\bMFA\b|\b2FA\b|\btwo-factor\b/i, value: 'none' },
   { id: 'sso', re: /\bsingle sign-?on\b|\bSSO\b|\bSAML\b|\bOIDC\b|\bOpenID Connect\b/i, value: 'none' },
   { id: 'scim', re: /\bSCIM\b/i, value: 'none' },
+  { id: 'key_rotation', re: /\b(?:encryption |data |master |signing )?keys?\b[^.]{0,50}\brotat\w*|\brotat\w*\b[^.]{0,40}\b(?:encryption |data |master |signing )?keys?\b|\bkey rotation\b/i, value: 'frequency' },
   { id: 'cmk', re: /\bcustomer-managed (encryption )?keys?\b|\bBYOK\b|\bbring your own key\b/i, value: 'none' },
   { id: 'on_premises', re: /\bon-?prem(ises)?\b|\bself-hosted\b/i, value: 'none' },
   { id: 'residency', re: /\b(data residency|hosted (only )?(in|within|out of)|stored (only |exclusively )?(in|within)|processed (only )?(in|within)|data cent(er|re)s? (in|located)|located in|(data|hosting|storage|processing) region)\b|^region\s*:/i, value: 'region' },
@@ -200,7 +201,7 @@ export const PREDICATES: PredicateDef[] = [
 ];
 
 // "Enterprise workspaces store customer content in Frankfurt": a storage verb followed by a known place.
-PREDICATES.find((p) => p.id === 'residency')!.re = new RegExp(`${PREDICATES.find((p) => p.id === 'residency')!.re.source}|\\b(stor(e|es|ing)|keeps?|hosts?|host(ed|ing)|process(es|ing)?|resides?)\\b[^.]{0,50}\\b(in|within) (the )?(${REGION_WORDS.map(esc).join('|')})(?![A-Za-z])`, 'i');
+PREDICATES.find((p) => p.id === 'residency')!.re = new RegExp(`${PREDICATES.find((p) => p.id === 'residency')!.re.source}|\\b(stor(e|es|ing)|keeps?|kept|held|hosts?|host(ed|ing)|process(es|ing)?|resides?|replicated|copied)\\b[^.]{0,50}\\b(in|within|to) (the )?(${REGION_WORDS.map(esc).join('|')})(?![A-Za-z])`, 'i');
 
 /** A generic predicate is dropped when a more specific one matches the same clause. */
 const SUPERSEDED_BY: Record<string, string[]> = { retention: ['backup_retention', 'log_retention', 'deletion'], audit_logs: ['log_retention'], 'cert:soc2': ['cert:soc2_type2'], 'cert:iso': ['cert:iso27001'] };
@@ -211,7 +212,7 @@ const ANCHOR: Record<string, RegExp> = {
   vuln_remediation: /\b(patch\w*|remediat\w*|fix\w*)/i, deletion: /\b(delet\w*|destroy\w*|purg\w*|eras\w*|return\w*)/i, retention: /\b(retain\w*|retention|kept for|stored for|held for)\b/i,
 };
 
-const WORDNUM: Record<string, number> = { a: 1, an: 1, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12, fourteen: 14, fifteen: 15, thirty: 30, sixty: 60, ninety: 90, hundred: 100 };
+const WORDNUM: Record<string, number> = { a: 1, an: 1, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12, fourteen: 14, fifteen: 15, eighteen: 18, thirty: 30, sixty: 60, ninety: 90, hundred: 100, 'twenty-four': 24 };
 const UNIT_HOURS: [RegExp, number, string][] = [
   [/^min/i, 1 / 60, 'minutes'], [/^h(ou)?rs?/i, 1, 'hours'], [/^business days?/i, 24 * 1.4, 'business days'], [/^working days?/i, 24 * 1.4, 'business days'],
   [/^d(ays?)?$/i, 24, 'days'], [/^days?/i, 24, 'days'], [/^weeks?/i, 168, 'weeks'], [/^months?/i, 730, 'months'], [/^years?/i, 8760, 'years'],
@@ -235,6 +236,7 @@ export function parseDurations(text: string): { raw: string; value: number; unit
 const FREQ: [RegExp, string, number][] = [
   [/\b(continuous(ly)?|real-time)\b/i, 'continuous', 0], [/\bevery (\d+) minutes?\b/i, 'minutes', 0], [/\bhourly\b|\bevery hour\b/i, 'hourly', 1],
   [/\bevery (\d+|two|four|six|twelve) hours?\b/i, 'hours', 0], [/\b(daily|every day|each day|nightly)\b/i, 'daily', 24], [/\b(weekly|every week)\b/i, 'weekly', 168],
+  [/\bevery (\d+|two|three|four|six|nine|twelve|eighteen|twenty-four) months\b/i, 'months', 0],
   [/\b(monthly|every month)\b/i, 'monthly', 730], [/\b(quarterly|every quarter|every three months)\b/i, 'quarterly', 2190],
   [/\b(twice a year|semi-?annual(ly)?|bi-?annual(ly)?|every six months)\b/i, 'semiannual', 4380], [/\b(annual(ly)?|yearly|every year|once a year|each year|at least once a year)\b/i, 'annual', 8760],
 ];
@@ -243,8 +245,9 @@ function frequencyOf(text: string): { value: string; hours: number } | null {
   for (const [re, name, h] of FREQ) {
     const m = re.exec(text);
     if (!m) continue;
-    if (name === 'hours' || name === 'minutes') {
+    if (name === 'hours' || name === 'minutes' || name === 'months') {
       const n = WORDNUM[m[1]!.toLowerCase()] ?? Number(m[1]);
+      if (name === 'months') return { value: n === 12 ? 'annual' : n === 6 ? 'semiannual' : n === 3 ? 'quarterly' : `every ${n} months`, hours: n * 730 };
       return { value: `every ${n} ${name}`, hours: name === 'hours' ? n : n / 60 };
     }
     return { value: name, hours: h };
@@ -324,7 +327,7 @@ function audienceRegions(clause: string, lex: Lexicon): string[] {
       rx(`(^|[^A-Za-z])${e}(-| )region\\b`, 'i'),
       rx(`\\b(customers?|tenants?|clients?|users?|accounts?|organi[sz]ations?) (located |based )?(in|from) (the )?${e}(?![A-Za-z])`, 'i'),
       rx(`(^|[^A-Za-z])${e}(-based| based)? (customers?|tenants?|clients?|users?|accounts?|workspaces?|organi[sz]ations?|subscribers?|deployments?|instances?)\\b`),
-      rx(`(^|[^A-Za-z])${e} (customer|tenant|client|user|workspace) (data|content|records)\\b`),
+      rx(`(^|[^A-Za-z])${e} (?:[a-z]+ )?(data|content|records|information|backups?)\\b(?! cent(?:re|er)s?)(?! hall)`),
       rx(`\\bfor (the )?${e}(?![A-Za-z])`, 'i'),
     ];
     const hit = res.some((re, i) => {
@@ -332,7 +335,7 @@ function audienceRegions(clause: string, lex: Lexicon): string[] {
       if (!m) return false;
       // "stored in the EU or US region" names locations; "workspaces in the EU region store ... in Frankfurt" names an
       // audience. An "in the X region" phrase AFTER the storage verb is a location.
-      if (i === 0 && /\b(in|within|into|to)\b[^.;]{0,30}$/i.test(clause.slice(0, m.index + (m[1]?.length ?? 0)))) {
+      if ((i === 0 || i === 3) && /\b(in|within|into|to)\b[^.;]{0,30}$/i.test(clause.slice(0, m.index + (m[1]?.length ?? 0)))) {
         const verbAt = clause.search(/\b(stor(e|ed|es|ing)|kept|keeps?|host(s|ed|ing)?|process(ed|es|ing)?|resides?|located|residency)\b/i);
         if (verbAt < 0 || m.index > verbAt) return false;
       }
@@ -542,6 +545,7 @@ const QUESTION_TOPICS: [RegExp, string[]][] = [
   [/\bSOC\s*-?\s*2\b|\bSOC2\b/i, ['cert:soc2']], [/\bISO\s*\/?\s*(IEC\s*)?27001\b/i, ['cert:iso27001']], [/\bISO\s*\/?\s*(IEC\s*)?(9001|27017|27018|27701|22301)\b/i, ['cert:iso']],
   [/\bat rest\b|\bencrypt\w*\b(?![^?]*in transit)/i, ['encryption_at_rest']], [/\bin transit\b|\bTLS\b/i, ['encryption_in_transit']],
   [/\bmulti-?factor|\bMFA\b|\b2FA\b|two-factor/i, ['mfa']], [/\bsingle sign-?on|\bSSO\b|\bSAML\b/i, ['sso']], [/\bSCIM\b/i, ['scim']],
+  [/\brotat\w*\b[^?]*\bkeys?\b|\bkeys?\b[^?]*\brotat\w*|\bkey rotation\b/i, ['key_rotation']],
   [/\bcustomer-managed|\bBYOK\b|own (encryption )?keys?/i, ['cmk']], [/\bon-?prem|\bself-hosted/i, ['on_premises']],
   [/\b(where|which (country|countries|region)|residency|hosted|located|stored in|processed in)\b/i, ['residency']],
   [/\bpasswords?\b[^?]*\b(length|characters)/i, ['password_length']], [/\baudit (logs?|events?|trail)|\bSIEM\b/i, ['audit_logs', 'log_retention']],
@@ -605,3 +609,6 @@ export function describeScope(s: Scope): string {
   const parts = [...s.products, ...s.tiers.map((t) => `${t} tier`), ...s.regions];
   return parts.length ? parts.join(', ') : s.universal ? 'all customers' : 'scope not stated';
 }
+
+/** Does this text ask about any recognised structured topic? */
+export const hasQuestionTopic = (text: string) => QUESTION_TOPICS.some(([re]) => re.test(text));
