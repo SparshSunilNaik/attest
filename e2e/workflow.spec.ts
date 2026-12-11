@@ -59,8 +59,8 @@ test('owner acceptance: knowledge → intake → evidence → draft → claim th
 
   // 11. Every statement is backed by current evidence: approve the exact revision directly (no dialog).
   await expect(page.getByRole('button', { name: /^Review and approve/ })).toHaveCount(0);
-  await expect(page.getByRole('button', { name: 'Approve revision 3 and next ›' })).toBeVisible();
-  await page.getByRole('button', { name: 'Approve only' }).click();
+  await expect(page.getByRole('button', { name: 'Approve revision 3 and next' })).toBeVisible();
+  await page.getByRole('button', { name: 'Approve revision 3 only' }).click();
   await expect(page.getByRole('img', { name: /Approved: revision 3/ })).toBeVisible();
   await expect(page.getByRole('dialog')).toHaveCount(0);
 

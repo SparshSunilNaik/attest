@@ -37,7 +37,9 @@ test('no page scrolling or clipping at every desktop and tablet size; accessible
   await openSample(page);
   await importSampleQuestionnaire(page, 'Layout');
   await openStudio(page);
-  await page.getByRole('button', { name: 'Draft from evidence (no AI)' }).click();
+  // The first sample question has no approved evidence, so writing it yourself is the primary action; draft anyway.
+  await expect(page.getByRole('button', { name: 'Write it myself' })).toHaveClass(/btn-primary/);
+  await page.getByRole('button', { name: /^Draft from evidence/ }).click();
   await expect(page.getByText(/quoted from evidence/)).toBeVisible();
   for (const [w, h] of DESK) {
     await page.setViewportSize({ width: w, height: h });

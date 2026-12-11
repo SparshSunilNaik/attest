@@ -82,6 +82,32 @@ export function Studio({ ws, projects, projectId, questionId }: { ws: Workspace;
   );
 }
 
+/**
+ * An Unreviewed source can be classified where it turns up as evidence, instead of leaving the question.
+ * Explicit choice only; the consequence is stated; Undo restores Unreviewed.
+ */
+function ReviewSource({ wsId, documentId, name }: { wsId: string; documentId: string; name: string }) {
+  const [open, setOpen] = useState(false);
+  const [to, setTo] = useState<'approved_policy' | 'approved_spec' | 'approved_response' | 'superseded'>('approved_policy');
+  const { busy, run } = useAction();
+  const toast = useToast();
+  if (!open) return <button className="mt-1.5 text-[12px] font-semibold text-[#2f5d4f] underline-offset-2 hover:underline" onClick={() => setOpen(true)}>Review this source…</button>;
+  const mark = (authority: string) => api.patch(`/workspaces/${wsId}/documents/${documentId}`, { authority });
+  return (
+    <div className="mt-1.5 rounded-[8px] border border-paper-line p-2 text-[12px] text-paper-ink" role="group" aria-label={`Review ${name}`}>
+      <p>Unreviewed sources never prove an answer. If “{name}” is a current, approved document, say what it is:</p>
+      <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+        <label className="sr-only" htmlFor={`rs-${documentId}`}>What is {name}?</label>
+        <select id={`rs-${documentId}`} className="rounded-[6px] border border-paper-line bg-paper px-1.5 py-0.5" value={to} onChange={(e) => setTo(e.target.value as typeof to)}>
+          <option value="approved_policy">Approved policy</option><option value="approved_spec">Approved specification</option><option value="approved_response">Past approved answer (context, not proof)</option><option value="superseded">Superseded</option>
+        </select>
+        <button className="rounded-[7px] border border-paper-line px-2 py-0.5 hover:bg-paper-2" disabled={busy === 'rs'} onClick={() => void run('rs', async () => { await mark(to); setOpen(false); toast(`“${name}” is now ${to.replace('approved_', 'approved ').replace('_', ' ')}. Evidence re-checked.`, { action: { label: 'Undo', run: () => void mark('unreviewed') } }); })}>Save</button>
+        <button className="px-1 text-paper-ink-2 hover:underline" onClick={() => setOpen(false)}>Not now</button>
+      </div>
+    </div>
+  );
+}
+
 /** "Waiting on …" is kept in the question's notes as one line, so it survives restarts and shows in the queue. */
 const WAIT_RE = /^Waiting on: (.+?) \(asked (\d{4}-\d{2}-\d{2})\)$/m;
 export const waitingOn = (notes: string) => { const m = WAIT_RE.exec(notes ?? ''); return m ? { who: m[1]!, since: m[2]! } : null; };
@@ -128,15 +154,28 @@ function OutdatedSource({ wsId, documentId, name }: { wsId: string; documentId: 
 }
 
 
+/** True while the element is narrower than `px` (labels shorten; nothing wraps). */
+function useNarrow<T extends HTMLElement>(px: number): [(el: T | null) => void, boolean] {
+  const [narrow, setNarrow] = useState(false);
+  const obs = useRef<ResizeObserver | null>(null);
+  const ref = useCallback((el: T | null) => {
+    obs.current?.disconnect();
+    if (!el) return;
+    obs.current = new ResizeObserver(([e]) => setNarrow((e?.contentRect.width ?? px) < px));
+    obs.current.observe(el);
+  }, [px]);
+  return [ref, narrow];
+}
+
 /** Approvals record a reviewer's name; ask for it once, where it is needed, instead of at workspace creation. */
 function ReviewerName({ ws }: { ws: Workspace }) {
   const [name, setName] = useState('');
   const { busy, run } = useAction();
   return (
     <form className="flex items-center gap-1.5" onSubmit={(e) => { e.preventDefault(); void run('rn', () => api.patch(`/workspaces/${ws.id}`, { reviewerName: name.trim() }), 'Saved. Approvals will be recorded in this name.'); }}>
-      <label className="text-[12px] text-ink-2" htmlFor="rev-name">Your name for approvals</label>
-      <input id="rev-name" className="field w-[150px] py-1 text-[13px]" value={name} onChange={(e) => setName(e.target.value)} autoComplete="name" required />
-      <button className="btn btn-sm" disabled={!name.trim() || busy === 'rn'}>Save</button>
+      <label className="sr-only" htmlFor="rev-name">Your name, recorded with each approval</label>
+      <input id="rev-name" className="field w-[170px] py-1 text-[13px]" placeholder="Your name, to approve" value={name} onChange={(e) => setName(e.target.value)} autoComplete="name" required />
+      <button className="btn btn-sm" disabled={!name.trim() || busy === 'rn'}>Save name</button>
     </form>
   );
 }
@@ -175,7 +214,7 @@ function QuestionRail({ ws, project, projects, questions, list, current, filter,
         </select>
         <div className="mt-1.5 grid grid-cols-[minmax(0,1fr)_auto] gap-1.5">
           <label className="sr-only" htmlFor="q-find">Find a question</label>
-          <input id="q-find" className="field py-1.5 text-[13px]" type="search" value={find} onChange={(e) => setFind(e.target.value)} placeholder="Find (ID or words)  /" autoComplete="off" onKeyDown={(e) => { if (e.key === 'Enter' && list[0]) open(list[0]); if (e.key === 'Escape') { setFind(''); (e.target as HTMLInputElement).blur(); } }} />
+          <input id="q-find" className="field py-1.5 text-[13px]" type="search" value={find} onChange={(e) => setFind(e.target.value)} placeholder="Find  /" autoComplete="off" onKeyDown={(e) => { if (e.key === 'Enter' && list[0]) open(list[0]); if (e.key === 'Escape') { setFind(''); (e.target as HTMLInputElement).blur(); } }} />
           {sections.length > 1 && (
             <><label className="sr-only" htmlFor="q-section">Section</label>
             <select id="q-section" className="field w-[92px] py-1.5 text-[12.5px]" value={section} onChange={(e) => setSection(e.target.value)} title="Section">
@@ -199,7 +238,7 @@ function QuestionRail({ ws, project, projects, questions, list, current, filter,
       </ol>
       <div className="border-t border-line px-3 py-1.5">
         <Pager page={page} pages={Math.ceil(list.length / PER)} onPage={setPage} label="Question list pages" />
-        <p className="text-center text-[11px] text-ink-3"><KBD>J</KBD> <KBD>K</KBD> move between questions</p>
+        <p className="text-center text-[11px] text-ink-3"><KBD>J</KBD> <KBD>K</KBD> move · <KBD>N</KBD> next · <KBD>?</KBD> keys</p>
       </div>
     </aside>
   );
@@ -321,6 +360,7 @@ const claimTarget = (c: Claim) => c.supportedBy[0] ?? c.checks.find((k) => k.pas
 function CaseDesk({ ws, project, q, index, total, onStep, onNextUnresolved, desk, onOpenRail }: { ws: Workspace; project: Project; q: Question; index: number; total: number; onStep: (d: number) => void; onNextUnresolved: () => void; desk: boolean; onOpenRail?: () => void }) {
   const view = useResource<AnswerView>(`/workspaces/${ws.id}/questions/${q.id}/answer`);
   const assess = useResource<Assessment>(`/workspaces/${ws.id}/questions/${q.id}/evidence`);
+  const [footRef, narrow] = useNarrow<HTMLElement>(560);
   const { busy, run } = useAction();
   const v = view.data;
   const cur = v?.current ?? null;
@@ -464,7 +504,8 @@ function CaseDesk({ ws, project, q, index, total, onStep, onNextUnresolved, desk
             <div className="rise rounded-[12px] border border-dashed border-line-2 p-5">
               <p className="doc text-[18px] text-ink">No answer yet.</p>
               <p className="mt-1 max-w-[60ch] text-[13px] text-ink-2">Start from the evidence, or write it yourself. Nothing is approved until a person approves an exact revision.</p>
-              <DraftActions busy={busy} onExtractive={() => void draftExtractive()} onAi={() => setDialog('ai')} onManual={() => startEdit()} first />
+              <DraftActions busy={busy} onExtractive={() => void draftExtractive()} onAi={() => setDialog('ai')} onManual={() => startEdit()} first noEvidence={assess.data?.state === 'insufficient'} />
+              {assess.data?.state === 'insufficient' && <p className="mt-2 text-[12.5px] text-ink-2">The knowledge vault has no current, approved passage for this question. Write the answer from what you know, or ask its owner: the Evidence tab says what to ask for.</p>}
             </div>
           )}
           {editing && (
@@ -498,30 +539,32 @@ function CaseDesk({ ws, project, q, index, total, onStep, onNextUnresolved, desk
         </div>
 
         {/* The human decision */}
-        <footer className="flex items-center gap-4 border-t border-line bg-desk-3/40 px-6 py-3">
-          <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
-            <div className="mr-1 flex flex-wrap items-center gap-x-2 gap-y-0.5"><ReviewBadge state={reviewState} />{cur && <SupportBadge state={cur.supportState} short />}</div>
-            {cur && !editing && !v?.approved && (placeholder
-              ? <span className="text-[12px] text-ink-2" role="note">This draft only asks for confirmation, so it cannot be approved. <button className="font-semibold text-signal underline-offset-2 hover:underline" onClick={() => startEdit()}>Write the answer</button></span>
-              : !ws.reviewerName ? <ReviewerName ws={ws} />
-              : clean
-                ? <><button className="btn btn-primary btn-sm" disabled={busy === 'approve'} onClick={() => void approveNow(true)} title="Approve this exact wording and go to the next unresolved question">Approve revision {cur.revno} and next ›</button>
-                  <button className="btn btn-quiet btn-sm" disabled={busy === 'approve'} onClick={() => void approveNow(false)}>Approve only</button></>
-                : <button className="btn btn-primary btn-sm" onClick={() => setDialog('approve')}>Review and approve revision {cur.revno}…</button>)}
-            {cur && !editing && !v?.approved && (
-              <details className="relative">
-                <summary className="btn btn-quiet btn-sm list-none">More</summary>
-                <div className="absolute bottom-full left-0 z-20 mb-1 grid w-[200px] gap-1 rounded-[10px] border border-line-2 bg-desk-2 p-1.5 shadow-xl">
-                  <button className="btn btn-quiet btn-sm justify-start" onClick={() => setDialog('request')}>Request changes…</button>
-                  {(reviewState === 'draft' || reviewState === 'revision_requested') && <button className="btn btn-quiet btn-sm justify-start" onClick={() => void run('submit', () => api.post(`/workspaces/${ws.id}/questions/${q.id}/submit`), 'Marked ready for review.')}>Mark ready for review</button>}
-                </div>
-              </details>
-            )}
-            {cur && v?.approved && <SaveToLibrary ws={ws} q={q} />}
-            {cur && v?.approved && <button className="btn btn-sm" onClick={onNextUnresolved}>Next unresolved ›</button>}
-            {!desk && <button className="btn btn-sm" onClick={() => setBenchOpen(true)}>Evidence</button>}
+        <footer ref={footRef} className="flex items-center gap-3 border-t border-line bg-desk-3/40 px-5 py-2.5">
+          <div className="min-w-0 flex-1">
+            <div className="flex items-center gap-2 whitespace-nowrap"><ReviewBadge state={reviewState} />{cur && <SupportBadge state={cur.supportState} short />}</div>
+            <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+              {cur && !editing && !v?.approved && (placeholder
+                ? <span className="text-[12px] text-ink-2" role="note">Only asks for confirmation, so it cannot be approved. <button className="font-semibold text-signal underline-offset-2 hover:underline" onClick={() => startEdit()}>Write the answer</button></span>
+                : !ws.reviewerName ? <ReviewerName ws={ws} />
+                : clean
+                  ? <><button className="btn btn-primary btn-sm" disabled={busy === 'approve'} onClick={() => void approveNow(true)} aria-label={`Approve revision ${cur.revno} and next`} title="Approve this exact wording and go to the next unresolved question">{narrow ? 'Approve and next ›' : `Approve revision ${cur.revno} and next ›`}</button>
+                    <button className="btn btn-quiet btn-sm" disabled={busy === 'approve'} onClick={() => void approveNow(false)} aria-label={`Approve revision ${cur.revno} only`}>{narrow ? 'Approve' : 'Approve only'}</button></>
+                  : <button className="btn btn-primary btn-sm" onClick={() => setDialog('approve')} aria-label={`Review and approve revision ${cur.revno}`}>{narrow ? 'Review and approve…' : `Review and approve revision ${cur.revno}…`}</button>)}
+              {cur && !editing && !v?.approved && (
+                <details className="relative">
+                  <summary className="btn btn-quiet btn-sm list-none">More</summary>
+                  <div className="absolute bottom-full left-0 z-20 mb-1 grid w-[200px] gap-1 rounded-[10px] border border-line-2 bg-desk-2 p-1.5 shadow-xl">
+                    <button className="btn btn-quiet btn-sm justify-start" onClick={() => setDialog('request')}>Request changes…</button>
+                    {(reviewState === 'draft' || reviewState === 'revision_requested') && <button className="btn btn-quiet btn-sm justify-start" onClick={() => void run('submit', () => api.post(`/workspaces/${ws.id}/questions/${q.id}/submit`), 'Marked ready for review.')}>Mark ready for review</button>}
+                  </div>
+                </details>
+              )}
+              {cur && v?.approved && <SaveToLibrary ws={ws} q={q} />}
+              {cur && v?.approved && <button className="btn btn-sm" onClick={onNextUnresolved}>Next unresolved ›</button>}
+              {!desk && <button className="btn btn-sm" onClick={() => setBenchOpen(true)}>Evidence</button>}
+            </div>
           </div>
-          <Seal key={approval?.id ?? 'none'} size={desk ? 72 : 60} approved={!!v?.approved} revno={cur?.revno} reviewer={approval?.reviewer} at={approval?.at} hash={cur?.textHash} revoked={approval?.revokedAt ? approval.revokedReason : null} />
+          <Seal key={approval?.id ?? 'none'} size={narrow ? 56 : desk ? 72 : 60} approved={!!v?.approved} revno={cur?.revno} reviewer={approval?.reviewer} at={approval?.at} hash={cur?.textHash} revoked={approval?.revokedAt ? approval.revokedReason : null} />
         </footer>
       </section>
 
@@ -549,7 +592,14 @@ function YesNoPicker({ value, onChange }: { value: YesNo; onChange: (v: YesNo) =
   );
 }
 
-function DraftActions({ busy, onExtractive, onAi, onManual, first }: { busy: string | null; onExtractive: () => void; onAi: () => void; onManual?: () => void; first?: boolean }) {
+function DraftActions({ busy, onExtractive, onAi, onManual, first, noEvidence = false }: { busy: string | null; onExtractive: () => void; onAi: () => void; onManual?: () => void; first?: boolean; noEvidence?: boolean }) {
+  if (first && noEvidence && onManual) return (
+    <div className="mt-3 flex flex-wrap gap-2">
+      <button className="btn btn-primary" onClick={onManual}>Write it myself</button>
+      <button className="btn" onClick={onAi}>Draft with AI…</button>
+      <button className="btn btn-quiet" disabled={busy === 'extractive'} onClick={onExtractive}>Draft from evidence anyway</button>
+    </div>
+  );
   return (
     <div className={`flex flex-wrap gap-2 ${first ? 'mt-3' : ''}`}>
       <button className={`btn ${first ? 'btn-primary' : 'btn-quiet btn-sm'}`} disabled={busy === 'extractive'} aria-busy={busy === 'extractive'} onClick={onExtractive}>{busy === 'extractive' ? 'Drafting…' : first ? 'Draft from evidence (no AI)' : 'Redraft from evidence'}</button>
@@ -870,6 +920,7 @@ function EvidencePane({ ws, question, wsId, assess, cur, editing, onOpen, onPin,
                     <button className="rounded-[7px] border border-paper-line px-2 py-0.5 text-paper-ink hover:bg-paper-2" onClick={() => onOpen(c.passageId, c.documentName)}>Open in source</button>
                     {editing && <button className="rounded-[7px] border border-paper-line px-2 py-0.5 text-paper-ink hover:bg-paper-2 disabled:opacity-50" disabled={pinned.includes(c.passageId) || isCited} onClick={() => onPin(c.passageId)}>{pinned.includes(c.passageId) || isCited ? 'Attached' : 'Attach to answer'}</button>}
                   </div>
+                  {c.authority === 'unreviewed' && <ReviewSource wsId={wsId} documentId={c.documentId} name={c.documentName} />}
                 </li>
               );
             })}
