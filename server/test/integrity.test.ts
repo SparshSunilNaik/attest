@@ -21,6 +21,34 @@ afterAll(() => env.close());
 const addQ = async (text: string, type?: string) => (await env.req('POST', `/api/workspaces/${ws}/projects/${proj}/questions`, { text, ...(type ? { type } : {}) })).body;
 
 describe('approval integrity', () => {
+  it('Session 04 barriers: undecided Yes/No, team notes and placeholders are never approvable; partial support needs explicit acknowledgement', async () => {
+    const decide = (q: any, cur: any, acknowledge: string[] = []) => env.req('POST', `/api/workspaces/${ws}/questions/${q.id}/decision`, { revisionId: cur.id, textHash: cur.textHash, decision: 'approved', acknowledge });
+    const save = async (q: any, text: string, yesNo: string | null = null) => (await env.req('POST', `/api/workspaces/${ws}/questions/${q.id}/revisions`, { text, yesNo })).body.current;
+    const everything = (cur: any) => ['not_fully_supported', ...cur.verification.warnings.map((w: any) => w.code)];
+    const yn = await addQ('Is customer data encrypted at rest (barrier test)?', 'yes_no');
+    const undecided = await save(yn, 'Customer data is encrypted at rest with AES-256.', 'needs_confirmation');
+    expect((await decide(yn, undecided, everything(undecided))).body.error.code).toBe('yes_no_undecided');
+    const q = await addQ('How long is customer data kept after termination (barrier test)?');
+    const note = await save(q, 'Customer data is deleted 30 days after contract termination. Confirmation needed: the evidence covers this only partly.');
+    expect((await decide(q, note, everything(note))).body.error.code).toBe('contains_team_note');
+    const tbd = await save(q, 'Customer data is deleted TBD days after contract termination.');
+    expect((await decide(q, tbd, everything(tbd))).body.error.code).toBe('contains_placeholder');
+    const insert = await save(q, 'Customer data is deleted [insert number] days after termination.');
+    expect((await decide(q, insert, everything(insert))).body.error.code).toBe('contains_placeholder');
+    // "N/A" with nothing cited: a person may approve it, but only by acknowledging that it is not backed by evidence.
+    const na = await save(q, 'N/A');
+    expect(na.supportState).not.toBe('supported');
+    const quick = await decide(q, na, na.verification.warnings.filter((w: any) => w.severity === 'blocker').map((w: any) => w.code));
+    expect(quick.status).toBe(409);
+    expect(quick.body.error.details.blockers).toContain('not_fully_supported');
+    const explicit = await decide(q, na, everything(na));
+    expect(explicit.body.approved).toBe(true);
+    expect(explicit.body.current.decisions.at(-1).acknowledged).toContain('not_fully_supported');
+    // An ordinary sentence that mentions review is not mistaken for a team note.
+    const ok = await save(q, 'Customer data is deleted 30 days after contract termination [1]. All deletions require review by a second engineer.');
+    expect((await decide(q, ok, everything(ok))).body.error?.code ?? 'approved').not.toMatch(/contains_team_note|contains_placeholder/);
+  });
+
   it('approval binds to the exact revision; edits revoke it; history stays auditable', async () => {
     const q = await addQ('Is customer data encrypted at rest?', 'yes_no');
     const d = (await env.req('POST', `/api/workspaces/${ws}/questions/${q.id}/draft`, { mode: 'extractive' })).body;

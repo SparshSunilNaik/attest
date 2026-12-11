@@ -176,6 +176,33 @@ export const isPlaceholder = (v: Pick<Verification, 'claims'>) => v.claims.lengt
   // unless some statement in it is actually supported.
   || (v.claims[0]!.label === 'abstention' && /^\s*confirmation needed\b/i.test(v.claims[0]!.sentence) && !v.claims.some((c) => c.label === 'supported')));
 
+/**
+ * Things that can never be approved, whatever is acknowledged (Session 04 review P0s). Enforced by the decision
+ * endpoint; the UI and the scripts that approve use the same function.
+ * - not_an_answer: only asks for confirmation (isPlaceholder).
+ * - yes_no_undecided: a Yes/No question whose choice is still "needs confirmation" (the client would see that label).
+ * - contains_team_note: a sentence that is Attest's own note to the team ("Confirmation needed: …", "To be confirmed").
+ * - contains_placeholder: placeholder text such as TBD, TODO, [insert …] or lorem ipsum.
+ */
+export type ApprovalBarrier = 'not_an_answer' | 'yes_no_undecided' | 'contains_team_note' | 'contains_placeholder';
+const TEAM_NOTE = /^\s*(confirmation (is )?(needed|required)|needs confirmation|to be confirmed|tbc)\b/i;
+const PLACEHOLDER_TEXT = /\b(TBD|TODO|lorem ipsum)\b|\[\s*(insert|add|placeholder|tbd|tbc|todo)\b[^\]]*\]|\{\{[^}]*\}\}/i;
+export const BARRIER_TEXT: Record<ApprovalBarrier, string> = {
+  not_an_answer: 'This revision only asks for confirmation; it is a note to your team, not an answer for the client. Write or draft an answer first.',
+  yes_no_undecided: 'Choose Yes, No or Partial before approving: the client sees that choice.',
+  contains_team_note: 'This revision still contains a note for your team (such as "Confirmation needed …"). It would be sent to the client: remove it or replace it with the answer before approving.',
+  contains_placeholder: 'This revision contains placeholder text (such as TBD, TODO or [insert …]). Replace it before approving.',
+};
+export function approvalBarrier(input: { questionType: string; yesNo: string | null; text: string; claims: Verification['claims'] }): ApprovalBarrier | null {
+  if (isPlaceholder(input)) return 'not_an_answer';
+  if (input.questionType === 'yes_no' && !['yes', 'no', 'partial'].includes(input.yesNo ?? '')) return 'yes_no_undecided';
+  if (input.claims.some((c) => c.label === 'abstention' && TEAM_NOTE.test(c.sentence))) return 'contains_team_note';
+  if (PLACEHOLDER_TEXT.test(input.text)) return 'contains_placeholder';
+  return null;
+}
+/** Approving a revision whose overall support is not "supported" needs this explicit acknowledgement as well. */
+export const ACK_NOT_FULLY_SUPPORTED = 'not_fully_supported';
+
 export interface VerifyInput {
   text: string;
   yesNo: string | null;

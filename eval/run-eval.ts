@@ -19,7 +19,7 @@ import { addQuestion, attachQuestionnaire, createProject, listQuestions, updateQ
 import { assessQuestion } from '../server/src/answer/assess.ts';
 import { draftExtractive, draftWithModel } from '../server/src/answer/draft.ts';
 import { answerView, decide, saveRevision, carriedEvidence } from '../server/src/review/service.ts';
-import { isPlaceholder } from '../server/src/answer/verify.ts';
+import { ACK_NOT_FULLY_SUPPORTED, approvalBarrier } from '../server/src/answer/verify.ts';
 import { createExport, deliveryPreflight, exportFile } from '../server/src/export/service.ts';
 import { search } from '../server/src/retrieval/search.ts';
 import { passageText } from '../server/src/services/documents.ts';
@@ -265,18 +265,21 @@ async function evalOrg(orgDir: string) {
       for (const q of qs) {
         const v = answerView(ctx, ws.id, q.id);
         if (!v.current) continue;
-        const blockers = v.current.verification.warnings.filter((w) => w.severity === 'blocker').map((w) => w.code);
-        if (isPlaceholder(v.current.verification)) {
-          // A confirmation-only draft is a note to the team: approving it must be refused.
+        // Explicit decisions: every blocker acknowledged, and partial support acknowledged as such (Session 04).
+        const blockers = [...v.current.verification.warnings.filter((w) => w.severity === 'blocker').map((w) => w.code), ...(v.current.supportState === 'supported' ? [] : [ACK_NOT_FULLY_SUPPORTED])];
+        const barrier = approvalBarrier({ questionType: q.type, yesNo: v.current.yesNo, text: v.current.text, claims: v.current.verification.claims });
+        if (barrier) {
+          // Not an answer the client may receive (a confirmation-only note, an undecided Yes/No, a team note or a
+          // placeholder): approving it must be refused with that reason, whatever is acknowledged.
           placeholders++;
-          try { decide(ctx, ws.id, q.id, { revisionId: v.current.id, textHash: v.current.textHash, decision: 'approved', acknowledge: blockers }); } catch (e) { if ((e as { code?: string }).code === 'not_an_answer') placeholderRefused++; }
+          try { decide(ctx, ws.id, q.id, { revisionId: v.current.id, textHash: v.current.textHash, decision: 'approved', acknowledge: blockers }); } catch (e) { if ((e as { code?: string }).code === barrier) placeholderRefused++; }
           continue;
         }
         decide(ctx, ws.id, q.id, { revisionId: v.current.id, textHash: v.current.textHash, decision: 'approved', acknowledge: blockers });
       }
-      integrity.push({ name: 'confirmation-only drafts cannot be approved', ok: placeholderRefused === placeholders });
-      // Only questions with an approvable draft (extraction false positives have no answer; confirmation-only drafts are not answers).
-      const answered = qs.filter((q) => { const c = answerView(ctx, ws.id, q.id).current; return c && !isPlaceholder(c.verification); });
+      integrity.push({ name: 'drafts that are not answers (confirmation-only, undecided Yes/No, team notes, placeholders) cannot be approved', ok: placeholderRefused === placeholders });
+      // Only questions with an approvable draft (extraction false positives have no answer; barrier drafts are not answers).
+      const answered = qs.filter((q) => { const c = answerView(ctx, ws.id, q.id).current; return c && !approvalBarrier({ questionType: q.type, yesNo: c.yesNo, text: c.text, claims: c.verification.claims }); });
       const allApproved = answered.every((q) => answerView(ctx, ws.id, q.id).approved);
       integrity.push({ name: 'all drafted answers approved after explicit decisions', ok: allApproved });
       const q0 = answered[0] ?? qs[0]!; // the first drafted question (an extraction false positive has no answer)

@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { makeEnv, type TestEnv } from './helpers.ts';
+import { approveExplicitly, makeEnv, type TestEnv } from './helpers.ts';
 
 let env: TestEnv;
 let ws: string;
@@ -32,7 +32,7 @@ describe('batch drafting (no AI)', () => {
   it('drafts every unanswered question once, never touches approved or edited answers, and can be paused and resumed', async () => {
     // Approve one answer first: it must never be redrafted.
     const a = (await env.req('GET', `/api/workspaces/${ws}/questions/${questions[0]!.id}/answer`)).body.current;
-    await env.req('POST', `/api/workspaces/${ws}/questions/${questions[0]!.id}/decision`, { revisionId: a.id, textHash: a.textHash, decision: 'approved', acknowledge: a.verification.warnings.filter((w: any) => w.severity === 'blocker').map((w: any) => w.code) });
+    expect((await approveExplicitly(env, ws, questions[0]!.id, a)).status).toBe(200);
     const p = await plan();
     expect(p.questions).toBe(questions.length - 1);
     expect(p.blockers).toEqual([]);

@@ -2,7 +2,7 @@ import type { Ctx } from '../context.ts';
 import { j, pj } from '../db/index.ts';
 import { audit } from '../audit.ts';
 import type { SourceLoc } from '../ingest/types.ts';
-import { isPlaceholder, verifyAnswer, type EvidenceItem, type Verification } from '../answer/verify.ts';
+import { ACK_NOT_FULLY_SUPPORTED, approvalBarrier, BARRIER_TEXT, isPlaceholder, verifyAnswer, type EvidenceItem, type Verification } from '../answer/verify.ts';
 import { questionFrame } from '../answer/scope.ts';
 import type { SupportState } from '../answer/assess.ts';
 import { getQuestion, getProject, onQuestionChanged, presentQuestion, type QuestionRow, type ReviewState } from '../services/projects.ts';
@@ -156,6 +156,8 @@ export function presentRevision(ctx: Ctx, workspaceId: string, r: AnswerRevision
     id: r.id, revno: r.revno, parentRevisionId: r.parent_revision_id, text: r.text, textHash: r.text_hash, yesNo: r.yes_no, origin: r.origin,
     model: r.model, modelMs: r.model_ms, supportState: r.support_state, verification: pj<Verification & { conflicts?: { summary: string; severity: string }[] }>(r.verification, { supportState: r.support_state, claims: [], warnings: [], summary: '', method: '' }),
     needsConfirmation: pj<string[]>(r.needs_confirmation, []), createdBy: r.created_by, createdAt: r.created_at,
+    // Why this exact revision can never be approved as it stands (null when it can); the decision endpoint enforces it.
+    barrier: approvalBarrier({ questionType: ctx.db.get<{ type: string }>('SELECT type FROM questions WHERE id = ?', r.question_id)?.type ?? '', yesNo: r.yes_no, text: r.text, claims: pj<Verification>(r.verification, { supportState: r.support_state, claims: [], warnings: [], summary: '', method: '' }).claims }),
     evidence: links.map((l, i) => ({
       ord: l.ord, passageId: l.passage_id, documentId: l.document_id, revisionId: l.revision_id, documentName: l.document_name, loc: pj<SourceLoc>(l.loc, {}),
       quote: l.quote, role: l.role, removed: items[i]!.removed, authority: items[i]!.authority, expired: items[i]!.expired, scope: items[i]!.scope,
@@ -218,16 +220,19 @@ export function decide(ctx: Ctx, workspaceId: string, questionId: string, input:
   const ver = pj<Verification>(r.verification, { supportState: r.support_state, claims: [], warnings: [], summary: '', method: '' });
   const blockers = [...new Set(ver.warnings.filter((w) => w.severity === 'blocker').map((w) => w.code))];
   const ack = input.acknowledge ?? [];
+  const required = r.support_state === 'supported' ? blockers : [...blockers, ACK_NOT_FULLY_SUPPORTED];
   if (input.decision === 'approved') {
-    if (isPlaceholder(ver)) throw new AppError(409, 'not_an_answer', 'This revision only asks for confirmation; it is a note to your team, not an answer for the client. Write or draft an answer first.');
-    const missing = blockers.filter((b) => !ack.includes(b));
-    if (missing.length) throw new AppError(409, 'blockers_unacknowledged', 'This revision has unresolved verification blockers. Acknowledge each one explicitly to approve anyway.', { blockers: missing });
+    const barrier = approvalBarrier({ questionType: q.type, yesNo: r.yes_no, text: r.text, claims: ver.claims });
+    if (barrier) throw new AppError(409, barrier, BARRIER_TEXT[barrier]);
+    // Anything short of full support is approved only with an explicit acknowledgement (the review dialog), never in one click.
+    const missing = required.filter((b) => !ack.includes(b));
+    if (missing.length) throw new AppError(409, 'blockers_unacknowledged', missing.length === 1 && missing[0] === ACK_NOT_FULLY_SUPPORTED ? 'Not every statement is backed by current evidence. Approve it through the review dialog, acknowledging that explicitly.' : 'This revision has unresolved verification blockers. Acknowledge each one explicitly to approve anyway.', { blockers: missing });
     if (input.decision === 'approved' && !q.text.trim()) throw badRequest('Question text is empty.');
   }
   const id = newId('apr');
   ctx.db.tx(() => {
     ctx.db.run('INSERT INTO approvals (id, answer_revision_id, question_id, decision, reviewer, note, acknowledged, text_hash, at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
-      id, r.id, q.id, input.decision, ws.reviewer_name, (input.note ?? '').slice(0, 2000), j(ack.filter((a) => blockers.includes(a))), r.text_hash, nowIso());
+      id, r.id, q.id, input.decision, ws.reviewer_name, (input.note ?? '').slice(0, 2000), j(ack.filter((a) => required.includes(a))), r.text_hash, nowIso());
     ctx.db.run('UPDATE questions SET review_state = ?, stale_reason = NULL, updated_at = ? WHERE id = ?', input.decision === 'approved' ? 'approved' : 'revision_requested', nowIso(), q.id);
     audit(ctx.db, { workspaceId, actor: ws.reviewer_name, action: input.decision === 'approved' ? 'answer.approved' : 'answer.revision_requested', entityType: 'question', entityId: q.id, detail: { revision: r.revno, textHash: r.text_hash, acknowledged: ack } });
   });

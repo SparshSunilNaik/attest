@@ -17,7 +17,7 @@ import { importDocument } from '../server/src/services/documents.ts';
 import { attachQuestionnaire, createProject, listQuestions } from '../server/src/services/projects.ts';
 import { search } from '../server/src/retrieval/search.ts';
 import { assessQuestion } from '../server/src/answer/assess.ts';
-import { isPlaceholder } from '../server/src/answer/verify.ts';
+import { ACK_NOT_FULLY_SUPPORTED, approvalBarrier } from '../server/src/answer/verify.ts';
 import { draftExtractive } from '../server/src/answer/draft.ts';
 import { answerView, decide } from '../server/src/review/service.ts';
 import { createExport } from '../server/src/export/service.ts';
@@ -119,10 +119,10 @@ try {
     await phase(`Questionnaire import + extraction: ${n} questions`, async () => { attachQuestionnaire(ctx, ws.id, proj.id, `q${n}.xlsx`, qx); await ctx.jobs.whenIdle(); return listQuestions(ctx, ws.id, proj.id).length; }, results, (c) => ({ extracted: c }));
     const qs = listQuestions(ctx, ws.id, proj.id);
     await phase(`Draft from evidence (no AI): ${n} questions`, async () => { for (const q of qs) await draftExtractive(ctx, ws.id, q.id); }, results, () => ({ perQuestionMs: undefined }));
-    // Confirmation-only drafts are notes, not answers, and cannot be approved (Session 04); they are skipped and counted.
+    // Drafts that are not answers (confirmation-only, undecided Yes/No, team notes) cannot be approved; they are skipped and counted.
     await phase(`Approve ${n} revisions`, async () => {
       let approved = 0;
-      for (const q of qs) { const v = answerView(ctx, ws.id, q.id); if (isPlaceholder(v.current!.verification)) continue; approved++; decide(ctx, ws.id, q.id, { revisionId: v.current!.id, textHash: v.current!.textHash, decision: 'approved', acknowledge: v.current!.verification.warnings.filter((w) => w.severity === 'blocker').map((w) => w.code) }); }
+      for (const q of qs) { const v = answerView(ctx, ws.id, q.id); if (approvalBarrier({ questionType: q.type, yesNo: v.current!.yesNo, text: v.current!.text, claims: v.current!.verification.claims })) continue; approved++; decide(ctx, ws.id, q.id, { revisionId: v.current!.id, textHash: v.current!.textHash, decision: 'approved', acknowledge: [...v.current!.verification.warnings.filter((w) => w.severity === 'blocker').map((w) => w.code), ...(v.current!.supportState === 'supported' ? [] : [ACK_NOT_FULLY_SUPPORTED])] }); }
       return approved;
     }, results, (approved) => ({ approved }));
     await phase(`Question list with answer summaries (review queue): ${n} questions`, async () => listQuestions(ctx, ws.id, proj.id).filter((q) => q.answer).length, results, (withAnswer) => ({ withAnswer }));

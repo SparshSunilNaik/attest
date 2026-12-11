@@ -35,13 +35,16 @@ export interface Assessment { state: SupportState; reasons: string[]; parts?: Qu
 
 export interface Project { id: string; name: string; client: string; productScope: string | null; tierScope: string | null; regionScope: string | null; dueDate: string | null; questionnaire: { documentId: string; name: string; format: string | null; revno: number | null; revisionId: string | null; originalName: string | null; parseStatus: string | null } | null; extraction: { questions?: number; warnings?: string[]; skipped?: { text: string; loc: Loc; reason: string }[]; sections?: string[]; explicit?: number; inferred?: number; method?: string; applied?: boolean }; counts: Partial<Record<ReviewState, number>> & { total: number }; createdAt: string; updatedAt: string }
 
+/** Why a revision can never be approved as it stands (server-enforced). */
+export type ApprovalBarrier = 'not_an_answer' | 'yes_no_undecided' | 'contains_team_note' | 'contains_placeholder';
+
 export interface Question {
   id: string; projectId: string; ord: number; ref: string | null; section: string | null; text: string; originalText: string | null; type: QType; options: string[]; required: boolean | null;
   explanationRequired: boolean; conditionalOn: string | null; scope: { product?: string | null; tier?: string | null; region?: string | null };
   answerLoc: Loc | null; sourceLoc: Loc | null; notes: string; origin: string; extraction: { method?: string; confidence?: 'explicit' | 'inferred'; reasons?: string[]; typeConfidence?: 'explicit' | 'inferred' | 'ambiguous'; typeAlternatives?: QType[] }; status: string;
   currentAnswerId: string | null; reviewState: ReviewState; staleReason: string | null; updatedAt: string;
   /** Summary of the current answer (list endpoint only). */
-  answer?: { supportState: SupportState; blockers: number; confirmationOnly: boolean; scopeQuestion: boolean } | null;
+  answer?: { supportState: SupportState; blockers: number; confirmationOnly: boolean; scopeQuestion: boolean; barrier?: ApprovalBarrier | null } | null;
 }
 
 export interface PropView { predicate: string; subject: string | null; value: string | null; comparator: string; polarity: string; modality: string; condition: string | null; scope: string; scopeExplicit: boolean }
@@ -50,7 +53,7 @@ export interface Claim { index: number; sentence: string; citations: number[]; l
 export interface Warning { code: string; severity: 'blocker' | 'caution' | 'info'; message: string; claim?: number }
 export interface Evidence { ord: number; passageId: number | null; documentId: string | null; revisionId: string | null; documentName: string; loc: Loc; quote: string; role: 'cited' | 'conflict' | 'context'; removed: boolean; authority: string; expired: boolean; scope: string | null }
 export interface Decision { id: string; decision: 'approved' | 'revision_requested'; reviewer: string; note: string; acknowledged: string[]; at: string; revokedAt: string | null; revokedReason: string | null; hashMatches: boolean }
-export interface Revision { id: string; revno: number; parentRevisionId: string | null; text: string; textHash: string; yesNo: YesNo; origin: 'manual' | 'model' | 'extractive' | 'library'; model: string | null; modelMs: number | null; supportState: SupportState; verification: { supportState: SupportState; claims: Claim[]; warnings: Warning[]; summary: string; method: string; conflicts?: { summary: string; severity: string }[] }; needsConfirmation: string[]; createdBy: string; createdAt: string; evidence: Evidence[]; decisions: Decision[]; claimLinks: { claim: number; evidenceOrd: number; decision: 'confirmed' | 'rejected'; note: string; reviewer: string; at: string }[] }
+export interface Revision { barrier?: ApprovalBarrier | null; id: string; revno: number; parentRevisionId: string | null; text: string; textHash: string; yesNo: YesNo; origin: 'manual' | 'model' | 'extractive' | 'library'; model: string | null; modelMs: number | null; supportState: SupportState; verification: { supportState: SupportState; claims: Claim[]; warnings: Warning[]; summary: string; method: string; conflicts?: { summary: string; severity: string }[] }; needsConfirmation: string[]; createdBy: string; createdAt: string; evidence: Evidence[]; decisions: Decision[]; claimLinks: { claim: number; evidenceOrd: number; decision: 'confirmed' | 'rejected'; note: string; reviewer: string; at: string }[] }
 export interface AnswerView { question: Question; current: Revision | null; approved: boolean; history: { id: string; revno: number; origin: string; model: string | null; supportState: SupportState; createdAt: string; createdBy: string; textPreview: string; yesNo: YesNo }[] }
 export interface LibraryEntry { id: string; questionText: string; variants: string[]; answerText: string; yesNo: YesNo; scope: string | null; sourceRevisionId: string | null; approvedAt: string; approvedBy: string; status: string; staleReason: string | null; evidence: { passageId: number | null; documentId: string | null; documentName: string; loc: Loc; quote: string; current: boolean }[] }
 

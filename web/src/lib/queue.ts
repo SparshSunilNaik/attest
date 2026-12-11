@@ -7,7 +7,9 @@ export function bucketOf(q: Question): Exclude<Filter, 'all'> {
   if (q.reviewState === 'approved') return 'approved';
   if (!q.answer || q.reviewState === 'unanswered') return 'not_started';
   if (q.answer.supportState === 'conflicting') return 'conflict';
-  if (q.answer.supportState === 'insufficient' || q.answer.confirmationOnly) return 'missing';
+  const b = q.answer.barrier;
+  if (q.answer.supportState === 'insufficient' || q.answer.confirmationOnly || b === 'not_an_answer' || b === 'contains_team_note' || b === 'contains_placeholder') return 'missing';
+  if (b === 'yes_no_undecided') return 'clarify';
   if (q.answer.supportState === 'partial' || q.answer.scopeQuestion || q.answer.blockers > 0 || q.reviewState === 'revision_requested') return 'clarify';
   return 'ready';
 }

@@ -35,6 +35,11 @@ describe('review queue buckets come only from stored state', () => {
     expect(bucketOf(q('draft', a('partial')))).toBe('clarify');
   });
   it('ready only when supported with nothing outstanding', () => expect(bucketOf(q('needs_review', a('supported')))).toBe('ready'));
+  it('answers the server will refuse are never "ready"', () => {
+    expect(bucketOf(q('draft', a('supported', { barrier: 'yes_no_undecided' })))).toBe('clarify');
+    expect(bucketOf(q('draft', a('supported', { barrier: 'contains_team_note' })))).toBe('missing');
+    expect(bucketOf(q('draft', a('supported', { barrier: 'contains_placeholder' })))).toBe('missing');
+  });
 });
 
 describe('one statement summary everywhere', () => {

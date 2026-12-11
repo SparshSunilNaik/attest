@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { makeEnv, type TestEnv } from './helpers.ts';
+import { approveExplicitly, makeEnv, type TestEnv } from './helpers.ts';
 
 let env: TestEnv;
 let ws: string;
@@ -60,10 +60,16 @@ describe('end-to-end workflow on the fictional sample company', () => {
     const edited = await env.req('POST', `/api/workspaces/${ws}/questions/${q.id}/revisions`, { text: d.body.current.text + ' We are SOC 2 Type II certified.', yesNo: q.type === 'yes_no' ? 'needs_confirmation' : null, parentRevisionId: d.body.current.id });
     expect(edited.status).toBe(200);
     expect(edited.body.current.verification.warnings.some((w: any) => w.code === 'unsupported_commitment')).toBe(true);
-    const fix = await env.req('POST', `/api/workspaces/${ws}/questions/${q.id}/revisions`, { text: d.body.current.text, yesNo: q.type === 'yes_no' ? 'needs_confirmation' : null, parentRevisionId: edited.body.current.id });
+    const undecided = (await env.req('POST', `/api/workspaces/${ws}/questions/${q.id}/revisions`, { text: d.body.current.text, yesNo: q.type === 'yes_no' ? 'needs_confirmation' : null, parentRevisionId: edited.body.current.id })).body.current;
+    if (q.type === 'yes_no') {
+      // A Yes/No answer still marked "needs confirmation" can never be approved, whatever is acknowledged.
+      const refused = await env.req('POST', `/api/workspaces/${ws}/questions/${q.id}/decision`, { revisionId: undecided.id, textHash: undecided.textHash, decision: 'approved', acknowledge: ['not_fully_supported', ...undecided.verification.warnings.map((w: any) => w.code)] });
+      expect(refused.status).toBe(409);
+      expect(refused.body.error.code).toBe('yes_no_undecided');
+    }
+    const fix = await env.req('POST', `/api/workspaces/${ws}/questions/${q.id}/revisions`, { text: d.body.current.text, yesNo: q.type === 'yes_no' ? 'yes' : null, parentRevisionId: undecided.id });
     const cur = fix.body.current;
-    const blockers = cur.verification.warnings.filter((w: any) => w.severity === 'blocker').map((w: any) => w.code);
-    const ok = await env.req('POST', `/api/workspaces/${ws}/questions/${q.id}/decision`, { revisionId: cur.id, textHash: cur.textHash, decision: 'approved', acknowledge: blockers });
+    const ok = await approveExplicitly(env, ws, q.id, cur);
     expect(ok.status).toBe(200);
     expect(ok.body.approved).toBe(true);
     const pre = (await env.req('GET', `/api/workspaces/${ws}/projects/${project}/delivery?policy=approved_only`)).body;

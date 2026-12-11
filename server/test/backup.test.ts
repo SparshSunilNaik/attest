@@ -3,7 +3,7 @@ import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { strToU8 } from 'fflate';
-import { makeEnv } from './helpers.ts';
+import { approveExplicitly, makeEnv } from './helpers.ts';
 import { createContext } from '../src/main.ts';
 import { createBackup, restoreBackup, verifyBackupFile } from '../src/backup/backup.ts';
 import { currentVersion, Db, migrate } from '../src/db/index.ts';
@@ -27,7 +27,7 @@ describe('persistence, migrations, backup and restore', () => {
     const proj = (await env.req('POST', `/api/workspaces/${ws}/projects`, { name: 'P' })).body.id;
     const q = (await env.req('POST', `/api/workspaces/${ws}/projects/${proj}/questions`, { text: 'How often are backups taken?' })).body;
     const d = (await env.req('POST', `/api/workspaces/${ws}/questions/${q.id}/draft`, { mode: 'extractive' })).body;
-    await env.req('POST', `/api/workspaces/${ws}/questions/${q.id}/decision`, { revisionId: d.current.id, textHash: d.current.textHash, decision: 'approved', acknowledge: d.current.verification.warnings.filter((w: any) => w.severity === 'blocker').map((w: any) => w.code) });
+    expect((await approveExplicitly(env, ws, q.id, d.current)).status).toBe(200);
 
     // Restart: a new context on the same directory sees the same data.
     const ctx2 = createContext({ dataDir: env.dir, today: '2026-12-09' });

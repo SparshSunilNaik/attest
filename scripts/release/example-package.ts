@@ -12,7 +12,7 @@ import { createProject, listQuestions } from '../../server/src/services/projects
 import { updateWorkspace } from '../../server/src/services/workspaces.ts';
 import { draftExtractive } from '../../server/src/answer/draft.ts';
 import { answerView, decide } from '../../server/src/review/service.ts';
-import { isPlaceholder } from '../../server/src/answer/verify.ts';
+import { approvalBarrier } from '../../server/src/answer/verify.ts';
 import { createExport, exportFile, EXPORT_KINDS } from '../../server/src/export/service.ts';
 
 const out = resolve(process.argv[2] ?? 'release-artifacts/rc/example-package');
@@ -34,7 +34,7 @@ try {
     const v = answerView(ctx, ws.id, q.id);
     const cur = v.current!;
     const blockers = cur.verification.warnings.filter((w) => w.severity === 'blocker');
-    if (!isPlaceholder(cur.verification) && !blockers.length && cur.supportState === 'supported') {
+    if (!approvalBarrier({ questionType: q.type, yesNo: cur.yesNo, text: cur.text, claims: cur.verification.claims }) && !blockers.length && cur.supportState === 'supported') {
       decide(ctx, ws.id, q.id, { revisionId: cur.id, textHash: cur.textHash, decision: 'approved', note: 'Example package: recorded by a script on fictional data.' });
       approved++;
     } else held++;

@@ -43,3 +43,14 @@ export function makeEnv(overrides: Partial<AttestConfig> = {}): TestEnv {
     close: () => { void ctx.jobs.stop(); ctx.db.close(); rmSync(dir, { recursive: true, force: true }); },
   };
 }
+
+/**
+ * Approve the way a person does in the review dialog: acknowledge every blocker and, when the answer is not fully
+ * supported, that too (the server lists what it needs in a 409). Never used to bypass a barrier (those stay 409).
+ */
+export async function approveExplicitly(env: { req: (m: string, p: string, b?: unknown) => Promise<{ status: number; body: any }> }, ws: string, qid: string, cur: { id: string; textHash: string; verification: { warnings: { severity: string; code: string }[] } }) {
+  const base = { revisionId: cur.id, textHash: cur.textHash, decision: 'approved' };
+  const first = await env.req('POST', `/api/workspaces/${ws}/questions/${qid}/decision`, { ...base, acknowledge: cur.verification.warnings.filter((w) => w.severity === 'blocker').map((w) => w.code) });
+  if (first.status === 409 && first.body.error?.code === 'blockers_unacknowledged') return env.req('POST', `/api/workspaces/${ws}/questions/${qid}/decision`, { ...base, acknowledge: [...first.body.error.details.blockers, ...cur.verification.warnings.filter((w) => w.severity === 'blocker').map((w) => w.code)] });
+  return first;
+}
