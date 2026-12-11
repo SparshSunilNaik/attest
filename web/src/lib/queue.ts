@@ -16,7 +16,7 @@ export function bucketOf(q: Question): Exclude<Filter, 'all'> {
 export function statementSummary(claims: Claim[]): string {
   const facts = claims.filter((c) => c.label !== 'abstention' && c.reasonCode !== 'yes_no');
   const n = (l: string) => facts.filter((c) => c.label === l).length;
-  const parts = [`${n('supported')} of ${facts.length} statement${facts.length === 1 ? '' : 's'} backed by current evidence`];
+  const parts = [facts.length ? `${n('supported')} of ${facts.length} statement${facts.length === 1 ? '' : 's'} backed by current evidence` : 'No factual statements to check'];
   if (n('weak')) parts.push(`${n('weak')} need${n('weak') === 1 ? 's' : ''} your judgement`);
   if (n('unsupported') + n('invalid_citation')) parts.push(`${n('unsupported') + n('invalid_citation')} without a source`);
   const asks = claims.filter((c) => c.label === 'abstention').length;

@@ -4,7 +4,7 @@ import { expect, type Page } from '@playwright/test';
 /** Create the fictional sample workspace through the UI and wait until its sources are indexed. */
 export async function openSample(page: Page) {
   await page.goto('/');
-  await page.getByRole('button', { name: 'Open the sample company' }).first().click();
+  await page.getByRole('button', { name: /(open the|try the fictional) sample company/i }).first().click();
   await page.waitForURL(/#\/w\/ws_[a-z0-9]+\/knowledge/);
   await expect(page.getByRole('heading', { name: /Knowledge vault/ })).toContainText('8 sources', { timeout: 30_000 });
   await expect(page.getByText('Indexing…')).toHaveCount(0, { timeout: 30_000 });

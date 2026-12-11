@@ -152,15 +152,16 @@ export function Home({ workspaces, missing }: { workspaces: Workspace[] | null; 
         <section className="desk-panel p-5">
           {!creating ? (
             <>
-              <h2 className="text-[15px] font-semibold">{lastWs ? 'Pick up where you left off' : 'Start'}</h2>
+              <h2 className="text-[15px] font-semibold">{lastWs ? 'Pick up where you left off' : list.length ? 'Start' : 'Other ways to start'}</h2>
               <div className="mt-3 flex flex-col gap-2">
                 {lastWs && last && (
                   <button className="btn btn-primary justify-start whitespace-normal text-left" onClick={() => go({ ws: last.ws, area: last.area as never, project: last.project, question: last.question })}>
                     Resume: {lastWs.name} · {AREA_LABEL[last.area] ?? 'workspace'}
                   </button>
                 )}
-                <StartWithFiles busy={busy === 'start'} onFiles={(fs) => void startWithFiles(fs)} />
-                <button className="btn justify-start" onClick={() => void sample()} disabled={busy === 'sample'}>{busy === 'sample' ? 'Creating…' : 'Open the sample company'}</button>
+                {/* On a first launch the centre already offers files and the sample; do not repeat them here. */}
+                {list.length > 0 && <StartWithFiles busy={busy === 'start'} onFiles={(fs) => void startWithFiles(fs)} />}
+                {list.length > 0 && <button className="btn justify-start" onClick={() => void sample()} disabled={busy === 'sample'}>{busy === 'sample' ? 'Creating…' : 'Open the sample company'}</button>}
                 <button className="btn btn-quiet btn-sm justify-start" onClick={() => setCreating(true)}>New empty workspace</button>
                 <p className="text-[12px] text-ink-3">The sample (Velloran Software) is entirely fictional and includes a superseded policy, a real conflict and an old answer with no current proof.</p>
               </div>

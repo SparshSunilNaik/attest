@@ -165,7 +165,7 @@ export function ToastHost({ children }: { children: ReactNode }) {
     const o = typeof opts === 'string' ? { tone: opts } : opts;
     const tone = o.tone ?? 'ok';
     const id = Date.now() + Math.random();
-    setToasts((t) => [...t.slice(-2), { id, text, tone, ...(o.action ? { action: o.action } : {}) }]);
+    setToasts((t) => [...t.filter((x) => x.text !== text).slice(-2), { id, text, tone, ...(o.action ? { action: o.action } : {}) }]); // the same message is shown once
     setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), tone === 'error' ? 7000 : o.action ? 9000 : 3500);
   }, []);
   // A confirmation belongs to the screen it was shown on: plain toasts are cleared when the user moves on.

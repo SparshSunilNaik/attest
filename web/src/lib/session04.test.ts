@@ -42,6 +42,9 @@ describe('one statement summary everywhere', () => {
     expect(statementSummary([claim('supported'), claim('weak'), claim('unsupported'), claim('abstention'), claim('supported', 'yes_no')]))
       .toBe('1 of 3 statements backed by current evidence, 1 needs your judgement, 1 without a source, 1 request for confirmation.');
   });
+  it('a draft that only asks for confirmation says so instead of "0 of 0"', () => {
+    expect(statementSummary([claim('abstention')])).toBe('No factual statements to check, 1 request for confirmation.');
+  });
 });
 
 describe('import suggestions (file name only; never applied silently by the tray)', () => {
