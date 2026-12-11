@@ -1,7 +1,8 @@
 /** Multi-part questions: each part is judged on its own, and missing parts produce an actionable request. */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { strToU8 } from 'fflate';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { rmSync } from 'node:fs';
+import { scratchDir } from './scratch.ts';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createContext } from '../src/main.ts';
@@ -15,7 +16,7 @@ let ctx: ReturnType<typeof createContext>;
 let ws: string;
 let proj: string;
 beforeAll(async () => {
-  dir = mkdtempSync(join(tmpdir(), 'attest-parts-'));
+  dir = scratchDir('attest-parts-');
   ctx = createContext({ dataDir: dir, port: 4317, today: '2026-12-11', ollamaUrl: 'http://127.0.0.1:9' });
   ctx.jobs.start();
   ws = createWorkspace(ctx, { name: 'Fictional Harbourline Ltd', reviewerName: 'R' }).id;

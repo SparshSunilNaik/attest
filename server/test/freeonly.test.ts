@@ -5,7 +5,8 @@
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { strToU8 } from 'fflate';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { rmSync } from 'node:fs';
+import { scratchDir } from './scratch.ts';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createContext } from '../src/main.ts';
@@ -60,7 +61,7 @@ const connect = async () => {
 };
 
 beforeAll(async () => {
-  dir = mkdtempSync(join(tmpdir(), 'attest-free-'));
+  dir = scratchDir('attest-free-');
   ctx = createContext({ dataDir: dir, port: 4317, today: '2026-12-11', ollamaUrl: 'http://127.0.0.1:9' }, { openrouterTransport: transport, keychain: false, env: {} });
   ctx.jobs.start();
   app = createApp(ctx);

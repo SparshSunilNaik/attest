@@ -1,5 +1,6 @@
-import { describe, expect, it } from 'vitest';
-import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { describe, expect, it, afterAll } from 'vitest';
+import { readFileSync, writeFileSync } from 'node:fs';
+import { cleanupScratch, scratchDir } from './scratch.ts';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { strToU8 } from 'fflate';
@@ -8,6 +9,8 @@ import { createContext } from '../src/main.ts';
 import { createBackup, restoreBackup, verifyBackupFile } from '../src/backup/backup.ts';
 import { currentVersion, Db, migrate } from '../src/db/index.ts';
 import { SCHEMA_VERSION } from '../src/db/migrations.ts';
+
+afterAll(cleanupScratch);
 
 describe('persistence, migrations, backup and restore', () => {
   it('migrations are idempotent and refuse newer schemas', () => {
@@ -40,7 +43,7 @@ describe('persistence, migrations, backup and restore', () => {
     expect(check.integrity).toBe('ok');
 
     // Tampering is detected.
-    const bad = join(mkdtempSync(join(tmpdir(), 'attest-bk-')), 'bad.attest-backup.zip');
+    const bad = join(scratchDir('attest-bk-'), 'bad.attest-backup.zip');
     const bytes = readFileSync(b.path);
     const i = bytes.indexOf(Buffer.from('attest.sqlite'));
     bytes[bytes.length - 200] = bytes[bytes.length - 200]! ^ 0xff;
@@ -51,7 +54,7 @@ describe('persistence, migrations, backup and restore', () => {
     expect(tampered).toBe(true);
 
     // Restore into an empty folder and open it.
-    const target = join(mkdtempSync(join(tmpdir(), 'attest-restore-')), 'data');
+    const target = join(scratchDir('attest-restore-'), 'data');
     const r = await restoreBackup(b.path, target);
     expect(r.ok).toBe(true);
     await expect(restoreBackup(b.path, target)).rejects.toThrow(/empty/);

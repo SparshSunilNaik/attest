@@ -1,9 +1,12 @@
 /** Session 02 security regression: new routes, the AI boundary, and what the real server must never expose. */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { cleanupScratch, scratchDir } from './scratch.ts';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { makeEnv, type TestEnv } from './helpers.ts';
+
+afterAll(cleanupScratch);
 
 let env: TestEnv;
 let ws: string;
@@ -18,7 +21,7 @@ beforeAll(async () => {
     if (!['127.0.0.1', 'localhost', '[::1]'].includes(u.hostname)) { outbound.push(u.href); throw new Error('blocked'); }
     return realFetch(input, init);
   }) as typeof fetch;
-  const dir = mkdtempSync(join(tmpdir(), 'attest-sec2-'));
+  const dir = scratchDir('attest-sec2-');
   mkdirSync(join(dir, 'static'));
   writeFileSync(join(dir, 'static', 'index.html'), '<!doctype html><title>t</title>');
   writeFileSync(join(dir, 'static', 'worker.mjs'), 'export {};');

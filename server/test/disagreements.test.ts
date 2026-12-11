@@ -1,7 +1,8 @@
 /** Search results that disagree are flagged and classified, never resolved by rank (Session 03, review item M8). */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { strToU8 } from 'fflate';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { rmSync } from 'node:fs';
+import { scratchDir } from './scratch.ts';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createContext } from '../src/main.ts';
@@ -17,7 +18,7 @@ const add = (name: string, text: string, authority: Authority) => importDocument
 const search = async (q: string, extra = '') => (await (await app.request(`http://127.0.0.1:4317/api/workspaces/${ws}/search?q=${encodeURIComponent(q)}${extra}`, { headers: { host: '127.0.0.1:4317', 'x-attest-request': '1' } })).json()) as { disagreements: { kind: string; summary: string; sides: { value: string; documentName: string }[] }[] };
 
 beforeAll(async () => {
-  dir = mkdtempSync(join(tmpdir(), 'attest-disagree-'));
+  dir = scratchDir('attest-disagree-');
   ctx = createContext({ dataDir: dir, port: 4317, today: '2026-12-11', ollamaUrl: 'http://127.0.0.1:9' });
   ctx.jobs.start();
   app = createApp(ctx);

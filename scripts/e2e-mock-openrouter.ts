@@ -4,7 +4,8 @@
  * blocked), no API key exists and nothing is spent. Never used by the real application.
  */
 import { serve } from '@hono/node-server';
-import { mkdtempSync } from 'node:fs';
+// @ts-expect-error plain ESM helper without types
+import { makeScratch } from './lib/scratch.mjs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { createContext } from '../server/src/main.ts';
@@ -38,7 +39,7 @@ const transport: Transport = async (url, init) => {
   return reply(404, { error: { code: 404, message: 'not mocked' } });
 };
 
-const dir = mkdtempSync(join(tmpdir(), 'attest-e2e-or-'));
+const dir = makeScratch('attest-e2e-or-', 'e2e-mock-openrouter');
 const port = Number(process.env.ATTEST_E2E_MOCK_PORT ?? 4322);
 const ctx = createContext({ dataDir: dir, port, today: '2026-12-09', ollamaUrl: 'http://127.0.0.1:9', staticDir: resolve('dist') }, {
   openrouterTransport: transport, keychain: false, env: {},

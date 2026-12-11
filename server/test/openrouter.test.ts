@@ -5,7 +5,8 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { strToU8, unzipSync } from 'fflate';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { rmSync } from 'node:fs';
+import { scratchDir } from './scratch.ts';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createContext } from '../src/main.ts';
@@ -78,7 +79,7 @@ beforeAll(async () => {
     if (!['127.0.0.1', 'localhost', '[::1]'].includes(u.hostname)) { outbound.push(u.href); throw new Error('external fetch blocked in test'); }
     return realFetch(input, init);
   }) as typeof fetch;
-  dir = mkdtempSync(join(tmpdir(), 'attest-or-'));
+  dir = scratchDir('attest-or-');
   ctx = createContext({ dataDir: dir, port: 4317, today: '2026-12-09', ollamaUrl: 'http://127.0.0.1:9' }, {
     openrouterTransport: transport, keychain: true, env: {},
     securityRunner: async (args, stdin) => { keychainCalls.push({ args, ...(stdin !== undefined ? { stdin } : {}) }); return { code: 0, stdout: args[0] === 'find-generic-password' ? '' : '' }; },

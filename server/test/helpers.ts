@@ -1,4 +1,5 @@
-import { mkdtempSync, rmSync } from 'node:fs';
+import { rmSync } from 'node:fs';
+import { scratchDir } from './scratch.ts';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createContext } from '../src/main.ts';
@@ -16,7 +17,7 @@ export interface TestEnv {
 }
 
 export function makeEnv(overrides: Partial<AttestConfig> = {}): TestEnv {
-  const dir = mkdtempSync(join(tmpdir(), 'attest-test-'));
+  const dir = scratchDir('attest-test-');
   const ctx = createContext({ dataDir: dir, port: 4317, today: '2026-12-09', ollamaUrl: 'http://127.0.0.1:9', parseTimeoutMs: 60_000, ...overrides });
   ctx.jobs.start();
   const app = createApp(ctx);

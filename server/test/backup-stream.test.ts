@@ -1,6 +1,7 @@
 /** Streaming backups: bounded memory, cancellation, cleanup, and hostile or damaged archives. */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { existsSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { cleanupScratch, scratchDir } from './scratch.ts';
 import { open } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -10,8 +11,10 @@ import { makeEnv, type TestEnv } from './helpers.ts';
 import { createBackup, restoreBackup, verifyBackupFile } from '../src/backup/backup.ts';
 import { ZipFileReader, ZipStreamWriter } from '../src/backup/zipstream.ts';
 
+afterAll(cleanupScratch);
+
 let env: TestEnv;
-const scratch = () => mkdtempSync(join(tmpdir(), 'attest-bks-'));
+const scratch = () => scratchDir('attest-bks-');
 
 beforeAll(async () => {
   env = makeEnv();
@@ -83,7 +86,7 @@ describe('streaming backup writer and reader', () => {
     const ctrl = new AbortController();
     ctrl.abort();
     await expect(createBackup(env.ctx, out, ctrl.signal)).rejects.toThrow(/cancelled/);
-    expect(readdirSync(out)).toEqual([]);
+    expect(readdirSync(out).filter((f) => f !== '.attest-scratch.json')).toEqual([]); // the scratch marker is the test's own
   });
 
   it('never includes credentials: no key-like strings in the archive', async () => {

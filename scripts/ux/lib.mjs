@@ -12,7 +12,8 @@
 //   waitMs    time spent waiting for the application (imports, extraction, drafting), measured, not estimated
 import { spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { rmSync } from 'node:fs';
+import { makeScratch } from '../lib/scratch.mjs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 
@@ -26,7 +27,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 export async function startServer({ port, dataDir, mock = false, root = ROOT }) {
   // Never measure against a leftover server: the port must be free.
   try { await fetch(`http://127.0.0.1:${port}/api/health`); throw new Error(`port ${port} is already in use; stop the leftover server first`); } catch (e) { if (String(e.message).includes('already in use')) throw e; }
-  const dir = dataDir ?? mkdtempSync(join(tmpdir(), 'attest-ux-'));
+  const dir = dataDir ?? makeScratch('attest-ux-', 'ux-walkthrough');
   const args = mock ? ['scripts/e2e-mock-openrouter.ts'] : ['server/src/main.ts', '--static', 'dist'];
   const env = { ...process.env, ATTEST_DATA_DIR: dir, ATTEST_PORT: String(port), ATTEST_E2E_MOCK_PORT: String(port), ATTEST_OPENROUTER_API_KEY: '' };
   const proc = spawn(process.execPath, args, { cwd: root, env, stdio: 'ignore' });

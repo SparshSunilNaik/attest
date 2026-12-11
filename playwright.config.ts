@@ -25,12 +25,15 @@ export default defineConfig({
       url: `http://127.0.0.1:${PORT}/api/health`,
       reuseExistingServer: false,
       timeout: 120_000,
+      // Let the launcher stop its server and remove its data folder (scripts/lib/scratch.mjs).
+      gracefulShutdown: { signal: 'SIGTERM', timeout: 8000 },
     },
     {
       command: 'node scripts/e2e-mock-openrouter.ts',
       url: `http://127.0.0.1:${MOCK_PORT}/api/health`,
       reuseExistingServer: false,
       timeout: 60_000,
+      gracefulShutdown: { signal: 'SIGTERM', timeout: 8000 },
       env: { ATTEST_E2E_MOCK_PORT: String(MOCK_PORT) },
     },
   ],
