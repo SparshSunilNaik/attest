@@ -23,11 +23,13 @@ export const PACK = join(ROOT, '.data', 'ux-pack', 'larkspur');
 export const SAMPLE = join(ROOT, 'fixtures', 'corpus', 'velloran');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-export async function startServer({ port, dataDir, mock = false }) {
+export async function startServer({ port, dataDir, mock = false, root = ROOT }) {
+  // Never measure against a leftover server: the port must be free.
+  try { await fetch(`http://127.0.0.1:${port}/api/health`); throw new Error(`port ${port} is already in use; stop the leftover server first`); } catch (e) { if (String(e.message).includes('already in use')) throw e; }
   const dir = dataDir ?? mkdtempSync(join(tmpdir(), 'attest-ux-'));
   const args = mock ? ['scripts/e2e-mock-openrouter.ts'] : ['server/src/main.ts', '--static', 'dist'];
   const env = { ...process.env, ATTEST_DATA_DIR: dir, ATTEST_PORT: String(port), ATTEST_E2E_MOCK_PORT: String(port), ATTEST_OPENROUTER_API_KEY: '' };
-  const proc = spawn(process.execPath, args, { cwd: ROOT, env, stdio: 'ignore' });
+  const proc = spawn(process.execPath, args, { cwd: root, env, stdio: 'ignore' });
   for (let i = 0; i < 80; i++) { try { if ((await fetch(`http://127.0.0.1:${port}/api/health`)).ok) break; } catch { /* starting */ } await sleep(150); }
   return { dir, base: `http://127.0.0.1:${port}`, stop: async () => { proc.kill('SIGTERM'); await sleep(400); }, cleanup: () => rmSync(dir, { recursive: true, force: true }) };
 }

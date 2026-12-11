@@ -1,0 +1,371 @@
+{
+  "variant": "final",
+  "at": "2026-12-11T18:31:19.306Z",
+  "results": [
+    {
+      "id": 1,
+      "name": "First launch",
+      "ok": true,
+      "error": null,
+      "ms": 187,
+      "c": {
+        "click": 1,
+        "input": 0,
+        "decision": 0,
+        "key": 0,
+        "dialog": 0,
+        "screen": 0,
+        "waitMs": 0,
+        "notes": []
+      }
+    },
+    {
+      "id": 2,
+      "name": "Create a workspace",
+      "ok": true,
+      "error": null,
+      "ms": 283,
+      "c": {
+        "click": 1,
+        "input": 1,
+        "decision": 0,
+        "key": 0,
+        "dialog": 0,
+        "screen": 1,
+        "waitMs": 0,
+        "notes": [
+          {
+            "kind": "deferred",
+            "text": "The reviewer name is asked at the first approval instead (counted in journey 14)."
+          }
+        ]
+      }
+    },
+    {
+      "id": 3,
+      "name": "Import one knowledge document",
+      "ok": true,
+      "error": null,
+      "ms": 2588,
+      "c": {
+        "click": 4,
+        "input": 1,
+        "decision": 1,
+        "key": 0,
+        "dialog": 1,
+        "screen": 0,
+        "waitMs": 1305,
+        "notes": []
+      }
+    },
+    {
+      "id": 4,
+      "name": "Import multiple knowledge documents (21, five classifications)",
+      "ok": true,
+      "error": null,
+      "ms": 3507,
+      "c": {
+        "click": 4,
+        "input": 10,
+        "decision": 10,
+        "key": 0,
+        "dialog": 1,
+        "screen": 0,
+        "waitMs": 1317,
+        "notes": [
+          {
+            "kind": "check",
+            "text": "22 of 22 documents carry their intended authority after import."
+          }
+        ]
+      }
+    },
+    {
+      "id": 5,
+      "name": "Find evidence",
+      "ok": true,
+      "error": null,
+      "ms": 581,
+      "c": {
+        "click": 1,
+        "input": 1,
+        "decision": 0,
+        "key": 0,
+        "dialog": 0,
+        "screen": 1,
+        "waitMs": 183,
+        "notes": []
+      }
+    },
+    {
+      "id": 6,
+      "name": "Import a questionnaire",
+      "ok": true,
+      "error": null,
+      "ms": 2045,
+      "c": {
+        "click": 4,
+        "input": 1,
+        "decision": 0,
+        "key": 0,
+        "dialog": 1,
+        "screen": 1,
+        "waitMs": 792,
+        "notes": []
+      }
+    },
+    {
+      "id": 7,
+      "name": "Correct an extracted question",
+      "ok": true,
+      "error": null,
+      "ms": 436,
+      "c": {
+        "click": 2,
+        "input": 1,
+        "decision": 1,
+        "key": 0,
+        "dialog": 0,
+        "screen": 0,
+        "waitMs": 0,
+        "notes": []
+      }
+    },
+    {
+      "id": 8,
+      "name": "Prepare an answer manually",
+      "ok": true,
+      "error": null,
+      "ms": 1004,
+      "c": {
+        "click": 4,
+        "input": 1,
+        "decision": 0,
+        "key": 0,
+        "dialog": 0,
+        "screen": 1,
+        "waitMs": 0,
+        "notes": []
+      }
+    },
+    {
+      "id": 9,
+      "name": "Generate an answer with the mock provider",
+      "ok": true,
+      "error": null,
+      "ms": 1136,
+      "c": {
+        "click": 5,
+        "input": 0,
+        "decision": 1,
+        "key": 0,
+        "dialog": 1,
+        "screen": 1,
+        "waitMs": 1,
+        "notes": []
+      }
+    },
+    {
+      "id": 10,
+      "name": "Inspect supporting evidence",
+      "ok": true,
+      "error": null,
+      "ms": 896,
+      "c": {
+        "click": 5,
+        "input": 0,
+        "decision": 0,
+        "key": 0,
+        "dialog": 0,
+        "screen": 0,
+        "waitMs": 3,
+        "notes": []
+      }
+    },
+    {
+      "id": 11,
+      "name": "Resolve contradictory evidence",
+      "ok": true,
+      "error": null,
+      "ms": 1017,
+      "c": {
+        "click": 5,
+        "input": 0,
+        "decision": 0,
+        "key": 0,
+        "dialog": 0,
+        "screen": 0,
+        "waitMs": 7,
+        "notes": []
+      }
+    },
+    {
+      "id": 12,
+      "name": "Review an unsupported answer",
+      "ok": true,
+      "error": null,
+      "ms": 780,
+      "c": {
+        "click": 4,
+        "input": 1,
+        "decision": 0,
+        "key": 0,
+        "dialog": 0,
+        "screen": 0,
+        "waitMs": 0,
+        "notes": []
+      }
+    },
+    {
+      "id": 13,
+      "name": "Edit an answer",
+      "ok": true,
+      "error": null,
+      "ms": 452,
+      "c": {
+        "click": 2,
+        "input": 1,
+        "decision": 0,
+        "key": 0,
+        "dialog": 0,
+        "screen": 0,
+        "waitMs": 0,
+        "notes": []
+      }
+    },
+    {
+      "id": 14,
+      "name": "Approve a response",
+      "ok": true,
+      "error": null,
+      "ms": 432,
+      "c": {
+        "click": 2,
+        "input": 1,
+        "decision": 0,
+        "key": 0,
+        "dialog": 0,
+        "screen": 0,
+        "waitMs": 0,
+        "notes": [
+          {
+            "kind": "path",
+            "text": "Clean answer: approved directly, no dialog."
+          }
+        ]
+      }
+    },
+    {
+      "id": 15,
+      "name": "Navigate a large questionnaire (find D.27 of 120)",
+      "ok": true,
+      "error": null,
+      "ms": 271,
+      "c": {
+        "click": 0,
+        "input": 1,
+        "decision": 0,
+        "key": 1,
+        "dialog": 0,
+        "screen": 0,
+        "waitMs": 0,
+        "notes": []
+      }
+    },
+    {
+      "id": 16,
+      "name": "Export reviewed answers",
+      "ok": true,
+      "error": null,
+      "ms": 595,
+      "c": {
+        "click": 2,
+        "input": 0,
+        "decision": 0,
+        "key": 0,
+        "dialog": 0,
+        "screen": 1,
+        "waitMs": 0,
+        "notes": []
+      }
+    },
+    {
+      "id": 17,
+      "name": "Resume interrupted work (unsaved edit, then reload)",
+      "ok": true,
+      "error": null,
+      "ms": 1923,
+      "c": {
+        "click": 4,
+        "input": 1,
+        "decision": 0,
+        "key": 0,
+        "dialog": 0,
+        "screen": 2,
+        "waitMs": 0,
+        "notes": [
+          {
+            "kind": "kept",
+            "text": "Returned to A.3 with the unsaved answer restored."
+          }
+        ]
+      }
+    },
+    {
+      "id": 18,
+      "name": "Configure a mock AI provider",
+      "ok": true,
+      "error": null,
+      "ms": 1458,
+      "c": {
+        "click": 5,
+        "input": 2,
+        "decision": 2,
+        "key": 1,
+        "dialog": 1,
+        "screen": 1,
+        "waitMs": 0,
+        "notes": []
+      }
+    },
+    {
+      "id": 19,
+      "name": "Recover from an import failure",
+      "ok": true,
+      "error": null,
+      "ms": 2537,
+      "c": {
+        "click": 4,
+        "input": 1,
+        "decision": 0,
+        "key": 0,
+        "dialog": 1,
+        "screen": 1,
+        "waitMs": 0,
+        "notes": [
+          {
+            "kind": "recovery",
+            "text": "The reason is shown on the file’s row in the import list; nothing was added to the vault."
+          }
+        ]
+      }
+    },
+    {
+      "id": 20,
+      "name": "Return to an existing project after restarting",
+      "ok": true,
+      "error": null,
+      "ms": 1709,
+      "c": {
+        "click": 1,
+        "input": 0,
+        "decision": 0,
+        "key": 0,
+        "dialog": 0,
+        "screen": 1,
+        "waitMs": 0,
+        "notes": []
+      }
+    }
+  ]
+}
